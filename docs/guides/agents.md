@@ -62,7 +62,7 @@ Once a fallback answers, the run stays on it; the next run starts on the primary
 
 Errors that every model would repeat (a bad request, a context that is too long, a wrong key, a bug in a tool spec) are raised at once, as is any error after the kill-switch was engaged. `fallback_on=lambda exc: ...` replaces that rule; the default is `aeon.agents.is_transient`. When the last model fails, its error is raised.
 
-The fallbacks have to speak the same API as the primary (Chat Completions or Messages); mixing them raises `ValueError` when the agent is built. Fields one provider adds to the conversation (`reasoning_details`, thinking blocks) are removed before it goes to the next model. The tools and the gate stay the same whichever model answers.
+The fallbacks have to speak the same API as the primary (Chat Completions or Messages); mixing them raises `ValueError` when the agent is built. Fields one provider adds to the conversation (`reasoning_details`, thinking blocks) are removed before it goes to the next model; a turn left empty by that is dropped. The tools, the `request=` fields and the gate stay the same whichever model answers, so keep `request=` to fields every fallback accepts. When every model fails, the `ModelFallback` events are still streamed before the error.
 
 ## Human approval
 

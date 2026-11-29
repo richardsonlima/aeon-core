@@ -62,7 +62,7 @@ Quando um modelo de reserva responde, a execução fica nele; a próxima execuç
 
 Erros que todo modelo repetiria (requisição inválida, contexto longo demais, chave errada, bug na especificação de uma ferramenta) são levantados na hora, assim como qualquer erro depois que o kill-switch foi acionado. `fallback_on=lambda exc: ...` troca essa regra; o padrão é `aeon.agents.is_transient`. Se o último modelo falhar, o erro dele é levantado.
 
-Os modelos de reserva precisam falar a mesma API do principal (Chat Completions ou Messages); misturar levanta `ValueError` ao construir o agente. Campos que um provedor acrescenta à conversa (`reasoning_details`, blocos de thinking) são removidos antes de ela ir para o próximo modelo. As ferramentas e o gate são os mesmos, qualquer que seja o modelo que responda.
+Os modelos de reserva precisam falar a mesma API do principal (Chat Completions ou Messages); misturar levanta `ValueError` ao construir o agente. Campos que um provedor acrescenta à conversa (`reasoning_details`, blocos de thinking) são removidos antes de ela ir para o próximo modelo; um turno que fique vazio com isso sai da conversa. As ferramentas, os campos de `request=` e o gate são os mesmos, qualquer que seja o modelo que responda, então use em `request=` só campos que todo modelo de reserva aceita. Se todos os modelos falharem, os eventos `ModelFallback` ainda saem no stream antes do erro.
 
 ## Aprovação humana
 

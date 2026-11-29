@@ -13,6 +13,7 @@ operator kill-switch is engaged or the agent is held in Safe State.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 import time
@@ -34,6 +35,8 @@ from aeon.agents.schema import OutputSchema
 from aeon.agents.storage import SqliteDb
 from aeon.axioms import ActionBlocked, ActionLimited, Gate, default_gate
 
+logger = logging.getLogger(__name__)
+
 __all__ = ["Agent", "AgentRun", "Event", "RunEvent", "RunOutput", "ToolCall", "is_transient"]
 
 _TRANSIENT_STATUS = frozenset({404, 408, 409, 425, 429})
@@ -42,16 +45,17 @@ _TRANSIENT_NAMES = frozenset(
      "ServiceUnavailableError", "OverloadedError"}
 )  # fmt: skip
 _OPENAI_FIELDS = frozenset({"role", "content", "tool_calls", "tool_call_id", "name"})
-_ANTHROPIC_BLOCKS = frozenset({"text", "tool_use", "tool_result", "image"})
+_PROVIDER_BLOCKS = frozenset({"thinking", "redacted_thinking"})
 
 
 def is_transient(exc: BaseException) -> bool:
     """Whether a model request error is worth sending to the next model.
 
-    True for no response at all (unreachable, timeout), HTTP 404 (model gone or no
-    endpoint for the request), 408, 409, 425, 429 and 5xx, and for the official SDKs'
-    connection, timeout, rate limit and server errors. False for anything else: bad
-    requests, auth errors and bugs in the caller would fail the same way on every model.
+    True for no usable response (unreachable, timeout, a reply that is not JSON), HTTP
+    404 (model gone or no endpoint for the request), 408, 409, 425, 429 and 5xx, and for
+    the official SDKs' connection, timeout, rate limit and server errors. False for
+    anything else: bad requests, auth errors and bugs in the caller would fail the same
+    way on every model.
     """
     if isinstance(exc, (TimeoutError, ConnectionError)):
         return True
@@ -61,7 +65,7 @@ def is_transient(exc: BaseException) -> bool:
     if status is None:
         status = getattr(exc, "status_code", None)
     if isinstance(exc, ProviderError) and status is None:
-        return True  # no response arrived
+        return True  # no response, or a reply that was not a JSON object
     return isinstance(status, int) and (status in _TRANSIENT_STATUS or status >= 500)
 
 
@@ -374,9 +378,11 @@ class Agent:
                 Event(RunEvent.model_request_started, run.run_id, {"step": run.steps + 1})
             )
             seen = len(run.fallbacks)
-            calls, text = self._request(run)
-            for failure in run.fallbacks[seen:]:
-                yield self._emit(Event(RunEvent.model_fallback, run.run_id, failure))
+            try:
+                calls, text = self._request(run)
+            finally:  # also when every model failed, so a stream shows each switch
+                for failure in run.fallbacks[seen:]:
+                    yield self._emit(Event(RunEvent.model_fallback, run.run_id, failure))
             data = {"step": run.steps, "tokens": run.tokens, "tool_calls": len(calls)}
             yield self._emit(Event(RunEvent.model_request_completed, run.run_id, data))
             if not calls:
@@ -528,7 +534,7 @@ class Agent:
                 return request(model)
             except Exception as exc:
                 last = run.model_index == len(models) - 1
-                if last or not self.fallback_on(exc) or self._halted() is not None:
+                if last or not self._should_fall_back(exc) or self._halted() is not None:
                     raise
                 nxt = models[run.model_index + 1]
                 failure = {
@@ -544,6 +550,13 @@ class Agent:
                 run.model_index += 1
                 run.model = nxt.id
                 run.messages = _portable(run.messages, model.wire)
+
+    def _should_fall_back(self, exc: BaseException) -> bool:
+        try:
+            return bool(self.fallback_on(exc))
+        except Exception:  # a broken rule must not hide the model's error
+            logger.warning("fallback_on raised; not falling back", exc_info=True)
+            return False
 
     def _append_results(self, run: RunOutput, calls: Sequence[ToolCall]) -> None:
         if not calls:
@@ -775,8 +788,8 @@ def _portable(messages: list[Any], wire: str) -> list[Any]:
     """The conversation without provider-specific fields, before it goes to another model.
 
     Chat Completions turns keep only the standard fields (so ``reasoning_details`` from
-    one provider is not sent to another); Messages API turns drop blocks other than
-    text, images, tool uses and tool results (thinking blocks carry a provider signature).
+    one provider is not sent to another); Messages API turns drop their
+    thinking blocks, which carry the provider's signature; a turn left empty is dropped.
     """
     out: list[Any] = []
     for m in messages:
@@ -785,8 +798,9 @@ def _portable(messages: list[Any], wire: str) -> list[Any]:
         elif wire == "openai":
             out.append({k: v for k, v in m.items() if k in _OPENAI_FIELDS})
         elif isinstance(m.get("content"), list):
-            blocks = [b for b in m["content"] if get(b, "type") in _ANTHROPIC_BLOCKS]
-            out.append({**m, "content": blocks})
+            blocks = [b for b in m["content"] if get(b, "type") not in _PROVIDER_BLOCKS]
+            if blocks or not m["content"]:
+                out.append({**m, "content": blocks})
         else:
             out.append(dict(m))
     return out

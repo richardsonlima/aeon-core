@@ -432,3 +432,73 @@ def test_gate_emit_never_raises_on_a_broken_sink_and_guards_gate_kinds() -> None
     for kind in ("decision", "safe_state", "audit.gap"):
         with pytest.raises(ValueError, match="reserved"):
             gate.emit(kind, {})
+
+
+def test_portable_drops_only_thinking_and_empty_turns() -> None:
+    from aeon.agents.loop import _portable
+
+    doc = {"type": "document", "source": {}}
+    turns = [
+        {"role": "user", "content": [doc, {"type": "text", "text": "read it"}]},
+        {"role": "assistant", "content": [{"type": "redacted_thinking"}]},
+        {"role": "assistant", "content": []},
+    ]
+    out = _portable(turns, "anthropic")
+    assert out == [turns[0], turns[2]]
+
+
+def test_fallback_events_are_streamed_when_every_model_fails() -> None:
+    agent = Agent(
+        Model("a", Down(), "openai"), fallback_models=[Model("b", Down(), "openai")], gate=Gate()
+    )
+    events = agent.run("go", stream=True)
+    assert next(events).event is RunEvent.run_started
+    assert next(events).event is RunEvent.model_request_started
+    assert next(events).event is RunEvent.model_fallback
+    with pytest.raises(ProviderError):
+        next(events)
+
+
+def test_fallback_chain_and_resume_stay_on_the_answering_model() -> None:
+    third = Script(call("delete_file", {"path": "x"}), say("done"))
+    gate = Gate([require_approval(["delete_file"])], mode="enforce")
+    agent = Agent(
+        Model("a", Down(), "openai"),
+        tools=[delete_file],
+        gate=gate,
+        fallback_models=[Model("b", Down(TimeoutError()), "openai"), Model("c", third, "openai")],
+    )
+    paused = agent.run("clean")
+    assert paused.status == "paused" and paused.model == "c"
+    assert [f["model"] for f in paused.fallbacks] == ["a", "b"]
+    done = agent.continue_run(paused, approve=True)
+    assert done.status == "completed" and done.model == "c" and len(done.fallbacks) == 2
+
+
+def test_a_failing_fallback_rule_keeps_the_model_error() -> None:
+    def rule(exc: BaseException) -> bool:
+        raise KeyError("bug")
+
+    agent = Agent(
+        Model("a", Down(), "openai"),
+        fallback_models=[Model("b", Script(say("never")), "openai")],
+        fallback_on=rule,
+        gate=Gate(),
+    )
+    with pytest.raises(ProviderError, match="503"):
+        agent.run("go")
+
+
+def test_model_fallback_records_keep_the_audit_chain_valid(tmp_path: Path) -> None:
+    from aeon.audit import AuditLog, verify
+
+    path = tmp_path / "audit.jsonl"
+    with AuditLog(path) as log:
+        agent = Agent(
+            Model("a", Down(), "openai"),
+            fallback_models=[Model("b", Script(say("ok")), "openai")],
+            gate=Gate(audit=log),
+        )
+        assert agent.run("go").content == "ok"
+    report = verify(path)
+    assert report.ok and report.records >= 1
