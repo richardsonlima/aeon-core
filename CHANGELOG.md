@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - `Agent(fallback_models=[...])`: when a model request fails with a transient error (unreachable, timeout, HTTP 404, 408, 429, 5xx), the agent moves to the next model and stays there for the rest of the run. Each switch emits a `ModelFallback` event, is listed in `RunOutput.fallbacks` and is written to the audit log; `RunOutput.model` names the model that answered. Fallbacks must speak the primary's API, and provider-specific fields are removed from the conversation before it moves. `fallback_on` and `aeon.agents.is_transient` decide which errors count.
+- `Agent(input_guardrails=[...], output_guardrails=[...])`: functions `(text) -> reason | None` that check every user message of the turn before the first model call and the final answer before it is accepted. A rejection stops the run (`input_rejected`, `output_rejected`), withholds the rejected text from the run and the session, emits a `GuardrailTripped` event and writes a `guardrail` audit record with the text's length and hash, not the text. A guardrail that raises rejects. Built-ins: `deny_pattern` and `max_length` in `aeon.agents.guardrails`.
+- `Agent(pre_hooks=[...], post_hooks=[...])`: functions `(run) -> None` called once at the start and once at the end of a run (not on a pause). A failing post-run hook is listed in `RunOutput.hook_errors` and audited, and the run is still stored and returned.
 - `Gate.emit(kind, data)`: write a record to the gate's audit log from code around the gate. The gate's own record kinds are refused.
 
 ## [0.5.1] - 2026-11-27

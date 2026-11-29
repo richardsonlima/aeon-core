@@ -80,6 +80,34 @@ if run.status == "paused":
 
 `approval="deny"` refuses without pausing; `approval=lambda call: ...` decides inline. The yes applies to that one call only.
 
+## Guardrails and hooks
+
+A guardrail is a function `(text) -> reason | None` that checks the text going in or coming out. `None` lets it through; a reason stops the run.
+
+```python
+from aeon.agents import Agent, deny_pattern, max_length
+
+agent = Agent(
+    model,
+    tools=[read_file],
+    input_guardrails=[max_length(4000), deny_pattern(r"\b\d{3}-\d{2}-\d{4}\b", "looks like an SSN")],
+    output_guardrails=[deny_pattern(r"sk-[A-Za-z0-9]{20,}", "looks like an API key")],
+)
+run = agent.run("...")
+if run.stop_reason in ("input_rejected", "output_rejected"):
+    print(run.rejection.guardrail, run.rejection.reason)
+```
+
+- **Input guardrails** check every user message of the turn (string content and text blocks) before the first model call. A rejection stops the run with `stop_reason="input_rejected"`, and no model is called. The rejected messages are removed from `run.messages`, and the rest of the conversation is kept, so a rejected message is not replayed as history, and `run.input` and the session keep a placeholder in its place.
+- **Output guardrails** check the final answer before it is parsed or accepted. A rejection stops the run with `stop_reason="output_rejected"`, with no retry. `run.content` and `run.text` are `None`, the answer is replaced in `run.messages`, and the session stores no output.
+- A guardrail that raises rejects the text: a check that could not run does not pass. Any return value other than `None` rejects, including `""` and `False`.
+- Each rejection emits a `GuardrailTripped` event and writes a `guardrail` record to the gate's audit log, with the guardrail's name, the reason, and the length and a SHA-256 prefix of the text. The text itself is not recorded.
+- Text the model writes next to a tool call is not checked, and tool results are not either. Guardrails are not a defence against prompt injection: a tool result can still steer the model, and what keeps it from acting on that is the gate, which checks every tool call.
+
+`pre_hooks` and `post_hooks` are functions `(run) -> None`. Pre-run hooks are called once at the start of a run, before the input guardrails, and may change `run.messages`; an error raised by one propagates and ends the run there, with nothing stored and no post-run hook called. Post-run hooks are called once when the run ends, completed or stopped, after it is stored. They are not called when the run pauses for approval, only when `continue_run` finishes it. An error raised by a post-run hook is listed in `run.hook_errors` and written to the audit log as `hook_error`, and the other hooks still run, so the run is never lost.
+
+In a team, a member stopped by a guardrail reports `[member stopped: input_rejected]` to the coordinator. Workflow function steps run no guardrails.
+
 ## Sessions and memory
 
 ```python

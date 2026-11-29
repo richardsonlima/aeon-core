@@ -80,6 +80,34 @@ if run.status == "paused":
 
 `approval="deny"` recusa sem pausar; `approval=lambda call: ...` decide na hora. O sim vale só para aquela chamada.
 
+## Guardrails e hooks
+
+Um guardrail é uma função `(texto) -> motivo | None` que confere o texto que entra ou sai. `None` deixa passar; um motivo para a execução.
+
+```python
+from aeon.agents import Agent, deny_pattern, max_length
+
+agent = Agent(
+    model,
+    tools=[read_file],
+    input_guardrails=[max_length(4000), deny_pattern(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b", "parece um CPF")],
+    output_guardrails=[deny_pattern(r"sk-[A-Za-z0-9]{20,}", "parece uma chave de API")],
+)
+run = agent.run("...")
+if run.stop_reason in ("input_rejected", "output_rejected"):
+    print(run.rejection.guardrail, run.rejection.reason)
+```
+
+- **Guardrails de entrada** conferem toda mensagem de usuário do turno (conteúdo em texto e blocos de texto) antes da primeira chamada ao modelo. Uma recusa para a execução com `stop_reason="input_rejected"`, sem chamar modelo nenhum. As mensagens recusadas saem de `run.messages`, e o resto da conversa fica, para que uma mensagem recusada não volte como histórico, e `run.input` e a sessão guardam um marcador no lugar dele.
+- **Guardrails de saída** conferem a resposta final antes de ela ser interpretada ou aceita. Uma recusa para a execução com `stop_reason="output_rejected"`, sem nova tentativa. `run.content` e `run.text` ficam `None`, a resposta é trocada em `run.messages` e a sessão não guarda saída.
+- Um guardrail que levanta erro recusa o texto: uma checagem que não rodou não aprova. Qualquer retorno diferente de `None` recusa, inclusive `""` e `False`.
+- Cada recusa emite um evento `GuardrailTripped` e grava um registro `guardrail` no log de auditoria do gate, com o nome do guardrail, o motivo, o tamanho e um prefixo SHA-256 do texto. O texto em si não é gravado.
+- O texto que o modelo escreve junto de uma chamada de ferramenta não é conferido, nem os resultados das ferramentas. Guardrails não protegem contra injeção de prompt: um resultado de ferramenta ainda pode desviar o modelo, e o que o impede de agir com base nisso é o gate, que confere toda chamada de ferramenta.
+
+`pre_hooks` e `post_hooks` são funções `(run) -> None`. Os hooks de início rodam uma vez no começo da execução, antes dos guardrails de entrada, e podem mudar `run.messages`; um erro num deles se propaga e encerra a execução ali, sem gravar nada e sem chamar hook de fim. Os hooks de fim rodam uma vez quando a execução termina, concluída ou parada, depois de ela ser gravada. Não rodam quando a execução pausa para aprovação, só quando `continue_run` a termina. Um erro num hook de fim entra em `run.hook_errors` e no log de auditoria como `hook_error`, e os outros hooks ainda rodam, então a execução nunca se perde.
+
+Num time, um membro parado por um guardrail informa `[member stopped: input_rejected]` ao coordenador. Passos de função de um workflow não rodam guardrails.
+
 ## Sessões e memória
 
 ```python
