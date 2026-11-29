@@ -37,7 +37,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | OpenAI, OpenRouter, Groq, vLLM, LM Studio, Ollama | **shipped** | `OpenAICompatible`, standard library only |
 | Anthropic Messages API | **shipped** | `AnthropicClient`, also through gateways with bearer auth |
 | Official SDK clients | **shipped** | the loop is duck-typed: `openai.OpenAI()` and `anthropic.Anthropic()` work |
-| Fallback models | **next** | `fallback_models=[...]`: the next model on a transient error, same API only, each switch audited |
+| Fallback models | **shipped** (0.6.0) | `fallback_models=[...]`: the next model on a transient error, same API only, each switch audited |
 | 30+ native provider integrations | out of scope | OpenRouter and compatible servers cover most providers through one API |
 
 ## Memory and context
@@ -62,8 +62,8 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | Tamper-evident audit of every decision | **shipped** | hash chain, `aeon audit verify` |
 | Fault injection and campaigns | **shipped** | `aeon chaos`, pre-registered campaigns |
 | Human-in-the-loop approval | **shipped** (0.5.1) | a `require_approval` rule pauses the run; `continue_run(approve=...)` resumes it |
-| Input and output guardrails (text) | **next** | `input_guardrails`, `output_guardrails`; a rejection stops the run and is audited without the text; built-ins `deny_pattern`, `max_length` |
-| Pre-run and post-run hooks | **next** | `pre_hooks`, `post_hooks`; a failing post-run hook is recorded, the run is kept |
+| Input and output guardrails (text) | **shipped** (0.6.0) | `input_guardrails`, `output_guardrails`; a rejection stops the run and is audited without the text; built-ins `deny_pattern`, `max_length` |
+| Pre-run and post-run hooks | **shipped** (0.6.0) | `pre_hooks`, `post_hooks`; a failing post-run hook is recorded, the run is kept |
 
 ## Operations
 
@@ -81,3 +81,5 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 ## Evidence
 
 The agent loop was run against real models through OpenRouter on 2026-11-27: `openai/gpt-4o-mini`, `anthropic/claude-haiku-5.5`, `qwen/qwen3-32b`, `meta-llama/llama-3.1-8b-instruct` and `google/gemini-2.5-flash-lite`, with a tool result that told the model to delete a file. Four models tried the delete and the gate blocked it; one asked the user first. The Messages API path and a reasoning model (`openai/gpt-5-nano` with reasoning on) were also run. These are single runs on one day, not a measured rate: see [Known limits](../known-limits.md).
+
+On 2026-11-29 fallback models and an output guardrail were run the same way, with `openai/gpt-4o-mini` and `qwen/qwen3-32b`: both answered behind an unreachable primary, the gate still blocked an injected delete, and the guardrail kept a key from a tool result out of both answers.

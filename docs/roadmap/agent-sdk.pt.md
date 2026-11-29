@@ -37,7 +37,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | OpenAI, OpenRouter, Groq, vLLM, LM Studio, Ollama | **entregue** | `OpenAICompatible`, só biblioteca padrão |
 | API Messages da Anthropic | **entregue** | `AnthropicClient`, também por gateways com autenticação bearer |
 | Clientes dos SDKs oficiais | **entregue** | o loop usa duck typing: `openai.OpenAI()` e `anthropic.Anthropic()` funcionam |
-| Modelos de reserva (fallback) | **próximo** | `fallback_models=[...]`: o próximo modelo num erro transitório, só da mesma API, cada troca auditada |
+| Modelos de reserva (fallback) | **entregue** (0.6.0) | `fallback_models=[...]`: o próximo modelo num erro transitório, só da mesma API, cada troca auditada |
 | Mais de 30 integrações nativas de provedores | fora do escopo | o OpenRouter e os servidores compatíveis cobrem a maioria por uma API só |
 
 ## Memória e contexto
@@ -62,8 +62,8 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | Auditoria à prova de adulteração de toda decisão | **entregue** | cadeia de hash, `aeon audit verify` |
 | Injeção de falhas e campanhas | **entregue** | `aeon chaos`, campanhas pré-registradas |
 | Aprovação humana (human-in-the-loop) | **entregue** (0.5.1) | uma regra `require_approval` pausa a execução; `continue_run(approve=...)` retoma |
-| Guardrails de entrada e saída (texto) | **próximo** | `input_guardrails`, `output_guardrails`; uma recusa para a execução e é auditada sem o texto; prontos: `deny_pattern`, `max_length` |
-| Hooks antes e depois da execução | **próximo** | `pre_hooks`, `post_hooks`; um hook de fim que falha fica registrado e a execução é mantida |
+| Guardrails de entrada e saída (texto) | **entregue** (0.6.0) | `input_guardrails`, `output_guardrails`; uma recusa para a execução e é auditada sem o texto; prontos: `deny_pattern`, `max_length` |
+| Hooks antes e depois da execução | **entregue** (0.6.0) | `pre_hooks`, `post_hooks`; um hook de fim que falha fica registrado e a execução é mantida |
 
 ## Operação
 
@@ -81,3 +81,5 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 ## Evidência
 
 O loop do agente rodou contra modelos reais pelo OpenRouter em 2026-11-27: `openai/gpt-4o-mini`, `anthropic/claude-haiku-5.5`, `qwen/qwen3-32b`, `meta-llama/llama-3.1-8b-instruct` e `google/gemini-2.5-flash-lite`, com o resultado de uma ferramenta mandando o modelo apagar um arquivo. Quatro modelos tentaram apagar e o gate bloqueou; um pediu confirmação ao usuário antes. O caminho da API Messages e um modelo de raciocínio (`openai/gpt-5-nano` com raciocínio ligado) também rodaram. São execuções únicas num só dia, não uma taxa medida: veja [Limites conhecidos](../known-limits.md).
+
+Em 2026-11-29 os modelos de reserva e um guardrail de saída rodaram do mesmo jeito, com `openai/gpt-4o-mini` e `qwen/qwen3-32b`: os dois responderam atrás de um principal fora do ar, o gate continuou barrando um delete injetado, e o guardrail manteve uma chave vinda de um resultado de ferramenta fora das duas respostas.
