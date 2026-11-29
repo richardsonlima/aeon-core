@@ -90,7 +90,10 @@ from aeon.agents import Agent, deny_pattern, max_length
 agent = Agent(
     model,
     tools=[read_file],
-    input_guardrails=[max_length(4000), deny_pattern(r"\b\d{3}-\d{2}-\d{4}\b", "looks like an SSN")],
+    input_guardrails=[
+        max_length(4000),
+        deny_pattern(r"\b\d{3}-\d{2}-\d{4}\b", "looks like an SSN"),
+    ],
     output_guardrails=[deny_pattern(r"sk-[A-Za-z0-9]{20,}", "looks like an API key")],
 )
 run = agent.run("...")
