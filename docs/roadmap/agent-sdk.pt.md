@@ -62,8 +62,8 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | Auditoria à prova de adulteração de toda decisão | **entregue** | cadeia de hash, `aeon audit verify` |
 | Injeção de falhas e campanhas | **entregue** | `aeon chaos`, campanhas pré-registradas |
 | Aprovação humana (human-in-the-loop) | **entregue** (0.5.1) | uma regra `require_approval` pausa a execução; `continue_run(approve=...)` retoma |
-| Guardrails de entrada e saída (texto) | planejado | hooks no prompt e na resposta |
-| Hooks antes e depois da execução | planejado | |
+| Guardrails de entrada e saída (texto) | **próximo** | `input_guardrails`, `output_guardrails`; uma recusa para a execução e é auditada sem o texto; prontos: `deny_pattern`, `max_length` |
+| Hooks antes e depois da execução | **próximo** | `pre_hooks`, `post_hooks`; um hook de fim que falha fica registrado e a execução é mantida |
 
 ## Operação
 

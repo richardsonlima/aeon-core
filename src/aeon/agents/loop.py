@@ -30,6 +30,7 @@ from aeon.adapters.anthropic import tool_specs as anthropic_specs
 from aeon.adapters.openai import tool_specs as openai_specs
 from aeon.adapters.plain import ToolBox
 from aeon.agents.clients import ProviderError
+from aeon.agents.guardrails import Guardrail, Rejection, check, name_of, user_texts
 from aeon.agents.models import Model, resolve_model
 from aeon.agents.schema import OutputSchema
 from aeon.agents.storage import SqliteDb
@@ -70,7 +71,19 @@ def is_transient(exc: BaseException) -> bool:
 
 
 Status = Literal["completed", "paused", "stopped"]
-StopReason = Literal["done", "max_steps", "kill_switch", "safe_state", "paused", "bad_output"]
+StopReason = Literal[
+    "done",
+    "max_steps",
+    "kill_switch",
+    "safe_state",
+    "paused",
+    "bad_output",
+    "input_rejected",
+    "output_rejected",
+]
+Hook = Callable[["RunOutput"], Any]
+WITHHELD = "[answer withheld by an output guardrail]"
+WITHHELD_INPUT = "[input withheld by an input guardrail]"
 Approval = Literal["pause", "deny"] | Callable[["ToolCall"], bool]
 
 
@@ -85,6 +98,7 @@ class RunEvent(str, Enum):
     tool_call_completed = "ToolCallCompleted"
     tool_call_blocked = "ToolCallBlocked"
     tool_call_approval_required = "ToolCallApprovalRequired"
+    guardrail_tripped = "GuardrailTripped"
     run_paused = "RunPaused"
     run_completed = "RunCompleted"
     run_stopped = "RunStopped"
@@ -128,6 +142,8 @@ class RunOutput:
         model: The model that answered the last request (a fallback, if one was used).
         fallbacks: One entry per failed request that moved to the next model
             (``model``, ``next``, ``error``, ``step``).
+        rejection: The guardrail rejection that stopped the run, if one did.
+        hook_errors: ``"hook: Error: message"`` for each post-run hook that raised.
     """
 
     run_id: str
@@ -151,6 +167,8 @@ class RunOutput:
     schema_retries: int = field(default=0, repr=False)
     fallbacks: list[dict[str, Any]] = field(default_factory=list)
     model_index: int = field(default=0, repr=False)
+    rejection: Rejection | None = None
+    hook_errors: list[str] = field(default_factory=list)
 
     @property
     def blocked(self) -> list[ToolCall]:
@@ -201,6 +219,17 @@ class Agent:
             Completions or Messages). ``run.model`` names the model that answered last.
         fallback_on: Decides which errors move to the next model. Defaults to
             :func:`is_transient`.
+        input_guardrails: Functions ``(text) -> reason | None`` run on every user message
+            of the turn before the first model call. A reason (or an error) stops the run
+            with ``stop_reason="input_rejected"``. See :mod:`aeon.agents.guardrails`.
+        output_guardrails: The same, on the final answer before it is accepted
+            (``"output_rejected"``); the answer is withheld from the run and the session.
+        pre_hooks: Functions ``(run) -> None`` called once at the start of a run, before
+            the input guardrails. They may change ``run.messages``. An error propagates
+            and ends the run there: nothing is stored and no post-run hook is called.
+        post_hooks: Functions ``(run) -> None`` called once when a run ends (completed or
+            stopped, not paused), after it is stored. An error is recorded in
+            ``run.hook_errors`` and the audit log, and the remaining hooks still run.
         max_steps: Maximum model calls per run.
         max_tokens: Output cap per model call (Messages API default: 1024).
         request: Extra fields for every model request, for example ``{"temperature": 0}``.
@@ -232,6 +261,10 @@ class Agent:
         approval: Approval = "pause",
         fallback_models: Sequence[str | Model] = (),
         fallback_on: Callable[[BaseException], bool] | None = None,
+        input_guardrails: Sequence[Guardrail] = (),
+        output_guardrails: Sequence[Guardrail] = (),
+        pre_hooks: Sequence[Hook] = (),
+        post_hooks: Sequence[Hook] = (),
         max_steps: int = 10,
         max_tokens: int | None = None,
         request: Mapping[str, Any] | None = None,
@@ -244,6 +277,10 @@ class Agent:
         self.model = resolve_model(model, client)
         self.fallback_models = [resolve_model(m) for m in fallback_models]
         self.fallback_on = fallback_on or is_transient
+        self.input_guardrails = list(input_guardrails)
+        self.output_guardrails = list(output_guardrails)
+        self.pre_hooks = list(pre_hooks)
+        self.post_hooks = list(post_hooks)
         for fb in self.fallback_models:
             if fb.wire != self.model.wire:
                 raise ValueError(
@@ -350,9 +387,23 @@ class Agent:
             input=prompt if isinstance(prompt, str) else _last_user_text(prompt),
         )
         turn = [_user(prompt)] if isinstance(prompt, str) else list(prompt)
-        run.messages = self._context(run, with_history=isinstance(prompt, str)) + turn
+        context = self._context(run, with_history=isinstance(prompt, str))
+        run.messages = context + turn
         t0 = time.perf_counter()
         yield self._emit(Event(RunEvent.run_started, run.run_id, {"input": run.input}))
+        for hook in self.pre_hooks:
+            hook(run)
+        if self.input_guardrails:
+            known = {id(m) for m in context}  # what the hooks left of the turn, by identity
+            turn_now = [m for m in run.messages if id(m) not in known]
+            rejection = check(self.input_guardrails, user_texts(turn_now), "input")
+            if rejection is not None:
+                # rejected messages leave the run, so they are never replayed as history
+                run.messages = [m for m in run.messages if not self._rejects(m, known)]
+                run.input = WITHHELD_INPUT
+                yield self._reject(run, rejection)
+                yield from self._end(run, t0)
+                return
         yield from self._loop(run, t0)
 
     def _resume(self, run: RunOutput, approve: bool | Mapping[str, bool]) -> Iterator[Event]:
@@ -387,6 +438,8 @@ class Agent:
             yield self._emit(Event(RunEvent.model_request_completed, run.run_id, data))
             if not calls:
                 if self._finish(run, text):
+                    if run.rejection is not None:
+                        yield self._reject(run, run.rejection)
                     break
                 continue
             yield from self._tools(run, calls)
@@ -396,10 +449,37 @@ class Agent:
                 yield self._emit(Event(RunEvent.run_paused, run.run_id, pending, run))
                 return
             self._append_results(run, calls)
+        yield from self._end(run, t0)
+
+    def _rejects(self, message: Any, known: set[int]) -> bool:
+        if id(message) in known:
+            return False
+        return check(self.input_guardrails, user_texts([message]), "input") is not None
+
+    def _end(self, run: RunOutput, t0: float) -> Iterator[Event]:
         run.duration_s = time.perf_counter() - t0
         self._store(run)
+        for hook in self.post_hooks:
+            try:
+                hook(run)
+            except Exception as exc:
+                name = name_of(hook)
+                run.hook_errors.append(f"{name}: {type(exc).__name__}: {exc}")
+                logger.warning("post-run hook %s raised", name, exc_info=True)
+                record = {"agent": self.toolbox.agent, "run_id": run.run_id, "hook": name,
+                          "error": type(exc).__name__}  # fmt: skip
+                self.gate.emit("hook_error", record)
         kind = RunEvent.run_completed if run.status == "completed" else RunEvent.run_stopped
         yield self._emit(Event(kind, run.run_id, {"stop_reason": run.stop_reason}, run))
+
+    def _reject(self, run: RunOutput, rejection: Rejection) -> Event:
+        """Stop the run on a guardrail rejection; audit it without the text itself."""
+        run.rejection = rejection
+        run.status = "stopped"
+        run.stop_reason = "input_rejected" if rejection.stage == "input" else "output_rejected"
+        record = {"agent": self.toolbox.agent, "run_id": run.run_id, **rejection.to_dict()}
+        self.gate.emit("guardrail", record)
+        return self._emit(Event(RunEvent.guardrail_tripped, run.run_id, rejection.to_dict()))
 
     def _tools(self, run: RunOutput, calls: list[ToolCall]) -> Iterator[Event]:
         for call in calls:
@@ -414,7 +494,22 @@ class Agent:
             run.status, run.stop_reason = "paused", "paused"
 
     def _finish(self, run: RunOutput, text: str) -> bool:
-        """Accept the final text; with a schema, parse it (one retry). True when done."""
+        """Accept the final text; with a schema, parse it (one retry). True when done.
+
+        Output guardrails see the raw text first; a rejection ends the run, no retry.
+        """
+        if self.output_guardrails:
+            rejection = check(self.output_guardrails, [text], "output")
+            if rejection is not None:
+                run.rejection, run.text, run.content = rejection, None, None
+                run.status = "stopped"
+                last = run.messages[-1]
+                last["content"] = (
+                    [{"type": "text", "text": WITHHELD}]
+                    if isinstance(last.get("content"), list)
+                    else WITHHELD
+                )
+                return True
         run.text = text
         if self.schema is None:
             run.content, run.status, run.stop_reason = text, "completed", "done"

@@ -62,8 +62,8 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | Tamper-evident audit of every decision | **shipped** | hash chain, `aeon audit verify` |
 | Fault injection and campaigns | **shipped** | `aeon chaos`, pre-registered campaigns |
 | Human-in-the-loop approval | **shipped** (0.5.1) | a `require_approval` rule pauses the run; `continue_run(approve=...)` resumes it |
-| Input and output guardrails (text) | planned | hooks on the prompt and the answer |
-| Pre-run and post-run hooks | planned | |
+| Input and output guardrails (text) | **next** | `input_guardrails`, `output_guardrails`; a rejection stops the run and is audited without the text; built-ins `deny_pattern`, `max_length` |
+| Pre-run and post-run hooks | **next** | `pre_hooks`, `post_hooks`; a failing post-run hook is recorded, the run is kept |
 
 ## Operations
 
