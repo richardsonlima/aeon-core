@@ -37,7 +37,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | OpenAI, OpenRouter, Groq, vLLM, LM Studio, Ollama | **entregue** | `OpenAICompatible`, só biblioteca padrão |
 | API Messages da Anthropic | **entregue** | `AnthropicClient`, também por gateways com autenticação bearer |
 | Clientes dos SDKs oficiais | **entregue** | o loop usa duck typing: `openai.OpenAI()` e `anthropic.Anthropic()` funcionam |
-| Modelos de reserva (fallback) | planejado | tentar o próximo modelo em caso de erro do provedor |
+| Modelos de reserva (fallback) | **próximo** | `fallback_models=[...]`: o próximo modelo num erro transitório, só da mesma API, cada troca auditada |
 | Mais de 30 integrações nativas de provedores | fora do escopo | o OpenRouter e os servidores compatíveis cobrem a maioria por uma API só |
 
 ## Memória e contexto

@@ -8,7 +8,7 @@ clients work too. No SDK is imported here.
 """
 
 from aeon.agents.clients import AnthropicClient, OpenAICompatible, ProviderError
-from aeon.agents.loop import Agent, AgentRun, Event, RunEvent, RunOutput, ToolCall
+from aeon.agents.loop import Agent, AgentRun, Event, RunEvent, RunOutput, ToolCall, is_transient
 from aeon.agents.models import PROVIDERS, Model, resolve_model
 from aeon.agents.storage import SqliteDb
 from aeon.agents.team import Team
@@ -32,5 +32,6 @@ __all__ = [
     "ToolCall",
     "Workflow",
     "WorkflowOutput",
+    "is_transient",
     "resolve_model",
 ]

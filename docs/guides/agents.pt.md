@@ -46,6 +46,24 @@ Ferramentas são funções simples: a assinatura vira o JSON schema e a primeira
 
 Também dá para passar um cliente de SDK oficial: `Agent("gpt-4o-mini", tools, client=openai.OpenAI())`. Os campos de raciocínio que o provedor devolve (`reasoning_details`) voltam sem alteração.
 
+### Modelos de reserva
+
+`fallback_models` lista modelos para tentar, em ordem, quando uma requisição falha com um erro transitório: servidor fora do ar, timeout, HTTP 404 (o modelo saiu ou não tem endpoint para a requisição), 408, 429 ou 5xx.
+
+```python
+agent = Agent(
+    "openrouter:openai/gpt-4o-mini",
+    tools=[read_file],
+    fallback_models=["openrouter:qwen/qwen3-32b", "groq:llama-3.1-8b-instant"],
+)
+```
+
+Quando um modelo de reserva responde, a execução fica nele; a próxima execução começa de novo pelo principal. Cada troca emite um evento `ModelFallback`, entra em `run.fallbacks` (`model`, `provider`, `next`, `next_provider`, `error`, `step`) e grava um registro `model_fallback` no log de auditoria do gate, então uma conversa que foi para outro provedor fica registrada. `run.model` diz qual modelo respondeu por último.
+
+Erros que todo modelo repetiria (requisição inválida, contexto longo demais, chave errada, bug na especificação de uma ferramenta) são levantados na hora, assim como qualquer erro depois que o kill-switch foi acionado. `fallback_on=lambda exc: ...` troca essa regra; o padrão é `aeon.agents.is_transient`. Se o último modelo falhar, o erro dele é levantado.
+
+Os modelos de reserva precisam falar a mesma API do principal (Chat Completions ou Messages); misturar levanta `ValueError` ao construir o agente. Campos que um provedor acrescenta à conversa (`reasoning_details`, blocos de thinking) são removidos antes de ela ir para o próximo modelo. As ferramentas e o gate são os mesmos, qualquer que seja o modelo que responda.
+
 ## Aprovação humana
 
 Uma regra `require_approval` transforma a ferramenta num `LIMIT`: a execução pausa em vez de rodá-la.
