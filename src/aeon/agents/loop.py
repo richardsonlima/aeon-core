@@ -13,6 +13,7 @@ operator kill-switch is engaged or the agent is held in Safe State.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 import time
@@ -28,12 +29,45 @@ from aeon.adapters._common import as_text, blocked_message, get, parse_arguments
 from aeon.adapters.anthropic import tool_specs as anthropic_specs
 from aeon.adapters.openai import tool_specs as openai_specs
 from aeon.adapters.plain import ToolBox
+from aeon.agents.clients import ProviderError
 from aeon.agents.models import Model, resolve_model
 from aeon.agents.schema import OutputSchema
 from aeon.agents.storage import SqliteDb
 from aeon.axioms import ActionBlocked, ActionLimited, Gate, default_gate
 
-__all__ = ["Agent", "AgentRun", "Event", "RunEvent", "RunOutput", "ToolCall"]
+logger = logging.getLogger(__name__)
+
+__all__ = ["Agent", "AgentRun", "Event", "RunEvent", "RunOutput", "ToolCall", "is_transient"]
+
+_TRANSIENT_STATUS = frozenset({404, 408, 409, 425, 429})
+_TRANSIENT_NAMES = frozenset(
+    {"APIConnectionError", "APITimeoutError", "InternalServerError", "RateLimitError",
+     "ServiceUnavailableError", "OverloadedError"}
+)  # fmt: skip
+_OPENAI_FIELDS = frozenset({"role", "content", "tool_calls", "tool_call_id", "name"})
+_PROVIDER_BLOCKS = frozenset({"thinking", "redacted_thinking"})
+
+
+def is_transient(exc: BaseException) -> bool:
+    """Whether a model request error is worth sending to the next model.
+
+    True for no usable response (unreachable, timeout, a reply that is not JSON), HTTP
+    404 (model gone or no endpoint for the request), 408, 409, 425, 429 and 5xx, and for
+    the official SDKs' connection, timeout, rate limit and server errors. False for
+    anything else: bad requests, auth errors and bugs in the caller would fail the same
+    way on every model.
+    """
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return True
+    if type(exc).__name__ in _TRANSIENT_NAMES:
+        return True
+    status = getattr(exc, "status", None)
+    if status is None:
+        status = getattr(exc, "status_code", None)
+    if isinstance(exc, ProviderError) and status is None:
+        return True  # no response, or a reply that was not a JSON object
+    return isinstance(status, int) and (status in _TRANSIENT_STATUS or status >= 500)
+
 
 Status = Literal["completed", "paused", "stopped"]
 StopReason = Literal["done", "max_steps", "kill_switch", "safe_state", "paused", "bad_output"]
@@ -46,6 +80,7 @@ class RunEvent(str, Enum):
     run_started = "RunStarted"
     model_request_started = "ModelRequestStarted"
     model_request_completed = "ModelRequestCompleted"
+    model_fallback = "ModelFallback"
     tool_call_started = "ToolCallStarted"
     tool_call_completed = "ToolCallCompleted"
     tool_call_blocked = "ToolCallBlocked"
@@ -90,6 +125,9 @@ class RunOutput:
         status: ``completed``, ``paused`` (waiting for approval) or ``stopped``.
         stop_reason: Why the loop ended.
         pending: Tool calls waiting for approval when the run is paused.
+        model: The model that answered the last request (a fallback, if one was used).
+        fallbacks: One entry per failed request that moved to the next model
+            (``model``, ``next``, ``error``, ``step``).
     """
 
     run_id: str
@@ -111,6 +149,8 @@ class RunOutput:
     system: str | None = field(default=None, repr=False)
     batch: list[ToolCall] = field(default_factory=list, repr=False)
     schema_retries: int = field(default=0, repr=False)
+    fallbacks: list[dict[str, Any]] = field(default_factory=list)
+    model_index: int = field(default=0, repr=False)
 
     @property
     def blocked(self) -> list[ToolCall]:
@@ -155,6 +195,12 @@ class Agent:
         output_schema: A dataclass, Pydantic model or JSON schema dict for the answer.
         approval: For a tool behind ``require_approval``: ``"pause"`` (the run pauses,
             :meth:`continue_run` resumes it), ``"deny"``, or a function that decides.
+        fallback_models: Models to try, in order, when a request fails with a transient
+            error (unreachable server, timeout, HTTP 404, 408, 429 or 5xx). The run stays
+            on the model that answered. They must speak the same API as ``model`` (Chat
+            Completions or Messages). ``run.model`` names the model that answered last.
+        fallback_on: Decides which errors move to the next model. Defaults to
+            :func:`is_transient`.
         max_steps: Maximum model calls per run.
         max_tokens: Output cap per model call (Messages API default: 1024).
         request: Extra fields for every model request, for example ``{"temperature": 0}``.
@@ -184,6 +230,8 @@ class Agent:
         add_datetime_to_context: bool = False,
         output_schema: Any = None,
         approval: Approval = "pause",
+        fallback_models: Sequence[str | Model] = (),
+        fallback_on: Callable[[BaseException], bool] | None = None,
         max_steps: int = 10,
         max_tokens: int | None = None,
         request: Mapping[str, Any] | None = None,
@@ -194,6 +242,14 @@ class Agent:
         if enable_agentic_memory and db is None:
             raise ValueError("enable_agentic_memory needs db=SqliteDb(...)")
         self.model = resolve_model(model, client)
+        self.fallback_models = [resolve_model(m) for m in fallback_models]
+        self.fallback_on = fallback_on or is_transient
+        for fb in self.fallback_models:
+            if fb.wire != self.model.wire:
+                raise ValueError(
+                    f"fallback model {fb.id!r} speaks the {fb.wire} API and {self.model.id!r} "
+                    f"the {self.model.wire} API; fallbacks must share the primary's API"
+                )
         self.name = name
         self.role = role
         self.toolbox = _toolbox(tools, gate, name)
@@ -321,7 +377,12 @@ class Agent:
             yield self._emit(
                 Event(RunEvent.model_request_started, run.run_id, {"step": run.steps + 1})
             )
-            calls, text = self._request(run)
+            seen = len(run.fallbacks)
+            try:
+                calls, text = self._request(run)
+            finally:  # also when every model failed, so a stream shows each switch
+                for failure in run.fallbacks[seen:]:
+                    yield self._emit(Event(RunEvent.model_fallback, run.run_id, failure))
             data = {"step": run.steps, "tokens": run.tokens, "tool_calls": len(calls)}
             yield self._emit(Event(RunEvent.model_request_completed, run.run_id, data))
             if not calls:
@@ -426,8 +487,9 @@ class Agent:
             extra.setdefault("tools", specs)
         if self.max_tokens is not None:  # omitted otherwise: some models reject the field
             extra.setdefault("max_tokens", self.max_tokens)
-        reply = self.model.client.chat.completions.create(
-            model=self.model.id, messages=run.messages, **extra
+        reply = self._send(
+            run,
+            lambda m: m.client.chat.completions.create(model=m.id, messages=run.messages, **extra),
         )
         run.steps += 1
         run.tokens += self._usage(reply)
@@ -447,8 +509,12 @@ class Agent:
         specs = anthropic_specs(self.toolbox)
         if specs:
             extra.setdefault("tools", specs)
-        reply = self.model.client.messages.create(
-            model=self.model.id, messages=run.messages, max_tokens=self.max_tokens or 1024, **extra
+        cap = self.max_tokens or 1024
+        reply = self._send(
+            run,
+            lambda m: m.client.messages.create(
+                model=m.id, messages=run.messages, max_tokens=cap, **extra
+            ),
         )
         run.steps += 1
         run.tokens += self._usage(reply)
@@ -458,6 +524,39 @@ class Agent:
         calls = [_decode(str(b.get("name", "")), b.get("input"), b.get("id")) for b in uses]
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         return calls, text
+
+    def _send(self, run: RunOutput, request: Callable[[Model], Any]) -> Any:
+        """Send one request; on a transient error move to the next model and stay there."""
+        models = [self.model, *self.fallback_models]
+        while True:
+            model = models[run.model_index]
+            try:
+                return request(model)
+            except Exception as exc:
+                last = run.model_index == len(models) - 1
+                if last or not self._should_fall_back(exc) or self._halted() is not None:
+                    raise
+                nxt = models[run.model_index + 1]
+                failure = {
+                    "model": model.id,
+                    "provider": model.provider,
+                    "next": nxt.id,
+                    "next_provider": nxt.provider,
+                    "error": f"{type(exc).__name__}: {exc}"[:300],
+                    "step": run.steps + 1,
+                }
+                run.fallbacks.append(failure)
+                self.gate.emit("model_fallback", {"agent": self.toolbox.agent, **failure})
+                run.model_index += 1
+                run.model = nxt.id
+                run.messages = _portable(run.messages, model.wire)
+
+    def _should_fall_back(self, exc: BaseException) -> bool:
+        try:
+            return bool(self.fallback_on(exc))
+        except Exception:  # a broken rule must not hide the model's error
+            logger.warning("fallback_on raised; not falling back", exc_info=True)
+            return False
 
     def _append_results(self, run: RunOutput, calls: Sequence[ToolCall]) -> None:
         if not calls:
@@ -683,6 +782,28 @@ def _args_text(raw: Any) -> str:
     if isinstance(raw, str):
         return raw
     return json.dumps(raw)
+
+
+def _portable(messages: list[Any], wire: str) -> list[Any]:
+    """The conversation without provider-specific fields, before it goes to another model.
+
+    Chat Completions turns keep only the standard fields (so ``reasoning_details`` from
+    one provider is not sent to another); Messages API turns drop their
+    thinking blocks, which carry the provider's signature; a turn left empty is dropped.
+    """
+    out: list[Any] = []
+    for m in messages:
+        if not isinstance(m, Mapping):
+            out.append(m)
+        elif wire == "openai":
+            out.append({k: v for k, v in m.items() if k in _OPENAI_FIELDS})
+        elif isinstance(m.get("content"), list):
+            blocks = [b for b in m["content"] if get(b, "type") not in _PROVIDER_BLOCKS]
+            if blocks or not m["content"]:
+                out.append({**m, "content": blocks})
+        else:
+            out.append(dict(m))
+    return out
 
 
 def _block(block: Any) -> dict[str, Any]:

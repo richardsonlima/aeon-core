@@ -157,6 +157,9 @@ class KillSwitch:
         return {"engaged": self.engaged, "reason": self._reason, "since": self._since}
 
 
+_GATE_KINDS = frozenset({"decision", "result", "mode", "kill_switch", "safe_state"})
+
+
 class Gate:
     """Evaluates axioms for each action and applies the verdict according to the mode.
 
@@ -391,6 +394,21 @@ class Gate:
             except Exception:
                 self._count("subscriber_errors")
                 logger.debug("decision subscriber raised", exc_info=True)
+
+    def emit(self, kind: str, data: Mapping[str, Any]) -> None:
+        """Write a record of ``kind`` to the audit log, in the same hash chain.
+
+        For events around the gate's own decisions, such as an agent's model fallback.
+        A failing sink is counted in ``gate_errors``, never raised.
+
+        Raises:
+            ValueError: ``kind`` is one the gate writes itself (``decision``, ``result``,
+                ``mode``, ``kill_switch``, ``safe_state``) or starts with ``audit.``, so
+                code outside the gate cannot write a record that reads as a verdict.
+        """
+        if kind in _GATE_KINDS or kind.startswith("audit."):
+            raise ValueError(f"audit kind {kind!r} is reserved for the gate")
+        self._emit(kind, data)
 
     def _emit(self, kind: str, data: Mapping[str, Any]) -> None:
         if self.audit is None:

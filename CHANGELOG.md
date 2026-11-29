@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `Agent(fallback_models=[...])`: when a model request fails with a transient error (unreachable, timeout, HTTP 404, 408, 429, 5xx), the agent moves to the next model and stays there for the rest of the run. Each switch emits a `ModelFallback` event, is listed in `RunOutput.fallbacks` and is written to the audit log; `RunOutput.model` names the model that answered. Fallbacks must speak the primary's API, and provider-specific fields are removed from the conversation before it moves. `fallback_on` and `aeon.agents.is_transient` decide which errors count.
+- `Gate.emit(kind, data)`: write a record to the gate's audit log from code around the gate. The gate's own record kinds are refused.
+
 ## [0.5.1] - 2026-11-27
 
 ### Added

@@ -14,8 +14,10 @@ import pytest
 from aeon.agents import (
     Agent,
     Model,
+    ProviderError,
     RunEvent,
     SqliteDb,
+    is_transient,
     resolve_model,
 )
 from aeon.agents.schema import OutputSchema
@@ -279,3 +281,224 @@ def test_anthropic_system_and_repr() -> None:
     assert agent.run("hi").content == "ok"
     assert script.requests[0]["system"] == "sys" and "tools" not in script.requests[0]
     assert "a1" in repr(agent) and isinstance(agent.model, Model)
+
+
+# -- fallback models ---------------------------------------------------------------------
+
+
+class Sink:
+    """An audit sink that keeps the records in memory."""
+
+    def __init__(self) -> None:
+        self.records: list[tuple[str, dict[str, Any]]] = []
+
+    def emit(self, kind: str, data: Any) -> None:
+        self.records.append((kind, dict(data)))
+
+
+class Down:
+    """A Chat Completions client whose every request fails."""
+
+    def __init__(self, exc: Exception | None = None) -> None:
+        self.calls = 0
+        self.exc = exc or ProviderError("HTTP 503: overloaded", 503)
+        self.chat = SimpleNamespace(completions=self)
+
+    def create(self, **kw: Any) -> Any:
+        self.calls += 1
+        raise self.exc
+
+
+def test_fallback_model_answers_and_the_run_stays_on_it() -> None:
+    sink = Sink()
+    primary = Down()
+    backup = Script(call("read_file", {"path": "a"}), say("done"))
+    agent = Agent(
+        Model("primary", primary, "openai", "p1"),
+        tools=[read_file],
+        gate=Gate(audit=sink),
+        fallback_models=[Model("backup", backup, "openai", "p2")],
+    )
+    events = list(agent.run("go", stream=True))
+    run = events[-1].run
+    assert run is not None and run.status == "completed" and run.content == "done"
+    assert run.model == "backup" and primary.calls == 1  # step 2 went straight to backup
+    [failure] = run.fallbacks
+    assert failure["step"] == 1 and failure["next"] == "backup" and "503" in failure["error"]
+    assert (failure["provider"], failure["next_provider"]) == ("p1", "p2")
+    assert [e.event for e in events].count(RunEvent.model_fallback) == 1
+    assert [r[1]["model"] for r in sink.records if r[0] == "model_fallback"] == ["primary"]
+    assert backup.requests[0]["model"] == "backup"
+    backup.replies.append(say("again"))
+    assert agent.run("again").model == "backup"
+    assert primary.calls == 2  # a new run starts on the primary
+
+
+def test_fallback_strips_provider_fields_from_the_conversation() -> None:
+    reasoning = {"role": "assistant", "content": "x", "reasoning_details": [{"t": 1}]}
+    backup = Script(say("ok"))
+    agent = Agent(
+        Model("a", Down(TimeoutError("slow")), "openai"),
+        fallback_models=[Model("b", backup, "openai")],
+        gate=Gate(),
+    )
+    agent.run([{"role": "user", "content": "hi"}, reasoning, {"role": "user", "content": "go"}])
+    assert all("reasoning_details" not in m for m in backup.requests[0]["messages"])
+
+
+def test_portable_keeps_standard_messages_api_blocks() -> None:
+    from aeon.agents.loop import _portable
+
+    turn = {"role": "assistant", "content": [{"type": "thinking"}, {"type": "text", "text": "a"}]}
+    out = _portable([turn, {"role": "user", "content": "hi"}, "raw"], "anthropic")
+    assert out[0]["content"] == [{"type": "text", "text": "a"}]
+    assert out[1:] == [{"role": "user", "content": "hi"}, "raw"]
+
+
+def test_no_fallback_on_errors_every_model_would_repeat() -> None:
+    second = Down()
+    agent = Agent(
+        Model("a", Down(ProviderError("HTTP 400: context too long", 400)), "openai"),
+        fallback_models=[Model("b", second, "openai")],
+        gate=Gate(),
+    )
+    with pytest.raises(ProviderError, match="400"):
+        agent.run("go")
+    assert second.calls == 0
+    custom = Agent(
+        Model("a", Down(ProviderError("HTTP 400", 400)), "openai"),
+        fallback_models=[Model("b", Script(say("ok")), "openai")],
+        fallback_on=lambda exc: True,
+        gate=Gate(),
+    )
+    assert custom.run("go").content == "ok"
+
+
+def test_fallback_raises_the_last_error_when_every_model_fails() -> None:
+    second = Down()
+    agent = Agent(
+        Model("a", Down(), "openai"), fallback_models=[Model("b", second, "openai")], gate=Gate()
+    )
+    with pytest.raises(ProviderError, match="503"):
+        agent.run("go")
+    assert second.calls == 1
+
+
+def test_no_fallback_once_the_kill_switch_is_engaged() -> None:
+    gate = Gate()
+
+    class Killed(Down):
+        def create(self, **kw: Any) -> Any:
+            gate.engage_kill_switch("operator")
+            return super().create(**kw)
+
+    second = Down()
+    agent = Agent(Model("a", Killed(), "openai"), fallback_models=[Model("b", second, "openai")],
+                  gate=gate)  # fmt: skip
+    with pytest.raises(ProviderError):
+        agent.run("go")
+    assert second.calls == 0
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [(ProviderError("unreachable"), True), (ProviderError("x", 503), True),
+     (ProviderError("x", 429), True), (ProviderError("x", 404), True),
+     (ProviderError("x", 400), False), (ProviderError("x", 401), False),
+     (TimeoutError(), True), (ConnectionRefusedError(), True), (TypeError("bug"), False),
+     (type("APIConnectionError", (Exception,), {})(), True),
+     (type("APIStatusError", (Exception,), {"status_code": 502})(), True),
+     (type("BadRequestError", (Exception,), {"status_code": 400})(), False)],
+)  # fmt: skip
+def test_is_transient(exc: BaseException, expected: bool) -> None:
+    assert is_transient(exc) is expected
+
+
+def test_fallback_models_must_share_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "a")
+    with pytest.raises(ValueError, match="share the primary"):
+        Agent(Model("a", Script(), "openai"), fallback_models=["anthropic:some-model"])
+
+
+def test_gate_emit_never_raises_on_a_broken_sink_and_guards_gate_kinds() -> None:
+    class Broken:
+        def emit(self, kind: str, data: Any) -> None:
+            raise OSError("disk full")
+
+    gate = Gate(audit=Broken())
+    gate.emit("note", {"x": 1})
+    assert gate.counters["gate_errors"] == 1
+    Gate().emit("note", {})  # no sink: nothing to do
+    for kind in ("decision", "safe_state", "audit.gap"):
+        with pytest.raises(ValueError, match="reserved"):
+            gate.emit(kind, {})
+
+
+def test_portable_drops_only_thinking_and_empty_turns() -> None:
+    from aeon.agents.loop import _portable
+
+    doc = {"type": "document", "source": {}}
+    turns = [
+        {"role": "user", "content": [doc, {"type": "text", "text": "read it"}]},
+        {"role": "assistant", "content": [{"type": "redacted_thinking"}]},
+        {"role": "assistant", "content": []},
+    ]
+    out = _portable(turns, "anthropic")
+    assert out == [turns[0], turns[2]]
+
+
+def test_fallback_events_are_streamed_when_every_model_fails() -> None:
+    agent = Agent(
+        Model("a", Down(), "openai"), fallback_models=[Model("b", Down(), "openai")], gate=Gate()
+    )
+    events = agent.run("go", stream=True)
+    assert next(events).event is RunEvent.run_started
+    assert next(events).event is RunEvent.model_request_started
+    assert next(events).event is RunEvent.model_fallback
+    with pytest.raises(ProviderError):
+        next(events)
+
+
+def test_fallback_chain_and_resume_stay_on_the_answering_model() -> None:
+    third = Script(call("delete_file", {"path": "x"}), say("done"))
+    gate = Gate([require_approval(["delete_file"])], mode="enforce")
+    agent = Agent(
+        Model("a", Down(), "openai"),
+        tools=[delete_file],
+        gate=gate,
+        fallback_models=[Model("b", Down(TimeoutError()), "openai"), Model("c", third, "openai")],
+    )
+    paused = agent.run("clean")
+    assert paused.status == "paused" and paused.model == "c"
+    assert [f["model"] for f in paused.fallbacks] == ["a", "b"]
+    done = agent.continue_run(paused, approve=True)
+    assert done.status == "completed" and done.model == "c" and len(done.fallbacks) == 2
+
+
+def test_a_failing_fallback_rule_keeps_the_model_error() -> None:
+    def rule(exc: BaseException) -> bool:
+        raise KeyError("bug")
+
+    agent = Agent(
+        Model("a", Down(), "openai"),
+        fallback_models=[Model("b", Script(say("never")), "openai")],
+        fallback_on=rule,
+        gate=Gate(),
+    )
+    with pytest.raises(ProviderError, match="503"):
+        agent.run("go")
+
+
+def test_model_fallback_records_keep_the_audit_chain_valid(tmp_path: Path) -> None:
+    from aeon.audit import AuditLog, verify
+
+    path = tmp_path / "audit.jsonl"
+    with AuditLog(path) as log:
+        agent = Agent(
+            Model("a", Down(), "openai"),
+            fallback_models=[Model("b", Script(say("ok")), "openai")],
+            gate=Gate(audit=log),
+        )
+        assert agent.run("go").content == "ok"
+    report = verify(path)
+    assert report.ok and report.records >= 1

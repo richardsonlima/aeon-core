@@ -46,6 +46,24 @@ Tools are plain functions: the signature becomes the JSON schema and the first d
 
 You can also pass an official SDK client: `Agent("gpt-4o-mini", tools, client=openai.OpenAI())`. Reasoning fields the provider returns (`reasoning_details`) are sent back unchanged.
 
+### Fallback models
+
+`fallback_models` lists models to try, in order, when a request fails with a transient error: an unreachable server, a timeout, HTTP 404 (the model is gone or has no endpoint for the request), 408, 429 or 5xx.
+
+```python
+agent = Agent(
+    "openrouter:openai/gpt-4o-mini",
+    tools=[read_file],
+    fallback_models=["openrouter:qwen/qwen3-32b", "groq:llama-3.1-8b-instant"],
+)
+```
+
+Once a fallback answers, the run stays on it; the next run starts on the primary again. Each switch emits a `ModelFallback` event, adds an entry to `run.fallbacks` (`model`, `provider`, `next`, `next_provider`, `error`, `step`) and writes a `model_fallback` record to the gate's audit log, so a conversation that moved to another provider is on record. `run.model` names the model that answered last.
+
+Errors that every model would repeat (a bad request, a context that is too long, a wrong key, a bug in a tool spec) are raised at once, as is any error after the kill-switch was engaged. `fallback_on=lambda exc: ...` replaces that rule; the default is `aeon.agents.is_transient`. When the last model fails, its error is raised.
+
+The fallbacks have to speak the same API as the primary (Chat Completions or Messages); mixing them raises `ValueError` when the agent is built. Fields one provider adds to the conversation (`reasoning_details`, thinking blocks) are removed before it goes to the next model; a turn left empty by that is dropped. The tools, the `request=` fields and the gate stay the same whichever model answers, so keep `request=` to fields every fallback accepts. When every model fails, the `ModelFallback` events are still streamed before the error.
+
 ## Human approval
 
 A `require_approval` rule makes a tool a `LIMIT`: the run pauses instead of running it.

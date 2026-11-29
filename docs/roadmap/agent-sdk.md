@@ -37,7 +37,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | OpenAI, OpenRouter, Groq, vLLM, LM Studio, Ollama | **shipped** | `OpenAICompatible`, standard library only |
 | Anthropic Messages API | **shipped** | `AnthropicClient`, also through gateways with bearer auth |
 | Official SDK clients | **shipped** | the loop is duck-typed: `openai.OpenAI()` and `anthropic.Anthropic()` work |
-| Fallback models | planned | try the next model on a provider error |
+| Fallback models | **next** | `fallback_models=[...]`: the next model on a transient error, same API only, each switch audited |
 | 30+ native provider integrations | out of scope | OpenRouter and compatible servers cover most providers through one API |
 
 ## Memory and context
