@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from aeon.agents.loop import Agent, RunOutput
+from aeon.agents.loop import Agent, CarriedState, RunOutput
 from aeon.agents.team import Team
 
 __all__ = ["Step", "StepOutput", "Workflow", "WorkflowOutput"]
@@ -156,5 +156,5 @@ class Workflow:
 
 def _carry_state(result: StepOutput, kwargs: dict[str, Any], out: WorkflowOutput) -> None:
     if "session_state" in kwargs and result.run is not None:
-        kwargs["session_state"] = result.run.session_state
+        kwargs["session_state"] = CarriedState(result.run.session_state)
         out.session_state = result.run.session_state

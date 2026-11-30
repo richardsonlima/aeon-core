@@ -18,6 +18,7 @@ import inspect
 import json
 import logging
 import os
+import sqlite3
 import sys
 import time
 import uuid
@@ -927,6 +928,8 @@ class Agent:
             stored, run.state_version = self.db.get_session_state(run.session_id)
             run.state_stored = _digest(stored)[0]
         base = stored if run.state_version else self.session_state
+        if isinstance(override, CarriedState):  # a whole state handed on, not a patch
+            base = stored
         run.session_state = _json_copy({**base, **(override or {})}, "session_state")
 
     def _save_state(self, run: RunOutput) -> None:
@@ -941,7 +944,7 @@ class Agent:
             version = self.db.set_session_state(
                 run.session_id, run.session_state, version=run.state_version
             )
-        except (TypeError, ValueError) as exc:  # a tool left something JSON cannot hold
+        except (TypeError, ValueError, sqlite3.Error) as exc:  # unserializable, or db locked
             run.hook_errors.append(f"session_state: {type(exc).__name__}: {exc}")
             self.gate.emit("session_state_error", {**record, "error": type(exc).__name__})
             return
@@ -1038,6 +1041,14 @@ def _tool_event(run: RunOutput, call: ToolCall) -> Event:
         return Event(RunEvent.tool_call_approval_required, run.run_id, data)
     kind = RunEvent.tool_call_blocked if call.blocked else RunEvent.tool_call_completed
     return Event(kind, run.run_id, {**data, "is_error": call.is_error})
+
+
+class CarriedState(dict[str, Any]):
+    """A whole session state handed from one run to the next (a workflow's steps).
+
+    Passed as ``session_state=``, it replaces the agent's defaults instead of being
+    merged over them, so a key an earlier step deleted stays deleted.
+    """
 
 
 class _AsyncClientInRun(RuntimeError):

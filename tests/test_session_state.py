@@ -249,3 +249,31 @@ def test_an_input_rejected_run_saves_nothing(tmp_path: Path) -> None:
     a = agent(Script(), db=db, input_guardrails=[lambda text: "no"])
     run = a.run("x", session_id="s", session_state={"k": 1})
     assert run.stop_reason == "input_rejected" and db.get_session_state("s") == ({}, 0)
+
+
+def test_a_locked_database_is_recorded_not_raised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+
+    def locked(*args: Any, **kwargs: Any) -> int:
+        raise sqlite3.OperationalError("database is locked")
+
+    db = SqliteDb(tmp_path / "s.db")
+    monkeypatch.setattr(db, "set_session_state", locked)
+    a = agent(Script(call("add_item", {"item": "milk"}), say("ok")), db=db)
+    run = a.run("add", session_id="s")
+    assert run.status == "completed" and "database is locked" in run.hook_errors[0]
+
+
+def test_a_workflow_keeps_a_key_an_earlier_step_deleted() -> None:
+    def forget(session_state: dict[str, Any]) -> str:
+        """Drop the list."""
+        session_state.pop("items", None)
+        return "ok"
+
+    first = Agent(Model("m", Script(call("forget", {}), say("one")), "openai"), tools=[forget],
+                  gate=Gate(), session_state={"items": []})  # fmt: skip
+    second = agent(Script(say("two")), session_state={"items": [], "mode": "x"}, name="second")
+    out = Workflow([Step("a", agent=first), Step("b", agent=second)]).run("go", session_state={})
+    assert out.session_state == {}
