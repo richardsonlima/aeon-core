@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - `Agent.arun`, `Agent.acontinue_run` and `Agent.aprint_response`; `arun(stream=True)` is an async iterator of the same events. Async clients (`AsyncOpenAI`, `AsyncAnthropic`) are awaited, while sync clients and sync tools run in a worker thread. Async tools, hooks and approval functions are awaited. `Team.arun`, `Team.acontinue_run` and `Workflow.arun` (which awaits async function steps).
+- Session state: `Agent(session_state=..., add_session_state_to_context=...)` and `run(..., session_state=...)`. A tool that names a `session_state` parameter gets the run's state; the parameter is left out of the tool schema and filled in after the gate's decision, and a model-sent `session_state` is refused. `SqliteDb` saves it per session with a version check (`get_session_state`, `set_session_state`, `clear_session_state`); a concurrent save sets `run.session_state_conflict` instead of overwriting. Changes are audited as `session_state_change` records with hashes and key names only. `Workflow.run(..., session_state=...)` hands it from step to step.
 - `ToolBox.call(..., approved=True)` and `acall(..., approved=True)`: run a call a human approved. The gate still decides and records `approved` in the decision.
 
 ### Changed

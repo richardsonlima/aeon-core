@@ -22,7 +22,7 @@ Inspirado no framework MECADE (engenharia do caos para confiabilidade); um proje
 | Oito falhas com guarda de raio de impacto, campanhas pré-registradas | Escritores de auditoria em vários processos |
 | Adaptadores para Python simples, OpenAI, Anthropic e LangGraph (duck typing) | Certificação de qualquer tipo (IEC 61508, DO-178C e semelhantes são só inspiração e roteiro) |
 | Runtime HTTP local, painel de controle, servidores MCP para o gate e para a documentação | Uma imagem de contêiner publicada |
-| SDK de agentes: `Agent`, `Team`, `Workflow`, sessões, memória, aprovação, saída estruturada, guardrails de texto, hooks de execução, modelos de reserva, execução async; roda em modelos reais (OpenRouter, OpenAI, Anthropic, Ollama) | Streaming de tokens, RAG ([roteiro](https://www.richardsonlima.com.br/aeon/docs/pt/roadmap/agent-sdk/)) |
+| SDK de agentes: `Agent`, `Team`, `Workflow`, sessões, estado de sessão, memória, aprovação, saída estruturada, guardrails de texto, hooks de execução, modelos de reserva, execução async; roda em modelos reais (OpenRouter, OpenAI, Anthropic, Ollama) | Streaming de tokens, RAG ([roteiro](https://www.richardsonlima.com.br/aeon/docs/pt/roadmap/agent-sdk/)) |
 
 **Leia os [Limites conhecidos](https://www.richardsonlima.com.br/aeon/docs/pt/known-limits/) antes de depender dele.** A versão curta: o gate só cobre ações que passam pelo executor envolvido, axiomas não julgam o significado de texto livre, e nas campanhas versionadas o orçamento padrão gerou falsos positivos em até 70% das execuções de controle limpas de um agente simulado (oito de nove hipóteses pré-registradas não foram suportadas).
 

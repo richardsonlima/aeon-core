@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from aeon.agents.loop import Agent, RunOutput
+from aeon.agents.loop import Agent, CarriedState, RunOutput
 from aeon.agents.team import Team
 
 __all__ = ["Step", "StepOutput", "Workflow", "WorkflowOutput"]
@@ -52,6 +52,8 @@ class WorkflowOutput:
         content: The last completed step's output.
         status: ``completed``, or ``stopped`` when a step did not complete.
         stopped_at: The name of the step that stopped the workflow.
+        session_state: With ``session_state=`` given to the run, the state as the last
+            agent or team step left it.
     """
 
     name: str
@@ -59,6 +61,7 @@ class WorkflowOutput:
     status: Literal["completed", "stopped"] = "completed"
     steps: list[StepOutput] = field(default_factory=list)
     stopped_at: str | None = None
+    session_state: dict[str, Any] | None = None
 
 
 class Workflow:
@@ -84,12 +87,18 @@ class Workflow:
         return f"Workflow({self.name!r}, steps={[s.name for s in self.steps]})"
 
     def run(self, input: str, **kwargs: Any) -> WorkflowOutput:  # noqa: A002
-        """Run every step in order. ``kwargs`` (``session_id``, ``user_id``) go to agents."""
+        """Run every step in order. ``kwargs`` (``session_id``, ``user_id``) go to agents.
+
+        ``session_state=`` is handed from step to step: each agent or team step starts
+        from the state the previous one left.
+        """
         out = WorkflowOutput(self.name)
+        kwargs = dict(kwargs)
         current: Any = input
         for step in self.steps:
             result = self._run_step(step, current, kwargs)
             out.steps.append(result)
+            _carry_state(result, kwargs, out)
             if result.status != "completed":
                 out.status, out.stopped_at = "stopped", step.name
                 return out
@@ -100,10 +109,12 @@ class Workflow:
     async def arun(self, input: str, **kwargs: Any) -> WorkflowOutput:  # noqa: A002
         """Async :meth:`run`: agent and team steps use ``arun``; async functions are awaited."""
         out = WorkflowOutput(self.name)
+        kwargs = dict(kwargs)
         current: Any = input
         for step in self.steps:
             result = await self._arun_step(step, current, kwargs)
             out.steps.append(result)
+            _carry_state(result, kwargs, out)
             if result.status != "completed":
                 out.status, out.stopped_at = "stopped", step.name
                 return out
@@ -141,3 +152,9 @@ class Workflow:
         run: RunOutput = runner.run(str(text), **kwargs)
         content = run.content if run.status == "completed" else None
         return StepOutput(step.name, content, run.status, run)
+
+
+def _carry_state(result: StepOutput, kwargs: dict[str, Any], out: WorkflowOutput) -> None:
+    if "session_state" in kwargs and result.run is not None:
+        kwargs["session_state"] = CarriedState(result.run.session_state)
+        out.session_state = result.run.session_state

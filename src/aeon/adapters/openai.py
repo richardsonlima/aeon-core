@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from aeon.adapters._common import (
+    TOOL_INJECTED,
     description,
     get,
     parameters_schema,
@@ -76,7 +77,7 @@ def tool_specs(toolbox: ToolBox, *, api: str = "chat") -> list[dict[str, Any]]:
     """Tool definitions for the request. ``api`` is ``"chat"`` or ``"responses"``."""
     specs: list[dict[str, Any]] = []
     for name, fn in toolbox.tools.items():
-        params = parameters_schema(fn)
+        params = parameters_schema(fn, exclude=TOOL_INJECTED)
         if api == "responses":
             specs.append(
                 {

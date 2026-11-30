@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from aeon.adapters._common import (
+    TOOL_INJECTED,
     description,
     get,
     parameters_schema,
@@ -59,7 +60,7 @@ def tool_specs(toolbox: ToolBox) -> list[dict[str, Any]]:
         {
             "name": name,
             "description": description(fn),
-            "input_schema": parameters_schema(fn),
+            "input_schema": parameters_schema(fn, exclude=TOOL_INJECTED),
         }
         for name, fn in toolbox.tools.items()
     ]
