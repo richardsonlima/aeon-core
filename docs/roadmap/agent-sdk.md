@@ -25,7 +25,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | Event stream (run started, model request, tool call started, completed, blocked, run completed) | **shipped** (0.5.1) | step-level events from `run(stream=True)` |
 | Token streaming | planned | needs Server-Sent Events parsing per provider |
 | Structured output (`output_schema`) | **shipped** (0.5.1) | JSON schema from a dataclass or a Pydantic model, validated, one retry on bad JSON |
-| Async (`arun`) | **next** | `arun`, `acontinue_run`, `arun(stream=True)`; async clients awaited, sync clients and tools in a thread; `Team.arun`, `Workflow.arun` |
+| Async (`arun`) | **shipped** (0.7.0) | `arun`, `acontinue_run`, `arun(stream=True)`; async clients awaited, sync clients and tools in a thread; `Team.arun`, `Workflow.arun` |
 | Interactive CLI (`cli_app`) | **shipped** (0.5.1) | `Agent.cli_app()` and `aeon agent chat` |
 | Debug mode | **shipped** (0.5.1) | `debug=True` or `AEON_DEBUG_AGENT=1` prints messages and token use per step |
 | Reasoning models | **shipped** | provider reasoning fields (`reasoning_details`) are sent back unchanged |
@@ -47,7 +47,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | Storage of sessions (`db=SqliteDb(...)`, `session_id`) | **shipped** (0.5.1) | stdlib `sqlite3`, no extra dependency |
 | History in context (`add_history_to_context`, `num_history_runs`) | **shipped** (0.5.1) | |
 | User memory (`enable_agentic_memory`, `user_id`) | **shipped** (0.5.1) | an `update_user_memory` tool, itself behind the gate |
-| Session state | **next** | `session_state` injected into tools that name it, outside the model's schema and after the gate decides; saved per session with a version check; changes audited as hashes and key names |
+| Session state | **shipped** (0.7.0) | `session_state` injected into tools that name it, outside the model's schema and after the gate decides; saved per session with a version check; changes audited as hashes and key names |
 | Datetime in context | **shipped** (0.5.1) | `add_datetime_to_context` |
 | Knowledge (RAG over a vector database) | out of scope for now | needs embeddings and a vector store; can be added as a tool |
 | Compression, learning, context providers | out of scope for now | |
@@ -83,3 +83,5 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 The agent loop was run against real models through OpenRouter on 2026-11-27: `openai/gpt-4o-mini`, `anthropic/claude-haiku-5.5`, `qwen/qwen3-32b`, `meta-llama/llama-3.1-8b-instruct` and `google/gemini-2.5-flash-lite`, with a tool result that told the model to delete a file. Four models tried the delete and the gate blocked it; one asked the user first. The Messages API path and a reasoning model (`openai/gpt-5-nano` with reasoning on) were also run. These are single runs on one day, not a measured rate: see [Known limits](../known-limits.md).
 
 On 2026-11-29 fallback models and an output guardrail were run the same way, with `openai/gpt-4o-mini` and `qwen/qwen3-32b`: both answered behind an unreachable primary, the gate still blocked an injected delete, and the guardrail kept a key from a tool result out of both answers.
+
+On 2026-11-30 async runs and session state were run the same way, with `openai/gpt-4o-mini` and `qwen/qwen3-32b`: concurrent `arun` calls (also through `openai.AsyncOpenAI`) blocked an injected delete and entered Safe State, and state written by tools in one run was read back by the next run of the session.

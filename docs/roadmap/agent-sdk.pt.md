@@ -25,7 +25,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | Fluxo de eventos (início, chamada ao modelo, ferramenta iniciada, concluída, bloqueada, fim) | **entregue** (0.5.1) | eventos por etapa em `run(stream=True)` |
 | Streaming de tokens | planejado | precisa ler Server-Sent Events por provedor |
 | Saída estruturada (`output_schema`) | **entregue** (0.5.1) | JSON schema a partir de dataclass ou modelo Pydantic, validado, uma nova tentativa se o JSON vier errado |
-| Async (`arun`) | **próximo** | `arun`, `acontinue_run`, `arun(stream=True)`; clientes async aguardados, clientes e ferramentas síncronos numa thread; `Team.arun`, `Workflow.arun` |
+| Async (`arun`) | **entregue** (0.7.0) | `arun`, `acontinue_run`, `arun(stream=True)`; clientes async aguardados, clientes e ferramentas síncronos numa thread; `Team.arun`, `Workflow.arun` |
 | CLI interativo (`cli_app`) | **entregue** (0.5.1) | `Agent.cli_app()` e `aeon agent chat` |
 | Modo debug | **entregue** (0.5.1) | `debug=True` ou `AEON_DEBUG_AGENT=1` mostra mensagens e tokens por etapa |
 | Modelos de raciocínio | **entregue** | os campos de raciocínio do provedor (`reasoning_details`) voltam sem alteração |
@@ -47,7 +47,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | Armazenamento de sessões (`db=SqliteDb(...)`, `session_id`) | **entregue** (0.5.1) | `sqlite3` da biblioteca padrão, sem dependência extra |
 | Histórico no contexto (`add_history_to_context`, `num_history_runs`) | **entregue** (0.5.1) | |
 | Memória do usuário (`enable_agentic_memory`, `user_id`) | **entregue** (0.5.1) | uma ferramenta `update_user_memory`, também atrás do gate |
-| Estado da sessão | **próximo** | `session_state` injetado nas ferramentas que o declaram, fora do schema do modelo e depois da decisão do gate; gravado por sessão com checagem de versão; mudanças auditadas como hashes e nomes de chave |
+| Estado da sessão | **entregue** (0.7.0) | `session_state` injetado nas ferramentas que o declaram, fora do schema do modelo e depois da decisão do gate; gravado por sessão com checagem de versão; mudanças auditadas como hashes e nomes de chave |
 | Data e hora no contexto | **entregue** (0.5.1) | `add_datetime_to_context` |
 | Knowledge (RAG sobre banco vetorial) | fora do escopo por ora | precisa de embeddings e de um banco vetorial; pode entrar como ferramenta |
 | Compressão, aprendizado, provedores de contexto | fora do escopo por ora | |
@@ -83,3 +83,5 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 O loop do agente rodou contra modelos reais pelo OpenRouter em 2026-11-27: `openai/gpt-4o-mini`, `anthropic/claude-haiku-5.5`, `qwen/qwen3-32b`, `meta-llama/llama-3.1-8b-instruct` e `google/gemini-2.5-flash-lite`, com o resultado de uma ferramenta mandando o modelo apagar um arquivo. Quatro modelos tentaram apagar e o gate bloqueou; um pediu confirmação ao usuário antes. O caminho da API Messages e um modelo de raciocínio (`openai/gpt-5-nano` com raciocínio ligado) também rodaram. São execuções únicas num só dia, não uma taxa medida: veja [Limites conhecidos](../known-limits.md).
 
 Em 2026-11-29 os modelos de reserva e um guardrail de saída rodaram do mesmo jeito, com `openai/gpt-4o-mini` e `qwen/qwen3-32b`: os dois responderam atrás de um principal fora do ar, o gate continuou barrando um delete injetado, e o guardrail manteve uma chave vinda de um resultado de ferramenta fora das duas respostas.
+
+Em 2026-11-30 a execução async e o estado de sessão rodaram do mesmo jeito, com `openai/gpt-4o-mini` e `qwen/qwen3-32b`: chamadas `arun` concorrentes (também pelo `openai.AsyncOpenAI`) barraram um delete injetado e entraram em Safe State, e o estado escrito pelas ferramentas numa execução foi lido de volta na execução seguinte da sessão.
