@@ -348,3 +348,26 @@ def test_arun_post_hook_error_and_raising_tool() -> None:
     run = asyncio.run(a.arun("x"))
     assert run.tool_calls[0].is_error and "disk" in (run.tool_calls[0].result or "")
     assert run.hook_errors and "boom" in run.hook_errors[0]
+
+
+def test_misuse_of_an_async_client_does_not_fall_back() -> None:
+    a = agent(AsyncScript(say("a")), fallback_models=[Model("b", Script(say("b")), "openai")],
+              fallback_on=lambda exc: True)  # fmt: skip
+    with pytest.raises(RuntimeError, match="arun"):
+        a.run("x")
+
+
+def test_closing_an_async_stream_early_ends_the_run() -> None:
+    from contextlib import aclosing
+
+    client = Script(call("read_file", {"path": "a"}), say("done"))
+    a = agent(client, tools=[read_file])
+
+    async def first() -> RunEvent:
+        async with aclosing(a.arun("x", stream=True)) as events:
+            async for ev in events:
+                return ev.event
+        raise AssertionError("no events")
+
+    assert asyncio.run(first()) == RunEvent.run_started
+    assert client.requests == []  # closed before the first model request

@@ -487,7 +487,7 @@ class Agent:
             return result
         if effect.request:  # each asyncio.run() would leave the client on a closed loop
             _discard(result)
-            raise RuntimeError("an async model client needs arun(), not run()")
+            raise _AsyncClientInRun("an async model client needs arun(), not run()")
         return _run_sync(result)
 
     async def _aeffect(self, effect: _Effect) -> Any:
@@ -764,7 +764,8 @@ class Agent:
                 return (yield _Call(partial(request, model), request=True))
             except Exception as exc:
                 last = run.model_index == len(models) - 1
-                if last or not self._should_fall_back(exc) or self._halted() is not None:
+                misuse = isinstance(exc, _AsyncClientInRun)  # another model would not help
+                if misuse or last or not self._should_fall_back(exc) or self._halted() is not None:
                     raise
                 nxt = models[run.model_index + 1]
                 failure = {
@@ -906,6 +907,10 @@ def _tool_event(run: RunOutput, call: ToolCall) -> Event:
         return Event(RunEvent.tool_call_approval_required, run.run_id, data)
     kind = RunEvent.tool_call_blocked if call.blocked else RunEvent.tool_call_completed
     return Event(kind, run.run_id, {**data, "is_error": call.is_error})
+
+
+class _AsyncClientInRun(RuntimeError):
+    """An async model client was used with the blocking run()."""
 
 
 def _paused(run: RunOutput) -> RunOutput:

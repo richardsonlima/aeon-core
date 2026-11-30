@@ -105,8 +105,9 @@ class Team:
     def arun(self, input: str | Sequence[Any], **kwargs: Any) -> Any:  # noqa: A002
         """Async :meth:`run`; see :meth:`Agent.arun`.
 
-        Delegations run in a worker thread, so members keep their sync tools. One team
-        object keeps one ``member_runs`` list: run a team one run at a time.
+        Members run with their own ``arun`` on the caller's event loop, so an async
+        client works in a member too. One team object keeps one ``member_runs`` list:
+        run a team one run at a time.
         """
         self.member_runs = []
         return self.coordinator.arun(input, **kwargs)
