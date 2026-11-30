@@ -47,7 +47,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | Armazenamento de sessões (`db=SqliteDb(...)`, `session_id`) | **entregue** (0.5.1) | `sqlite3` da biblioteca padrão, sem dependência extra |
 | Histórico no contexto (`add_history_to_context`, `num_history_runs`) | **entregue** (0.5.1) | |
 | Memória do usuário (`enable_agentic_memory`, `user_id`) | **entregue** (0.5.1) | uma ferramenta `update_user_memory`, também atrás do gate |
-| Estado da sessão | planejado | |
+| Estado da sessão | **próximo** | `session_state` injetado nas ferramentas que o declaram, fora do schema do modelo e depois da decisão do gate; gravado por sessão com checagem de versão; mudanças auditadas como hashes e nomes de chave |
 | Data e hora no contexto | **entregue** (0.5.1) | `add_datetime_to_context` |
 | Knowledge (RAG sobre banco vetorial) | fora do escopo por ora | precisa de embeddings e de um banco vetorial; pode entrar como ferramenta |
 | Compressão, aprendizado, provedores de contexto | fora do escopo por ora | |

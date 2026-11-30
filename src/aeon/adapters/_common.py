@@ -84,8 +84,14 @@ def _json_type(annotation: Any) -> dict[str, Any]:
     return schema
 
 
-def parameters_schema(fn: Callable[..., Any]) -> dict[str, Any]:
-    """A JSON schema for ``fn``'s parameters, from its signature and type hints."""
+def parameters_schema(
+    fn: Callable[..., Any], *, exclude: frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    """A JSON schema for ``fn``'s parameters, from its signature and type hints.
+
+    Parameters named in ``exclude`` are left out (``session_state`` for tools: the agent
+    fills it in, the model never sees it).
+    """
     try:
         hints = typing.get_type_hints(fn)
     except Exception:  # unresolvable forward references: fall back to untyped params
@@ -98,7 +104,9 @@ def parameters_schema(fn: Callable[..., Any]) -> dict[str, Any]:
     except (TypeError, ValueError):
         params = ()  # type: ignore[assignment]
     for p in params:
-        if p.name in {"self", "cls"} or p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
+        if p.name in {"self", "cls"} or p.name in exclude:
+            continue
+        if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
             continue
         properties[p.name] = _json_type(hints.get(p.name, p.annotation))
         if p.default is inspect.Parameter.empty:
@@ -107,6 +115,18 @@ def parameters_schema(fn: Callable[..., Any]) -> dict[str, Any]:
     if required:
         schema["required"] = required
     return schema
+
+
+TOOL_INJECTED = frozenset({"session_state"})
+
+
+def takes_session_state(fn: Callable[..., Any]) -> bool:
+    """Whether ``fn`` names a ``session_state`` parameter (``**kwargs`` does not count)."""
+    try:
+        param = inspect.signature(fn).parameters.get("session_state")
+    except (TypeError, ValueError):
+        return False
+    return param is not None and param.kind in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY)
 
 
 def description(fn: Callable[..., Any]) -> str:

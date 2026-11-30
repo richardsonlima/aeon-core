@@ -130,6 +130,36 @@ agent.run("What do I prefer?", session_id="s2", user_id="rick")  # pela memória
 
 O banco guarda prompts e respostas em texto puro: mantenha o arquivo privado.
 
+### Estado da sessão
+
+`session_state` é um dict JSON que pertence a uma sessão: uma lista de compras, a etapa em que um formulário está, as escolhas de um usuário. Uma ferramenta recebe esse dict quando declara um parâmetro `session_state`.
+
+```python
+def add_item(item: str, session_state: dict) -> str:
+    """Add an item to the shopping list."""
+    session_state.setdefault("items", []).append(item)
+    return f"added {item}"
+
+
+agent = Agent(
+    model,
+    tools=[add_item],
+    db=SqliteDb("agents.db"),
+    session_state={"items": []},  # o padrão de uma sessão nova
+    add_session_state_to_context=True,
+)
+run = agent.run("Add milk", session_id="s1")
+run.session_state  # {"items": ["milk"]}
+agent.run("And eggs", session_id="s1")  # começa de ["milk"]
+```
+
+- O modelo nunca vê nem define `session_state`. Ele fica fora do schema da ferramenta e é passado depois que o gate decidiu sobre os argumentos do modelo. Se o modelo mandar `session_state` mesmo assim, a chamada passa pelo gate e é registrada, e a ferramenta recusa.
+- Uma execução começa do padrão do agente, depois do estado gravado da sessão, depois de `run(..., session_state={...})`, chave por chave. O estado é gravado quando a execução termina (concluída ou parada). Uma execução pausada mantém o estado, e ele é gravado quando `continue_run` termina a execução. Sem `db` e sem id de sessão, o estado dura uma execução.
+- Cada mudança que uma ferramenta faz grava um registro de auditoria `session_state_change` com os hashes de antes e depois e os nomes das chaves que mudaram, nunca os valores.
+- Se outra execução gravou a mesma sessão enquanto esta rodava, o estado desta não é gravado: `run.session_state_conflict` fica verdadeiro e um registro `session_state_conflict` é gravado. Um estado que o JSON não consegue guardar também não é gravado; o erro vai para `run.hook_errors`.
+- `add_session_state_to_context=True` põe o estado nas instruções como um bloco de dados marcado, cortado em 8 KB. Ferramentas podem escrever ali texto que o modelo depois lê, então não guarde texto não confiável num estado que você mostra ao modelo.
+- Um workflow rodado com `session_state=` passa o estado de etapa em etapa e o devolve em `out.session_state`. Os membros de um time não compartilham o estado do coordenador.
+
 ## Saída estruturada
 
 ```python

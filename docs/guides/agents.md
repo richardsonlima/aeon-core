@@ -130,6 +130,36 @@ agent.run("What do I prefer?", session_id="s2", user_id="rick")  # from memory
 
 The database stores prompts and answers in plain text: keep the file private.
 
+### Session state
+
+`session_state` is a JSON dict that belongs to a session: a shopping list, the step a form is on, a user's choices. A tool gets it by naming a `session_state` parameter.
+
+```python
+def add_item(item: str, session_state: dict) -> str:
+    """Add an item to the shopping list."""
+    session_state.setdefault("items", []).append(item)
+    return f"added {item}"
+
+
+agent = Agent(
+    model,
+    tools=[add_item],
+    db=SqliteDb("agents.db"),
+    session_state={"items": []},  # the default for a new session
+    add_session_state_to_context=True,
+)
+run = agent.run("Add milk", session_id="s1")
+run.session_state  # {"items": ["milk"]}
+agent.run("And eggs", session_id="s1")  # starts from ["milk"]
+```
+
+- The model never sees or sets `session_state`. It is left out of the tool's schema and is passed after the gate has decided on the model's arguments. A call where the model sends `session_state` anyway is gated and recorded, and then the tool refuses it.
+- A run starts from the agent's default, then the stored state of the session, then `run(..., session_state={...})`, key by key. The state is saved when the run ends (completed or stopped). A paused run keeps its state, and it is saved once `continue_run` finishes the run. Without `db` and a session id the state lasts one run.
+- Each change a tool makes writes a `session_state_change` audit record with the hashes before and after and the names of the keys that changed, never the values.
+- If another run saved the same session while this one ran, this run's state is not saved: `run.session_state_conflict` is true and a `session_state_conflict` record is written. State a tool left that JSON cannot hold is not saved either; it goes to `run.hook_errors`.
+- `add_session_state_to_context=True` puts the state in the instructions as a marked data block, cut at 8 KB. Tools can write text there that the model then reads, so do not store untrusted text in state you show the model.
+- A workflow run with `session_state=` hands the state from step to step and returns it in `out.session_state`. Team members do not share the coordinator's state.
+
 ## Structured output
 
 ```python

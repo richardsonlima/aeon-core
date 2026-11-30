@@ -7,7 +7,7 @@ import inspect
 from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
 
-from aeon.adapters._common import as_text, blocked_message
+from aeon.adapters._common import as_text, blocked_message, takes_session_state
 from aeon.axioms import Action, ActionBlocked, Gate, enforce
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -62,18 +62,29 @@ class ToolBox:
             known = ", ".join(sorted(self._tools)) or "none"
             raise KeyError(f"unknown tool {name!r}; registered tools: {known}") from None
 
-    def _execute(self, tool: str, args: Mapping[str, Any]) -> Any:
-        return self._lookup(tool)(**args)
-
-    async def _aexecute(self, tool: str, args: Mapping[str, Any]) -> Any:
+    def _execute(
+        self, tool: str, args: Mapping[str, Any], session_state: dict[str, Any] | None = None
+    ) -> Any:
         fn = self._lookup(tool)
-        result = getattr(fn, "aeon_async", fn)(**args)
+        return fn(**_with_state(tool, fn, args, session_state))
+
+    async def _aexecute(
+        self, tool: str, args: Mapping[str, Any], session_state: dict[str, Any] | None = None
+    ) -> Any:
+        fn = self._lookup(tool)
+        kwargs = _with_state(tool, fn, args, session_state)
+        result = getattr(fn, "aeon_async", fn)(**kwargs)
         return await result if inspect.isawaitable(result) else result
 
     # -- calling -----------------------------------------------------------------------
 
     def call(
-        self, name: str, args: Mapping[str, Any] | None = None, *, approved: bool = False
+        self,
+        name: str,
+        args: Mapping[str, Any] | None = None,
+        *,
+        approved: bool = False,
+        session_state: dict[str, Any] | None = None,
     ) -> Any:
         """Run a tool through the gate. A denied call raises :class:`ActionBlocked`.
 
@@ -82,29 +93,42 @@ class ToolBox:
         such as ``require_approval`` and ``deny_tools`` with ``unless_approved``, let it
         pass, and any other BLOCK still blocks. Pass it only for a call a human approved.
 
+        A tool that names a ``session_state`` parameter gets ``session_state`` (a new
+        empty dict when it is None). It is passed after the gate decided on ``args``, so
+        it is not part of the action; ``session_state`` in ``args`` is refused.
+
         An async tool is run to completion when no event loop is running; inside one,
         use :meth:`acall`.
 
         Raises:
             RuntimeError: An async tool called from inside a running event loop.
+            TypeError: ``args`` contains ``session_state`` (raised after the gate's
+                decision, so the attempt is in the audit log).
         """
         fn = self._lookup(name)
         if inspect.iscoroutinefunction(fn):
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
-                return asyncio.run(self.acall(name, args, approved=approved))
+                return asyncio.run(
+                    self.acall(name, args, approved=approved, session_state=session_state)
+                )
             raise RuntimeError(f"tool {name!r} is async; use acall() inside an event loop")
         run = self._run_approved if approved else self._run
-        return run(name, dict(args or {}))
+        return run(name, dict(args or {}), session_state=session_state)
 
     async def acall(
-        self, name: str, args: Mapping[str, Any] | None = None, *, approved: bool = False
+        self,
+        name: str,
+        args: Mapping[str, Any] | None = None,
+        *,
+        approved: bool = False,
+        session_state: dict[str, Any] | None = None,
     ) -> Any:
         """Async variant of :meth:`call`. Sync tools are called directly, async ones awaited."""
         self._lookup(name)
         run = self._arun_approved if approved else self._arun
-        return await run(name, dict(args or {}))
+        return await run(name, dict(args or {}), session_state=session_state)
 
     def as_executor(self) -> Callable[[str, Mapping[str, Any]], Any]:
         """``(tool, args) -> result``, for code that already takes an executor."""
@@ -126,3 +150,13 @@ class ToolBox:
             return f"Error: {exc.args[0]}", True
         except Exception as exc:
             return f"Error: {type(exc).__name__}: {exc}", True
+
+
+def _with_state(
+    tool: str, fn: Callable[..., Any], args: Mapping[str, Any], state: dict[str, Any] | None
+) -> dict[str, Any]:
+    if "session_state" in args:
+        raise TypeError(f"tool {tool!r}: session_state is filled in by the agent, not passed")
+    if not takes_session_state(fn):
+        return dict(args)
+    return {**args, "session_state": state if state is not None else {}}

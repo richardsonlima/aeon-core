@@ -1,8 +1,9 @@
 """Sessions, run history and user memory in SQLite (standard library ``sqlite3``).
 
-``SqliteDb`` keeps three things: the runs of each session (so a conversation can carry
-on across processes), and the facts an agent saved about a user. It stores prompts and
-answers in plain text: keep the file where only the operator can read it.
+``SqliteDb`` keeps the runs of each session (so a conversation can carry on across
+processes), each session's state, and the facts an agent saved about a user. It stores
+prompts, answers and state in plain text: keep the file where only the operator can
+read it.
 """
 
 from __future__ import annotations
@@ -36,6 +37,12 @@ CREATE TABLE IF NOT EXISTS memories (
     created REAL
 );
 CREATE INDEX IF NOT EXISTS memories_user ON memories (user_id);
+CREATE TABLE IF NOT EXISTS sessions (
+    session_id TEXT PRIMARY KEY,
+    state TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    updated REAL
+);
 """
 
 
@@ -109,6 +116,53 @@ class SqliteDb:
         with self._lock:
             return [r[0] for r in self._conn.execute(sql, params).fetchall()]
 
+    # -- session state -----------------------------------------------------------------
+
+    def get_session_state(self, session_id: str) -> tuple[dict[str, Any], int]:
+        """``(state, version)`` of a session; ``({}, 0)`` when nothing was saved yet."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT state, version FROM sessions WHERE session_id = ?", (session_id,)
+            ).fetchone()
+        if row is None:
+            return {}, 0
+        return dict(json.loads(row[0])), int(row[1])
+
+    def set_session_state(
+        self, session_id: str, state: dict[str, Any], *, version: int | None = None
+    ) -> int | None:
+        """Save a session's state and return its new version.
+
+        With ``version`` the write only happens if the stored version is still that one
+        (``0`` for a session with no state yet); otherwise nothing is written and ``None``
+        is returned, so two runs on one session cannot silently overwrite each other.
+
+        Raises:
+            TypeError: ``state`` is not JSON-serializable.
+        """
+        text = json.dumps(state)
+        now = time.time()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT version FROM sessions WHERE session_id = ?", (session_id,)
+            ).fetchone()
+            current = int(row[0]) if row is not None else 0
+            if version is not None and version != current:
+                return None
+            self._conn.execute(
+                "INSERT OR REPLACE INTO sessions VALUES (?, ?, ?, ?)",
+                (session_id, text, current + 1, now),
+            )
+            self._conn.commit()
+        return current + 1
+
+    def clear_session_state(self, session_id: str) -> bool:
+        """Delete a session's state. Returns whether there was any."""
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,))
+            self._conn.commit()
+            return cur.rowcount > 0
+
     # -- user memory -------------------------------------------------------------------
 
     def add_memory(self, user_id: str, memory: str) -> None:
@@ -136,8 +190,9 @@ class SqliteDb:
             return cur.rowcount
 
     def export(self) -> str:
-        """Every run and memory as JSON, for backup or inspection."""
+        """Every run, session state and memory as JSON, for backup or inspection."""
         with self._lock:
             runs = self._conn.execute("SELECT * FROM runs ORDER BY created").fetchall()
             mems = self._conn.execute("SELECT * FROM memories ORDER BY id").fetchall()
-        return json.dumps({"runs": runs, "memories": mems}, default=str)
+            states = self._conn.execute("SELECT * FROM sessions ORDER BY session_id").fetchall()
+        return json.dumps({"runs": runs, "sessions": states, "memories": mems}, default=str)

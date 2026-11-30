@@ -47,7 +47,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | Storage of sessions (`db=SqliteDb(...)`, `session_id`) | **shipped** (0.5.1) | stdlib `sqlite3`, no extra dependency |
 | History in context (`add_history_to_context`, `num_history_runs`) | **shipped** (0.5.1) | |
 | User memory (`enable_agentic_memory`, `user_id`) | **shipped** (0.5.1) | an `update_user_memory` tool, itself behind the gate |
-| Session state | planned | |
+| Session state | **next** | `session_state` injected into tools that name it, outside the model's schema and after the gate decides; saved per session with a version check; changes audited as hashes and key names |
 | Datetime in context | **shipped** (0.5.1) | `add_datetime_to_context` |
 | Knowledge (RAG over a vector database) | out of scope for now | needs embeddings and a vector store; can be added as a tool |
 | Compression, learning, context providers | out of scope for now | |
