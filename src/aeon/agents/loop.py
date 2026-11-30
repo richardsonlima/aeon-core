@@ -213,6 +213,7 @@ class RunOutput:
     session_state: dict[str, Any] = field(default_factory=dict)
     session_state_conflict: bool = False
     state_version: int | None = field(default=None, repr=False)  # loaded from the db
+    state_stored: str | None = field(default=None, repr=False)  # digest of what was loaded
     model_index: int = field(default=0, repr=False)
     rejection: Rejection | None = None
     hook_errors: list[str] = field(default_factory=list)
@@ -916,18 +917,27 @@ class Agent:
     # -- session state -----------------------------------------------------------------
 
     def _load_state(self, run: RunOutput, override: Mapping[str, Any] | None) -> None:
-        """Defaults, then the stored state, then the run's override (top-level keys)."""
+        """The stored state (the defaults for a new session), then the run's override.
+
+        Defaults only fill a session that has no saved state, so a key a tool deleted
+        stays deleted.
+        """
         stored: dict[str, Any] = {}
         if self.db is not None and run.session_id:
             stored, run.state_version = self.db.get_session_state(run.session_id)
-        state = {**self.session_state, **stored, **(override or {})}
-        run.session_state = _json_copy(state, "session_state")
+            run.state_stored = _digest(stored)[0]
+        base = stored if run.state_version else self.session_state
+        run.session_state = _json_copy({**base, **(override or {})}, "session_state")
 
     def _save_state(self, run: RunOutput) -> None:
         if self.db is None or not run.session_id or run.state_version is None:
             return
+        if run.stop_reason == "input_rejected":  # nothing ran; keep the session as it was
+            return
         record = {"agent": self.toolbox.agent, "run_id": run.run_id, "session_id": run.session_id}
         try:
+            if _digest(run.session_state)[0] == run.state_stored:
+                return  # unchanged: no write, so an overlapping run does not conflict
             version = self.db.set_session_state(
                 run.session_id, run.session_state, version=run.state_version
             )
@@ -939,7 +949,7 @@ class Agent:
             run.session_state_conflict = True
             self.gate.emit("session_state_conflict", record)
         else:
-            run.state_version = version
+            run.state_version, run.state_stored = version, _digest(run.session_state)[0]
 
     def _state_digest(self, run: RunOutput, tool: str) -> tuple[str, dict[str, str]] | None:
         """A digest of the state before a tool that takes it runs; None for other tools."""
@@ -954,7 +964,14 @@ class Agent:
         """Audit a change a tool made to the state: hashes and key names, never values."""
         if before is None:
             return
-        after = _digest(run.session_state)
+        try:
+            after = _digest(run.session_state)
+        except (TypeError, ValueError) as exc:  # the tool already ran: record, never raise
+            self.gate.emit(
+                "session_state_error",
+                {"agent": self.toolbox.agent, "run_id": run.run_id, "error": type(exc).__name__},
+            )
+            return
         if after[0] == before[0]:
             return
         keys = sorted(k for k in {*before[1], *after[1]} if before[1].get(k) != after[1].get(k))
@@ -1045,11 +1062,18 @@ def _digest(state: Mapping[str, Any]) -> tuple[str, dict[str, str]]:
         text = json.dumps(value, sort_keys=True, default=repr)
         return hashlib.sha256(text.encode()).hexdigest()
 
+    # keys a JSON object cannot sort or hold fail here, as they would when saved
+
     return h(dict(state)), {str(k): h(v) for k, v in state.items()}
 
 
 def _state_block(state: Mapping[str, Any]) -> str:
-    text = json.dumps(dict(state), sort_keys=True, default=repr)
+    try:
+        text = json.dumps(dict(state), sort_keys=True, default=repr)
+    except (TypeError, ValueError):
+        text = json.dumps(dict(state), default=repr)
+    # still valid JSON, but a value cannot close the block or open a tag of its own
+    text = text.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
     if len(text) > _STATE_CONTEXT_LIMIT:
         text = text[:_STATE_CONTEXT_LIMIT] + " [truncated]"
     return (

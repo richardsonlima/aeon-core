@@ -154,10 +154,10 @@ agent.run("And eggs", session_id="s1")  # starts from ["milk"]
 ```
 
 - The model never sees or sets `session_state`. It is left out of the tool's schema and is passed after the gate has decided on the model's arguments. A call where the model sends `session_state` anyway is gated and recorded, and then the tool refuses it.
-- A run starts from the agent's default, then the stored state of the session, then `run(..., session_state={...})`, key by key. The state is saved when the run ends (completed or stopped). A paused run keeps its state, and it is saved once `continue_run` finishes the run. Without `db` and a session id the state lasts one run.
+- A run starts from the stored state of the session (the agent's default for a session with nothing saved yet), then `run(..., session_state={...})` key by key. A key a tool deleted stays deleted. The state is saved when the run ends (completed or stopped) if it changed; a run whose input was rejected saves nothing. A paused run keeps its state, and it is saved once `continue_run` finishes the run. Without `db` and a session id the state lasts one run.
 - Each change a tool makes writes a `session_state_change` audit record with the hashes before and after and the names of the keys that changed, never the values.
-- If another run saved the same session while this one ran, this run's state is not saved: `run.session_state_conflict` is true and a `session_state_conflict` record is written. State a tool left that JSON cannot hold is not saved either; it goes to `run.hook_errors`.
-- `add_session_state_to_context=True` puts the state in the instructions as a marked data block, cut at 8 KB. Tools can write text there that the model then reads, so do not store untrusted text in state you show the model.
+- If another run saved the same session while this one ran, this run's state is not saved: `run.session_state_conflict` is true and a `session_state_conflict` record is written. This also holds across processes sharing the database file, and for a paused run that another run saved over while it waited: read `run.session_state` and apply it yourself if you need it. State a tool left that JSON cannot hold is not saved either; it goes to `run.hook_errors`.
+- `add_session_state_to_context=True` puts the state in the instructions as a marked data block, with `<`, `>` and `&` escaped so a value cannot close the block, cut at 8 KB. Tools can write text there that the model then reads, so do not store untrusted text in state you show the model.
 - A workflow run with `session_state=` hands the state from step to step and returns it in `out.session_state`. Team members do not share the coordinator's state.
 
 ## Structured output

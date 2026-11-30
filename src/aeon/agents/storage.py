@@ -143,17 +143,27 @@ class SqliteDb:
         text = json.dumps(state)
         now = time.time()
         with self._lock:
-            row = self._conn.execute(
-                "SELECT version FROM sessions WHERE session_id = ?", (session_id,)
-            ).fetchone()
-            current = int(row[0]) if row is not None else 0
-            if version is not None and version != current:
-                return None
-            self._conn.execute(
-                "INSERT OR REPLACE INTO sessions VALUES (?, ?, ?, ?)",
-                (session_id, text, current + 1, now),
-            )
-            self._conn.commit()
+            if self._conn.in_transaction:
+                self._conn.commit()
+            # the write lock is taken before the read, so another process holding the
+            # same file cannot save between the version check and the write
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._conn.execute(
+                    "SELECT version FROM sessions WHERE session_id = ?", (session_id,)
+                ).fetchone()
+                current = int(row[0]) if row is not None else 0
+                if version is not None and version != current:
+                    self._conn.rollback()
+                    return None
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO sessions VALUES (?, ?, ?, ?)",
+                    (session_id, text, current + 1, now),
+                )
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
         return current + 1
 
     def clear_session_state(self, session_id: str) -> bool:
