@@ -25,7 +25,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | Fluxo de eventos (início, chamada ao modelo, ferramenta iniciada, concluída, bloqueada, fim) | **entregue** (0.5.1) | eventos por etapa em `run(stream=True)` |
 | Streaming de tokens | planejado | precisa ler Server-Sent Events por provedor |
 | Saída estruturada (`output_schema`) | **entregue** (0.5.1) | JSON schema a partir de dataclass ou modelo Pydantic, validado, uma nova tentativa se o JSON vier errado |
-| Async (`arun`) | planejado | o gate já aceita ferramentas async |
+| Async (`arun`) | **próximo** | `arun`, `acontinue_run`, `arun(stream=True)`; clientes async aguardados, clientes e ferramentas síncronos numa thread; `Team.arun`, `Workflow.arun` |
 | CLI interativo (`cli_app`) | **entregue** (0.5.1) | `Agent.cli_app()` e `aeon agent chat` |
 | Modo debug | **entregue** (0.5.1) | `debug=True` ou `AEON_DEBUG_AGENT=1` mostra mensagens e tokens por etapa |
 | Modelos de raciocínio | **entregue** | os campos de raciocínio do provedor (`reasoning_details`) voltam sem alteração |

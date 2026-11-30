@@ -29,5 +29,6 @@ Leia isto antes de depender do Æon. Os cinco primeiros são estruturais. O rest
 22. **O runtime só enxerga as próprias decisões.** A página de decisões, o stream e os contadores cobrem decisões feitas por aquele processo do runtime. Decisões feitas em outros processos (um agente usando a biblioteca direto, por exemplo) aparecem só no log de auditoria.
 23. **As alegações anteriores do site público estavam erradas.** Veja [Mudanças no site](site-changes.md).
 24. **Execuções de agentes em modelos reais são execuções únicas, não taxas.** O loop do agente rodou contra cinco modelos pelo OpenRouter em 2026-11-27 e bloqueou todo delete que os modelos tentaram, mas são poucas execuções num só dia. Se um modelo chama uma ferramenta, obedece a uma instrução injetada ou devolve um JSON válido varia entre execuções e versões do modelo. O banco de sessões guarda prompts e respostas em texto puro.
+25. **Uma execução async cancelada não deixa registro.** Quando a tarefa que roda `arun` é cancelada, a execução não é gravada e os hooks de fim não rodam. Uma requisição que já saiu por um cliente síncrono termina na thread dela, e os tokens dela não são contados.
 
 As medições são de uma máquina (Apple M1, Python 3.10.21, 2026-11-27) e descrevem só aquela máquina. Veja [Benchmarks](evidence/benchmarks.md).

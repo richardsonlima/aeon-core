@@ -157,6 +157,40 @@ for event in agent.run("...", stream=True):
 
 `debug=True` (ou `AEON_DEBUG_AGENT=1`) mostra cada etapa no stderr. `agent.cli_app()` é um chat no terminal que pede as aprovações no prompt.
 
+## Async
+
+`arun` é o `run` assíncrono, com os mesmos argumentos e o mesmo `RunOutput`. `acontinue_run` retoma uma execução pausada, e `aprint_response` imprime uma.
+
+```python
+import asyncio
+
+
+async def weather(city: str) -> str:
+    """Current weather for a city."""
+    ...
+
+
+agent = Agent("openrouter:openai/gpt-4o-mini", tools=[weather])
+
+
+async def main() -> None:
+    runs = await asyncio.gather(*(agent.arun(f"Weather in {c}?") for c in ["Lisbon", "Oslo"]))
+    async for event in agent.arun("Weather in Recife?", stream=True):
+        print(event.event.value)
+
+
+asyncio.run(main())
+```
+
+- Clientes async (`openai.AsyncOpenAI`, `anthropic.AsyncAnthropic`) são aguardados. Os clientes HTTP embutidos e outros clientes síncronos rodam numa thread, então o event loop não trava.
+- Ferramentas async são aguardadas; ferramentas síncronas rodam numa thread. As duas passam pelo gate exatamente como no `run`. O `run` também aceita ferramentas async e roda cada uma até o fim, mas não de dentro de um event loop em execução.
+- Hooks e a função `approval` podem ser `async def`; os síncronos rodam numa thread de trabalho. Guardrails são síncronos.
+- Um cliente assíncrono exige `arun`: `run` levanta `RuntimeError` com ele.
+- Se você parar de ler `arun(stream=True)` no meio, feche com `contextlib.aclosing` para a execução terminar na hora.
+- Execuções concorrentes no mesmo agente, ou no mesmo gate, não se misturam: a aprovação de uma pessoa vale só para aquela chamada, e `update_user_memory` grava para o usuário da própria execução.
+- Uma execução cancelada não é gravada, e os hooks de fim dela não rodam.
+- `Team.arun` e `Workflow.arun` funcionam do mesmo jeito. Um workflow aguarda passos de função async. Um time guarda uma única lista `member_runs`, então rode um mesmo objeto de time uma execução por vez.
+
 ## Times e workflows
 
 ```python

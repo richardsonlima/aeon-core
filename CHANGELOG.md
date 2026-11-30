@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- `Agent.arun`, `Agent.acontinue_run` and `Agent.aprint_response`; `arun(stream=True)` is an async iterator of the same events. Async clients (`AsyncOpenAI`, `AsyncAnthropic`) are awaited, while sync clients and sync tools run in a worker thread. Async tools, hooks and approval functions are awaited. `Team.arun`, `Team.acontinue_run` and `Workflow.arun` (which awaits async function steps).
+- `ToolBox.call(..., approved=True)` and `acall(..., approved=True)`: run a call a human approved. The gate still decides and records `approved` in the decision.
+
+### Changed
+
+- The agent loop yields its model requests, tool calls and hook calls to a driver, so `run` and `arun` share one loop.
+- A human's approval is passed with the action itself instead of swapping the gate's approver for the call. Concurrent runs on one gate can no longer pick up each other's approval.
+- `update_user_memory` saves under the user of the run that called it, also when runs overlap or one run starts another (a team member).
+- `run` can call async tools, hooks and approval functions, running each to completion, but not from inside a running event loop (use `arun` there).
+- An approved call is now judged with `approved=True`: rules that honour approval (`require_approval`, and `deny_tools`, whose `unless_approved` defaults to true) let it pass. Before, only the LIMIT verdict was lifted, so a `deny_tools` BLOCK stayed a BLOCK after approval. The kill-switch, Safe State and `deny_tools(..., unless_approved=False)` still block.
+- `run` with an async model client raises `RuntimeError` and points to `arun`.
+- Under `arun`, a team delegates with the member's `arun`, so a member's async client stays on the caller's event loop. Sync hooks and the approval function run in a worker thread.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added

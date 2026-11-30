@@ -25,7 +25,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | Event stream (run started, model request, tool call started, completed, blocked, run completed) | **shipped** (0.5.1) | step-level events from `run(stream=True)` |
 | Token streaming | planned | needs Server-Sent Events parsing per provider |
 | Structured output (`output_schema`) | **shipped** (0.5.1) | JSON schema from a dataclass or a Pydantic model, validated, one retry on bad JSON |
-| Async (`arun`) | planned | the gate already supports async tools |
+| Async (`arun`) | **next** | `arun`, `acontinue_run`, `arun(stream=True)`; async clients awaited, sync clients and tools in a thread; `Team.arun`, `Workflow.arun` |
 | Interactive CLI (`cli_app`) | **shipped** (0.5.1) | `Agent.cli_app()` and `aeon agent chat` |
 | Debug mode | **shipped** (0.5.1) | `debug=True` or `AEON_DEBUG_AGENT=1` prints messages and token use per step |
 | Reasoning models | **shipped** | provider reasoning fields (`reasoning_details`) are sent back unchanged |

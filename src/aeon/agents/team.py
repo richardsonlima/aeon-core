@@ -79,14 +79,22 @@ class Team:
         return f"Team({self.name!r}, members={list(self.members)})"
 
     def _delegate(self, member: Agent) -> Callable[[str], str]:
-        def delegate(task: str) -> str:
-            out = member.run(task)
+        def report(out: RunOutput) -> str:
             self.member_runs.append(out)
             if out.status == "completed":
                 return out.content if isinstance(out.content, str) else str(out.content)
             return f"[{member.name} stopped: {out.stop_reason}]"
 
+        def delegate(task: str) -> str:
+            return report(member.run(task))
+
+        async def adelegate(task: str) -> str:
+            return report(await member.arun(task))
+
         delegate.__doc__ = f"Hand a task to {member.name}. {member.role or ''}".strip()
+        # under arun() the member runs with arun() on the caller's event loop, so an
+        # async client keeps its loop
+        delegate.aeon_async = adelegate  # type: ignore[attr-defined]
         return delegate
 
     def run(self, input: str | Sequence[Any], **kwargs: Any) -> Any:  # noqa: A002
@@ -94,9 +102,27 @@ class Team:
         self.member_runs = []
         return self.coordinator.run(input, **kwargs)
 
-    def continue_run(self, run: RunOutput, approve: bool | Mapping[str, bool] = True) -> Any:
+    def arun(self, input: str | Sequence[Any], **kwargs: Any) -> Any:  # noqa: A002
+        """Async :meth:`run`; see :meth:`Agent.arun`.
+
+        Members run with their own ``arun`` on the caller's event loop, so an async
+        client works in a member too. One team object keeps one ``member_runs`` list:
+        run a team one run at a time.
+        """
+        self.member_runs = []
+        return self.coordinator.arun(input, **kwargs)
+
+    def continue_run(
+        self, run: RunOutput, approve: bool | Mapping[str, bool] = True, **kwargs: Any
+    ) -> Any:
         """Resume a paused coordinator run; see :meth:`Agent.continue_run`."""
-        return self.coordinator.continue_run(run, approve)
+        return self.coordinator.continue_run(run, approve, **kwargs)
+
+    def acontinue_run(
+        self, run: RunOutput, approve: bool | Mapping[str, bool] = True, **kwargs: Any
+    ) -> Any:
+        """Async :meth:`continue_run`."""
+        return self.coordinator.acontinue_run(run, approve, **kwargs)
 
     def print_response(self, input: str | Sequence[Any], **kwargs: Any) -> RunOutput:  # noqa: A002
         """Run and print the delegations and the final answer."""

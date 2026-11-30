@@ -8,6 +8,7 @@ out of steps) stops the workflow there, so a later step never acts on a missing 
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -96,6 +97,20 @@ class Workflow:
         out.content = current
         return out
 
+    async def arun(self, input: str, **kwargs: Any) -> WorkflowOutput:  # noqa: A002
+        """Async :meth:`run`: agent and team steps use ``arun``; async functions are awaited."""
+        out = WorkflowOutput(self.name)
+        current: Any = input
+        for step in self.steps:
+            result = await self._arun_step(step, current, kwargs)
+            out.steps.append(result)
+            if result.status != "completed":
+                out.status, out.stopped_at = "stopped", step.name
+                return out
+            current = result.content
+        out.content = current
+        return out
+
     def print_response(self, input: str, **kwargs: Any) -> WorkflowOutput:  # noqa: A002
         """Run and print each step's output."""
         out = self.run(input, **kwargs)
@@ -105,6 +120,18 @@ class Workflow:
                 s.content if s.content is not None else f"[stopped: {s.run and s.run.stop_reason}]"
             )
         return out
+
+    @staticmethod
+    async def _arun_step(step: Step, text: Any, kwargs: dict[str, Any]) -> StepOutput:
+        if step.function is not None:
+            value = step.function(str(text))
+            if inspect.isawaitable(value):
+                value = await value
+            return StepOutput(step.name, value, "completed")
+        runner: Agent | Team = step.agent if step.agent is not None else step.team  # type: ignore[assignment]
+        run: RunOutput = await runner.arun(str(text), **kwargs)
+        content = run.content if run.status == "completed" else None
+        return StepOutput(step.name, content, run.status, run)
 
     @staticmethod
     def _run_step(step: Step, text: Any, kwargs: dict[str, Any]) -> StepOutput:

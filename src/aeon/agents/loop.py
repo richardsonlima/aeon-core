@@ -12,17 +12,20 @@ operator kill-switch is engaged or the agent is held in Safe State.
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import json
 import logging
 import os
 import sys
 import time
 import uuid
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Callable, Generator, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
+from functools import partial
 from typing import Any, Literal
 
 from aeon.adapters._common import as_text, blocked_message, get, parse_arguments, total_tokens
@@ -84,6 +87,35 @@ StopReason = Literal[
 Hook = Callable[["RunOutput"], Any]
 WITHHELD = "[answer withheld by an output guardrail]"
 WITHHELD_INPUT = "[input withheld by an input guardrail]"
+
+# the user of the run whose tool is running; set by the driver around each tool call
+_memory_user: ContextVar[str | None] = ContextVar("aeon_agent_memory_user", default=None)
+
+
+@dataclass(frozen=True)
+class _Call:
+    """Effect: call ``fn`` (a model request, a hook, an approval function).
+
+    Under arun() ``fn`` runs in a worker thread, so a sync client or hook does not block
+    the event loop; an awaitable it returns (an async client, an async hook) is awaited.
+    """
+
+    fn: Callable[[], Any]
+    request: bool = False  # a model request: an async client needs arun()
+
+
+@dataclass(frozen=True)
+class _ToolExec:
+    """Effect: run a tool through the gate; ``approved`` when a human said yes."""
+
+    name: str
+    args: Mapping[str, Any]
+    approved: bool = False
+    user: str | None = None
+
+
+_Effect = _Call | _ToolExec
+_Steps = Generator[Any, Any, None]
 Approval = Literal["pause", "deny"] | Callable[["ToolCall"], bool]
 
 
@@ -306,7 +338,6 @@ class Agent:
         self.max_tokens = max_tokens
         self.request = dict(request or {})
         self.debug = debug or os.environ.get("AEON_DEBUG_AGENT", "") not in ("", "0")
-        self._memory_user: str | None = None
         if enable_agentic_memory:
             self.toolbox.add("update_user_memory", self._update_user_memory)
 
@@ -333,8 +364,26 @@ class Agent:
         Returns a :class:`RunOutput`, or with ``stream=True`` an iterator of
         :class:`Event` whose last item carries the run in ``event.run``.
         """
-        events = self._start(input, session_id or self.session_id, user_id or self.user_id)
+        events = self._drive(self._start(input, session_id, user_id))
         return events if stream else _drain(events)
+
+    def arun(
+        self,
+        input: str | Sequence[Any],  # noqa: A002
+        *,
+        stream: bool = False,
+        session_id: str | None = None,
+        user_id: str | None = None,
+    ) -> Any:
+        """Async :meth:`run`: ``await agent.arun(...)``, or ``async for`` with ``stream=True``.
+
+        Async clients (``openai.AsyncOpenAI``, ``anthropic.AsyncAnthropic``) are awaited;
+        a sync client and sync tools run in a worker thread, so the event loop is not
+        blocked. Async tools are awaited. Every tool call goes through the gate as in
+        :meth:`run`.
+        """
+        events = self._adrive(self._start(input, session_id, user_id))
+        return events if stream else _adrain(events)
 
     def continue_run(
         self, run: RunOutput, approve: bool | Mapping[str, bool] = True, *, stream: bool = False
@@ -343,14 +392,23 @@ class Agent:
 
         ``approve`` is one answer for all pending calls, or ``{tool_name: bool}``.
         """
-        if run.status != "paused":
-            raise ValueError(f"run {run.run_id} is not paused (status {run.status})")
-        events = self._resume(run, approve)
+        events = self._drive(self._resume(_paused(run), approve))
         return events if stream else _drain(events)
+
+    def acontinue_run(
+        self, run: RunOutput, approve: bool | Mapping[str, bool] = True, *, stream: bool = False
+    ) -> Any:
+        """Async :meth:`continue_run`."""
+        events = self._adrive(self._resume(_paused(run), approve))
+        return events if stream else _adrain(events)
 
     def print_response(self, input: str | Sequence[Any], **kwargs: Any) -> RunOutput:  # noqa: A002
         """Run and print each tool call with its verdict, then the answer. For development."""
         return _drain(self.run(input, stream=True, **kwargs), printing=True)
+
+    async def aprint_response(self, input: str | Sequence[Any], **kwargs: Any) -> RunOutput:  # noqa: A002
+        """Async :meth:`print_response`."""
+        return await _adrain(self.arun(input, stream=True, **kwargs), printing=True)
 
     def cli_app(self, *, session_id: str | None = None, user_id: str | None = None) -> None:
         """A terminal chat with the agent. Approvals are asked at the prompt; ``exit`` quits."""
@@ -372,12 +430,93 @@ class Agent:
                 out = _drain(self.continue_run(out, answers, stream=True), printing=True)
             history = [m for m in out.messages if get(m, "role") != "system"]
 
+    # -- drivers -----------------------------------------------------------------------
+    # The loop below never calls a model, a tool or a hook itself: it yields an effect
+    # and gets the result back (or the error thrown in). These two drivers carry the
+    # effects out, one blocking and one with await, so run() and arun() share one loop.
+
+    def _drive(self, steps: _Steps) -> Iterator[Event]:
+        value: Any = None
+        error: BaseException | None = None
+        try:
+            while True:
+                try:
+                    item = steps.throw(error) if error is not None else steps.send(value)
+                except StopIteration:
+                    return
+                value, error = None, None
+                if isinstance(item, Event):
+                    yield item
+                    continue
+                try:
+                    value = self._effect(item)
+                except Exception as exc:
+                    error = exc
+        finally:
+            steps.close()
+
+    async def _adrive(self, steps: _Steps) -> AsyncIterator[Event]:
+        value: Any = None
+        error: BaseException | None = None
+        try:
+            while True:
+                try:
+                    item = steps.throw(error) if error is not None else steps.send(value)
+                except StopIteration:
+                    return
+                value, error = None, None
+                if isinstance(item, Event):
+                    yield item
+                    continue
+                try:
+                    value = await self._aeffect(item)
+                except Exception as exc:
+                    error = exc
+        finally:
+            steps.close()
+
+    def _effect(self, effect: _Effect) -> Any:
+        if isinstance(effect, _ToolExec):
+            token = _memory_user.set(effect.user)
+            try:
+                return self.toolbox.call(effect.name, effect.args, approved=effect.approved)
+            finally:
+                _memory_user.reset(token)
+        result = effect.fn()
+        if not inspect.isawaitable(result):
+            return result
+        if effect.request:  # each asyncio.run() would leave the client on a closed loop
+            _discard(result)
+            raise _AsyncClientInRun("an async model client needs arun(), not run()")
+        return _run_sync(result)
+
+    async def _aeffect(self, effect: _Effect) -> Any:
+        if isinstance(effect, _ToolExec):
+            token = _memory_user.set(effect.user)  # copied into the worker thread too
+            try:
+                fn = self.toolbox.tools.get(effect.name)
+                if fn is not None and (
+                    inspect.iscoroutinefunction(fn) or hasattr(fn, "aeon_async")
+                ):
+                    return await self.toolbox.acall(
+                        effect.name, effect.args, approved=effect.approved
+                    )
+                result = await asyncio.to_thread(
+                    self.toolbox.call, effect.name, effect.args, approved=effect.approved
+                )
+                return await result if inspect.isawaitable(result) else result
+            finally:
+                _memory_user.reset(token)
+        result = await asyncio.to_thread(effect.fn)
+        return await result if inspect.isawaitable(result) else result
+
     # -- the loop ----------------------------------------------------------------------
 
     def _start(
         self, prompt: str | Sequence[Any], session_id: str | None, user_id: str | None
-    ) -> Iterator[Event]:
-        self._memory_user = user_id
+    ) -> _Steps:
+        session_id = session_id or self.session_id
+        user_id = user_id or self.user_id
         run = RunOutput(
             run_id=uuid.uuid4().hex,
             agent=self.name,
@@ -392,7 +531,7 @@ class Agent:
         t0 = time.perf_counter()
         yield self._emit(Event(RunEvent.run_started, run.run_id, {"input": run.input}))
         for hook in self.pre_hooks:
-            hook(run)
+            yield _Call(partial(hook, run))
         if self.input_guardrails:
             known = {id(m) for m in context}  # what the hooks left of the turn, by identity
             turn_now = [m for m in run.messages if id(m) not in known]
@@ -406,12 +545,12 @@ class Agent:
                 return
         yield from self._loop(run, t0)
 
-    def _resume(self, run: RunOutput, approve: bool | Mapping[str, bool]) -> Iterator[Event]:
+    def _resume(self, run: RunOutput, approve: bool | Mapping[str, bool]) -> _Steps:
         t0 = time.perf_counter() - run.duration_s
         for call in run.pending:
             ok = approve if isinstance(approve, bool) else bool(approve.get(call.name, False))
             call.approved = ok
-            self._finish_pending(call)
+            yield from self._finish_pending(run, call)
             yield self._emit(_tool_event(run, call))
         run.pending = []
         self._append_results(run, run.batch)
@@ -419,7 +558,7 @@ class Agent:
         run.status, run.stop_reason = "stopped", "max_steps"
         yield from self._loop(run, t0)
 
-    def _loop(self, run: RunOutput, t0: float) -> Iterator[Event]:
+    def _loop(self, run: RunOutput, t0: float) -> _Steps:
         while run.steps < self.max_steps:
             halted = self._halted()
             if halted is not None:
@@ -428,12 +567,7 @@ class Agent:
             yield self._emit(
                 Event(RunEvent.model_request_started, run.run_id, {"step": run.steps + 1})
             )
-            seen = len(run.fallbacks)
-            try:
-                calls, text = self._request(run)
-            finally:  # also when every model failed, so a stream shows each switch
-                for failure in run.fallbacks[seen:]:
-                    yield self._emit(Event(RunEvent.model_fallback, run.run_id, failure))
+            calls, text = yield from self._request(run)
             data = {"step": run.steps, "tokens": run.tokens, "tool_calls": len(calls)}
             yield self._emit(Event(RunEvent.model_request_completed, run.run_id, data))
             if not calls:
@@ -456,12 +590,12 @@ class Agent:
             return False
         return check(self.input_guardrails, user_texts([message]), "input") is not None
 
-    def _end(self, run: RunOutput, t0: float) -> Iterator[Event]:
+    def _end(self, run: RunOutput, t0: float) -> _Steps:
         run.duration_s = time.perf_counter() - t0
         self._store(run)
         for hook in self.post_hooks:
             try:
-                hook(run)
+                yield _Call(partial(hook, run))
             except Exception as exc:
                 name = name_of(hook)
                 run.hook_errors.append(f"{name}: {type(exc).__name__}: {exc}")
@@ -481,11 +615,11 @@ class Agent:
         self.gate.emit("guardrail", record)
         return self._emit(Event(RunEvent.guardrail_tripped, run.run_id, rejection.to_dict()))
 
-    def _tools(self, run: RunOutput, calls: list[ToolCall]) -> Iterator[Event]:
+    def _tools(self, run: RunOutput, calls: list[ToolCall]) -> _Steps:
         for call in calls:
             start = {"name": call.name, "args": call.args}
             yield self._emit(Event(RunEvent.tool_call_started, run.run_id, start))
-            self._execute(call)
+            yield from self._execute(run, call)
             run.tool_calls.append(call)
             yield self._emit(_tool_event(run, call))
         pending = [c for c in calls if c.approval_required and c.approved is None]
@@ -566,23 +700,24 @@ class Agent:
 
     def _update_user_memory(self, memory: str) -> str:
         """Save one lasting fact about the user (a preference, a goal, a detail)."""
-        if self.db is None or not self._memory_user:
+        user = _memory_user.get()
+        if self.db is None or not user:
             return "No user id for this run; nothing was saved."
-        self.db.add_memory(self._memory_user, memory)
+        self.db.add_memory(user, memory)
         return "Saved."
 
     # -- one model request -------------------------------------------------------------
 
-    def _request(self, run: RunOutput) -> tuple[list[ToolCall], str]:
+    def _request(self, run: RunOutput) -> Generator[Any, Any, tuple[list[ToolCall], str]]:
         if self.model.wire == "anthropic":
-            return self._request_anthropic(run)
+            return (yield from self._request_anthropic(run))
         extra: dict[str, Any] = dict(self.request)
         specs = openai_specs(self.toolbox)
         if specs:
             extra.setdefault("tools", specs)
         if self.max_tokens is not None:  # omitted otherwise: some models reject the field
             extra.setdefault("max_tokens", self.max_tokens)
-        reply = self._send(
+        reply = yield from self._send(
             run,
             lambda m: m.client.chat.completions.create(model=m.id, messages=run.messages, **extra),
         )
@@ -597,7 +732,7 @@ class Agent:
             calls.append(_decode(get(fn, "name", ""), get(fn, "arguments"), get(c, "id")))
         return calls, get(msg, "content") or ""
 
-    def _request_anthropic(self, run: RunOutput) -> tuple[list[ToolCall], str]:
+    def _request_anthropic(self, run: RunOutput) -> Generator[Any, Any, tuple[list[ToolCall], str]]:
         extra: dict[str, Any] = dict(self.request)
         if run.system:
             extra.setdefault("system", run.system)
@@ -605,7 +740,7 @@ class Agent:
         if specs:
             extra.setdefault("tools", specs)
         cap = self.max_tokens or 1024
-        reply = self._send(
+        reply = yield from self._send(
             run,
             lambda m: m.client.messages.create(
                 model=m.id, messages=run.messages, max_tokens=cap, **extra
@@ -620,16 +755,17 @@ class Agent:
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         return calls, text
 
-    def _send(self, run: RunOutput, request: Callable[[Model], Any]) -> Any:
+    def _send(self, run: RunOutput, request: Callable[[Model], Any]) -> Generator[Any, Any, Any]:
         """Send one request; on a transient error move to the next model and stay there."""
         models = [self.model, *self.fallback_models]
         while True:
             model = models[run.model_index]
             try:
-                return request(model)
+                return (yield _Call(partial(request, model), request=True))
             except Exception as exc:
                 last = run.model_index == len(models) - 1
-                if last or not self._should_fall_back(exc) or self._halted() is not None:
+                misuse = isinstance(exc, _AsyncClientInRun)  # another model would not help
+                if misuse or last or not self._should_fall_back(exc) or self._halted() is not None:
                     raise
                 nxt = models[run.model_index + 1]
                 failure = {
@@ -645,6 +781,7 @@ class Agent:
                 run.model_index += 1
                 run.model = nxt.id
                 run.messages = _portable(run.messages, model.wire)
+                yield self._emit(Event(RunEvent.model_fallback, run.run_id, failure))
 
     def _should_fall_back(self, exc: BaseException) -> bool:
         try:
@@ -674,13 +811,13 @@ class Agent:
 
     # -- one tool call -----------------------------------------------------------------
 
-    def _execute(self, call: ToolCall) -> None:
+    def _execute(self, run: RunOutput, call: ToolCall) -> _Steps:
         if call.is_error:  # bad arguments, already answered
             return
         try:
-            call.result = as_text(self.toolbox.call(call.name, call.args))
+            call.result = as_text((yield _ToolExec(call.name, call.args, user=run.user_id)))
         except ActionLimited as exc:
-            self._limited(call, exc)
+            yield from self._limited(run, call, exc)
         except ActionBlocked as exc:
             call.result, call.is_error, call.blocked = blocked_message(exc), True, True
         except KeyError as exc:
@@ -688,24 +825,36 @@ class Agent:
         except Exception as exc:
             call.result, call.is_error = f"Error: {type(exc).__name__}: {exc}", True
 
-    def _limited(self, call: ToolCall, exc: ActionLimited) -> None:
+    def _limited(self, run: RunOutput, call: ToolCall, exc: ActionLimited) -> _Steps:
         call.approval_required = True
         if self.approval == "pause":
             return
-        call.approved = bool(self.approval(call)) if callable(self.approval) else False
+        if callable(self.approval):
+            decide = self.approval
+            call.approved = bool((yield _Call(lambda: decide(call))))
+        else:
+            call.approved = False
         if not call.approved:
             call.result, call.is_error, call.blocked = blocked_message(exc), True, True
             return
-        self._finish_pending(call)
+        yield from self._finish_pending(run, call)
 
-    def _finish_pending(self, call: ToolCall) -> None:
+    def _finish_pending(self, run: RunOutput, call: ToolCall) -> _Steps:
+        """Run a call the human approved. The gate decides again; only LIMIT is lifted."""
         if not call.approved:
             call.result = "The user did not approve this action."
             call.is_error, call.blocked = True, True
             return
-        with _approved_once(self.gate, call.name):
-            call.result, call.is_error = self.toolbox.run_text(call.name, call.args)
-        call.blocked = call.result.startswith("Æon blocked")
+        try:
+            done = yield _ToolExec(call.name, call.args, approved=True, user=run.user_id)
+            call.result = as_text(done)
+            call.is_error = False
+        except ActionBlocked as exc:
+            call.result, call.is_error, call.blocked = blocked_message(exc), True, True
+        except KeyError as exc:
+            call.result, call.is_error = f"Error: {exc.args[0]}", True
+        except Exception as exc:
+            call.result, call.is_error = f"Error: {type(exc).__name__}: {exc}", True
 
     # -- helpers -----------------------------------------------------------------------
 
@@ -745,26 +894,6 @@ def _toolbox(
     return box
 
 
-@contextmanager
-def _approved_once(gate: Gate, tool: str) -> Iterator[None]:
-    """Approve the next LIMIT decision for ``tool`` only (the human said yes)."""
-    previous = gate.approver
-    used = False
-
-    def approver(decision: Any) -> bool:
-        nonlocal used
-        if not used and decision.action.tool == tool:
-            used = True
-            return True
-        return bool(previous(decision)) if previous is not None else False
-
-    gate.approver = approver
-    try:
-        yield
-    finally:
-        gate.approver = previous
-
-
 def _decode(name: str, raw: Any, call_id: Any) -> ToolCall:
     try:
         return ToolCall(name, parse_arguments(raw), call_id=call_id)
@@ -778,6 +907,48 @@ def _tool_event(run: RunOutput, call: ToolCall) -> Event:
         return Event(RunEvent.tool_call_approval_required, run.run_id, data)
     kind = RunEvent.tool_call_blocked if call.blocked else RunEvent.tool_call_completed
     return Event(kind, run.run_id, {**data, "is_error": call.is_error})
+
+
+class _AsyncClientInRun(RuntimeError):
+    """An async model client was used with the blocking run()."""
+
+
+def _paused(run: RunOutput) -> RunOutput:
+    if run.status != "paused":
+        raise ValueError(f"run {run.run_id} is not paused (status {run.status})")
+    return run
+
+
+def _run_sync(awaitable: Any) -> Any:
+    """Finish an awaitable a hook or client returned, from sync code."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+
+        async def wait() -> Any:
+            return await awaitable
+
+        return asyncio.run(wait())
+    _discard(awaitable)
+    raise RuntimeError("an async hook or tool needs arun() inside a running event loop")
+
+
+def _discard(awaitable: Any) -> None:
+    """Drop an awaitable that will not be awaited, without a 'never awaited' warning."""
+    if inspect.iscoroutine(awaitable):
+        awaitable.close()
+    elif isinstance(awaitable, asyncio.Future):
+        awaitable.cancel()
+
+
+async def _adrain(events: AsyncIterator[Event], *, printing: bool = False) -> RunOutput:
+    out = None
+    async for ev in events:
+        if printing:
+            _print_event(ev)
+        out = ev.run or out
+    assert out is not None
+    return out
 
 
 def _drain(events: Iterator[Event], *, printing: bool = False) -> RunOutput:
