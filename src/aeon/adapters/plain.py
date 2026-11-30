@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
 
 from aeon.adapters._common import as_text, blocked_message
-from aeon.axioms import ActionBlocked, Gate, enforce
+from aeon.axioms import Action, ActionBlocked, Gate, enforce
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -27,6 +28,13 @@ class ToolBox:
         self._tools: dict[str, Callable[..., Any]] = {}
         self._run = enforce(self._execute, gate=gate, agent=agent)
         self._arun = enforce(self._aexecute, gate=gate, agent=agent)
+
+        def approved(a: tuple[Any, ...], kw: dict[str, Any]) -> Action:
+            return Action(tool=str(a[0]), args=dict(a[1]), agent=agent, approved=True)
+
+        # a call a human approved: the gate still decides, but a LIMIT verdict passes
+        self._run_approved = enforce(self._execute, gate=gate, to_action=approved)
+        self._arun_approved = enforce(self._aexecute, gate=gate, to_action=approved)
 
     # -- registry ----------------------------------------------------------------------
 
@@ -58,20 +66,45 @@ class ToolBox:
         return self._lookup(tool)(**args)
 
     async def _aexecute(self, tool: str, args: Mapping[str, Any]) -> Any:
-        result = self._lookup(tool)(**args)
+        fn = self._lookup(tool)
+        result = getattr(fn, "aeon_async", fn)(**args)
         return await result if inspect.isawaitable(result) else result
 
     # -- calling -----------------------------------------------------------------------
 
-    def call(self, name: str, args: Mapping[str, Any] | None = None) -> Any:
-        """Run a tool through the gate. A denied call raises :class:`ActionBlocked`."""
-        self._lookup(name)
-        return self._run(name, dict(args or {}))
+    def call(
+        self, name: str, args: Mapping[str, Any] | None = None, *, approved: bool = False
+    ) -> Any:
+        """Run a tool through the gate. A denied call raises :class:`ActionBlocked`.
 
-    async def acall(self, name: str, args: Mapping[str, Any] | None = None) -> Any:
+        ``approved=True`` marks the action as approved by a human. The gate still decides
+        and records it (``approved`` in the decision record); rules that honour approval,
+        such as ``require_approval`` and ``deny_tools`` with ``unless_approved``, let it
+        pass, and any other BLOCK still blocks. Pass it only for a call a human approved.
+
+        An async tool is run to completion when no event loop is running; inside one,
+        use :meth:`acall`.
+
+        Raises:
+            RuntimeError: An async tool called from inside a running event loop.
+        """
+        fn = self._lookup(name)
+        if inspect.iscoroutinefunction(fn):
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                return asyncio.run(self.acall(name, args, approved=approved))
+            raise RuntimeError(f"tool {name!r} is async; use acall() inside an event loop")
+        run = self._run_approved if approved else self._run
+        return run(name, dict(args or {}))
+
+    async def acall(
+        self, name: str, args: Mapping[str, Any] | None = None, *, approved: bool = False
+    ) -> Any:
         """Async variant of :meth:`call`. Sync tools are called directly, async ones awaited."""
         self._lookup(name)
-        return await self._arun(name, dict(args or {}))
+        run = self._arun_approved if approved else self._arun
+        return await run(name, dict(args or {}))
 
     def as_executor(self) -> Callable[[str, Mapping[str, Any]], Any]:
         """``(tool, args) -> result``, for code that already takes an executor."""
@@ -81,10 +114,12 @@ class ToolBox:
         """Like :meth:`call` but returns text for the model instead of raising."""
         return self.run_text(name, args)[0]
 
-    def run_text(self, name: str, args: Mapping[str, Any] | None = None) -> tuple[str, bool]:
+    def run_text(
+        self, name: str, args: Mapping[str, Any] | None = None, *, approved: bool = False
+    ) -> tuple[str, bool]:
         """Run a tool and return ``(text, is_error)``. Never raises for tool or gate errors."""
         try:
-            return as_text(self.call(name, args)), False
+            return as_text(self.call(name, args, approved=approved)), False
         except ActionBlocked as exc:
             return blocked_message(exc), True
         except KeyError as exc:

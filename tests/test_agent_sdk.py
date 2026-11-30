@@ -262,8 +262,7 @@ def test_history_memory_and_datetime(tmp_path: Path) -> None:
     assert "be brief" in system and "UTC" in system and "- likes tea" in system
     assert msgs[1] == {"role": "user", "content": "I like tea"}
     assert msgs[2] == {"role": "assistant", "content": "noted"}
-    assert agent._update_user_memory("x") == "Saved."
-    agent._memory_user = None
+    # outside a run there is no user: the last run's user does not linger
     assert "nothing was saved" in agent._update_user_memory("x")
     with pytest.raises(ValueError, match="db="):
         Agent("m", client=client, enable_agentic_memory=True)

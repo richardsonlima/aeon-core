@@ -157,6 +157,40 @@ for event in agent.run("...", stream=True):
 
 `debug=True` (or `AEON_DEBUG_AGENT=1`) prints every step to stderr. `agent.cli_app()` is a terminal chat that asks for approvals at the prompt.
 
+## Async
+
+`arun` is the async `run`, with the same arguments and the same `RunOutput`. `acontinue_run` resumes a paused run, and `aprint_response` prints one.
+
+```python
+import asyncio
+
+
+async def weather(city: str) -> str:
+    """Current weather for a city."""
+    ...
+
+
+agent = Agent("openrouter:openai/gpt-4o-mini", tools=[weather])
+
+
+async def main() -> None:
+    runs = await asyncio.gather(*(agent.arun(f"Weather in {c}?") for c in ["Lisbon", "Oslo"]))
+    async for event in agent.arun("Weather in Recife?", stream=True):
+        print(event.event.value)
+
+
+asyncio.run(main())
+```
+
+- Async clients (`openai.AsyncOpenAI`, `anthropic.AsyncAnthropic`) are awaited. The built-in HTTP clients and other sync clients run in a worker thread, so the event loop is not blocked.
+- Async tools are awaited; sync tools run in a worker thread. Both go through the gate exactly as in `run`. `run` also accepts async tools, running each one to completion, but not from inside a running event loop.
+- Hooks and the `approval` function may be `async def`; sync ones run in a worker thread. Guardrails are sync.
+- An async client needs `arun`: `run` raises `RuntimeError` for one.
+- If you stop reading `arun(stream=True)` early, close it with `contextlib.aclosing` so the run ends at once.
+- Concurrent runs on one agent, or on one gate, keep apart: a human's approval applies to that one call only, and `update_user_memory` saves under the user of its own run.
+- A cancelled run is not stored, and its post-run hooks are not called.
+- `Team.arun` and `Workflow.arun` work the same way. A workflow awaits async function steps. A team keeps one `member_runs` list, so run a given team object one run at a time.
+
 ## Teams and workflows
 
 ```python
