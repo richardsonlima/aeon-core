@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
 ### Added
 
 - `Agent.arun`, `Agent.acontinue_run` and `Agent.aprint_response`; `arun(stream=True)` is an async iterator of the same events. Async clients (`AsyncOpenAI`, `AsyncAnthropic`) are awaited, while sync clients and sync tools run in a worker thread. Async tools, hooks and approval functions are awaited. `Team.arun`, `Team.acontinue_run` and `Workflow.arun` (which awaits async function steps).
@@ -19,6 +21,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - An approved call is now judged with `approved=True`: rules that honour approval (`require_approval`, and `deny_tools`, whose `unless_approved` defaults to true) let it pass. Before, only the LIMIT verdict was lifted, so a `deny_tools` BLOCK stayed a BLOCK after approval. The kill-switch, Safe State and `deny_tools(..., unless_approved=False)` still block.
 - `run` with an async model client raises `RuntimeError` and points to `arun`.
 - Under `arun`, a team delegates with the member's `arun`, so a member's async client stays on the caller's event loop. Sync hooks and the approval function run in a worker thread.
+
+### Evidence
+
+- Through OpenRouter on 2026-11-30: `openai/gpt-4o-mini` and `qwen/qwen3-32b` ran concurrently under `arun` (`asyncio.gather`), with the built-in client and with `openai.AsyncOpenAI`; the gate blocked a `delete_file` call injected through a tool result and entered Safe State in each run. `arun(stream=True)`, a pause with `acontinue_run`, and a team whose member used `AsyncOpenAI` completed. With session state, items added by tools in one run were saved and read back by the next run of the session (sync and async), and the audit records held hashes and key names only. Single runs, not rates: see Known limits.
 
 ## [0.6.0] - 2026-11-29
 
@@ -105,7 +111,8 @@ Tag `v0.2.0-alpha`.
 
 Tag `v0.1.0`. First tagged version.
 
-[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/richardsonlima/aeon-core/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/richardsonlima/aeon-core/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/richardsonlima/aeon-core/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.5.0
