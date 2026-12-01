@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Æon Core in your work, please cite it as below."
+title: "Æon Core: gate the actions of LLM agents and check that they fail safe"
+type: software
+authors:
+  - family-names: Lima
+    given-names: Richardson
+license: Apache-2.0
+repository-code: "https://github.com/richardsonlima/aeon-core"
+url: "https://www.richardsonlima.com.br/aeon/docs/"
+keywords:
+  - llm agents
+  - guardrails
+  - chaos engineering
+  - audit log
+  - python

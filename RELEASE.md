@@ -44,7 +44,7 @@ The public site is `richardsonlima.com.br/aeon/docs`, served from the `richardso
 ## Cut a release
 
 1. Make sure `main` is green and the branch is merged.
-2. Set the version in `src/aeon/_version.py` (for example `0.5.0`). Update the version badge at the top of `README.md` and `README.pt.md` to match.
+2. Set the version in `src/aeon/_version.py` (for example `0.5.0`).
 3. In `CHANGELOG.md`, rename `Unreleased` to `## [0.5.0] - YYYY-MM-DD` and add a fresh empty `Unreleased`. The release job fails if the section for the tag is missing (`python scripts/release_notes.py v0.5.0` shows what will be attached).
 4. Commit, then tag and push, yourself:
    ```bash
