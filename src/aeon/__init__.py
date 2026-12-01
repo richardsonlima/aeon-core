@@ -1,7 +1,4 @@
-"""Æon Core: gate the actions of LLM agents and check that they fail safe.
-
-Inspired by the MECADE framework for chaos engineering; an independent project.
-"""
+"""Æon Core: gate the actions of LLM agents and check that they fail safe."""
 
 import logging
 

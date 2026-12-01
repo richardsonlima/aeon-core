@@ -1,6 +1,6 @@
 # Æon Core
 
-> Æon is a free, open-source Python runtime (Apache-2.0) that gates the actions of LLM agents and injects controlled faults to check that they fail safe. Alpha, v0.5.0 in development, not yet on PyPI. The gate decides synchronously before a tool runs (go, alert, limit, block); observation (hash-chained audit log, behavioural baseline) runs asynchronously. Adoption is shadow-first. Inspired by the MECADE framework for chaos engineering; an independent project. It is not certified for anything, and the gate only covers actions that pass through the wrapped executor.
+> Æon is a free, open-source Python runtime (Apache-2.0) that gates the actions of LLM agents and injects controlled faults to check that they fail safe. Alpha, v0.5.0 in development, not yet on PyPI. The gate decides synchronously before a tool runs (go, alert, limit, block); observation (hash-chained audit log, behavioural baseline) runs asynchronously. Adoption is shadow-first. It is not certified for anything, and the gate only covers actions that pass through the wrapped executor.
 
 Docs are available in English and Brazilian Portuguese (add `pt/` after the docs root for Portuguese).
 

@@ -4,8 +4,6 @@
 
 You wrap the function through which your agent runs tools. Before each call, a small synchronous gate decides: go, alert, limit or block. After the call, an asynchronous path records a hash-chained audit log and compares the agent against its own baseline. Chaos campaigns then break things on purpose (a timeout, a poisoned tool output, a 429) and report whether the gate caught it, with the false positives and misses printed next to the wins.
 
-*Inspired by the MECADE framework (chaos engineering for dependability); an independent project with no relation to any academic program.*
-
 !!! warning "Status: alpha, v0.5.0 in development"
     Alpha, published to PyPI as `aeon-core`. The gate, audit chain, budget, fault catalog, campaigns, adapters, runtime and MCP servers are implemented and tested. Signed audit records, an external anchor for the chain, a Postgres backend and any test against a real LLM are **not built**. Read [Known limits](known-limits.md) before you rely on it.
 

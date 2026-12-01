@@ -5,7 +5,7 @@ site_author: Richardson Lima
 repo_url: https://github.com/richardsonlima/aeon-core
 repo_name: richardsonlima/aeon-core
 edit_uri: edit/main/docs/
-copyright: Apache-2.0. Inspired by the MECADE framework; an independent project.
+copyright: Apache-2.0.
 docs_dir: docs
 strict: true
 

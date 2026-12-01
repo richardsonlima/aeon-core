@@ -46,6 +46,14 @@ from aeon.agents.guardrails import Guardrail, Rejection, check, name_of, user_te
 from aeon.agents.models import Model, resolve_model
 from aeon.agents.schema import OutputSchema
 from aeon.agents.storage import SqliteDb
+from aeon.agents.streaming import (
+    END,
+    AnthropicAssembler,
+    IncompleteStream,
+    OpenAIAssembler,
+    estimate_tokens,
+    plain,
+)
 from aeon.axioms import ActionBlocked, ActionLimited, Gate, default_gate
 
 logger = logging.getLogger(__name__)
@@ -133,6 +141,7 @@ class RunEvent(str, Enum):
     """The steps of a run, in the order they happen."""
 
     run_started = "RunStarted"
+    run_content = "RunContent"
     model_request_started = "ModelRequestStarted"
     model_request_completed = "ModelRequestCompleted"
     model_fallback = "ModelFallback"
@@ -186,6 +195,8 @@ class RunOutput:
             (``model``, ``next``, ``error``, ``step``).
         rejection: The guardrail rejection that stopped the run, if one did.
         hook_errors: ``"hook: Error: message"`` for each post-run hook that raised.
+        estimated_tokens: Tokens counted by estimate (about four characters per token)
+            because a streamed reply came without usage; included in ``tokens``.
         session_state: The run's session state, as the tools left it.
         session_state_conflict: True when another run saved the session's state while
             this one ran, so this run's state was not saved.
@@ -211,8 +222,10 @@ class RunOutput:
     batch: list[ToolCall] = field(default_factory=list, repr=False)
     schema_retries: int = field(default=0, repr=False)
     fallbacks: list[dict[str, Any]] = field(default_factory=list)
+    estimated_tokens: int = 0
     session_state: dict[str, Any] = field(default_factory=dict)
     session_state_conflict: bool = False
+    stream_tokens: bool = field(default=False, repr=False)
     state_version: int | None = field(default=None, repr=False)  # loaded from the db
     state_stored: str | None = field(default=None, repr=False)  # digest of what was loaded
     model_index: int = field(default=0, repr=False)
@@ -385,13 +398,16 @@ class Agent:
         session_id: str | None = None,
         user_id: str | None = None,
         session_state: Mapping[str, Any] | None = None,
+        stream_tokens: bool = False,
     ) -> Any:
         """Run the loop for one input.
 
         Returns a :class:`RunOutput`, or with ``stream=True`` an iterator of
         :class:`Event` whose last item carries the run in ``event.run``.
         """
-        events = self._drive(self._start(input, session_id, user_id, session_state))
+        _tokens_need_stream(stream, stream_tokens)
+        steps = self._start(input, session_id, user_id, session_state, stream_tokens)
+        events = self._drive(steps)
         return events if stream else _drain(events)
 
     def arun(
@@ -402,6 +418,7 @@ class Agent:
         session_id: str | None = None,
         user_id: str | None = None,
         session_state: Mapping[str, Any] | None = None,
+        stream_tokens: bool = False,
     ) -> Any:
         """Async :meth:`run`: ``await agent.arun(...)``, or ``async for`` with ``stream=True``.
 
@@ -410,24 +427,40 @@ class Agent:
         blocked. Async tools are awaited. Every tool call goes through the gate as in
         :meth:`run`.
         """
-        events = self._adrive(self._start(input, session_id, user_id, session_state))
+        _tokens_need_stream(stream, stream_tokens)
+        steps = self._start(input, session_id, user_id, session_state, stream_tokens)
+        events = self._adrive(steps)
         return events if stream else _adrain(events)
 
     def continue_run(
-        self, run: RunOutput, approve: bool | Mapping[str, bool] = True, *, stream: bool = False
+        self,
+        run: RunOutput,
+        approve: bool | Mapping[str, bool] = True,
+        *,
+        stream: bool = False,
+        stream_tokens: bool = False,
     ) -> Any:
         """Resume a paused run with the human's answer for each pending tool call.
 
         ``approve`` is one answer for all pending calls, or ``{tool_name: bool}``.
         """
-        events = self._drive(self._resume(_paused(run), approve))
+        _tokens_need_stream(stream, stream_tokens)
+        _paused(run).stream_tokens = stream_tokens
+        events = self._drive(self._resume(run, approve))
         return events if stream else _drain(events)
 
     def acontinue_run(
-        self, run: RunOutput, approve: bool | Mapping[str, bool] = True, *, stream: bool = False
+        self,
+        run: RunOutput,
+        approve: bool | Mapping[str, bool] = True,
+        *,
+        stream: bool = False,
+        stream_tokens: bool = False,
     ) -> Any:
         """Async :meth:`continue_run`."""
-        events = self._adrive(self._resume(_paused(run), approve))
+        _tokens_need_stream(stream, stream_tokens)
+        _paused(run).stream_tokens = stream_tokens
+        events = self._adrive(self._resume(run, approve))
         return events if stream else _adrain(events)
 
     def print_response(self, input: str | Sequence[Any], **kwargs: Any) -> RunOutput:  # noqa: A002
@@ -555,6 +588,7 @@ class Agent:
         session_id: str | None,
         user_id: str | None,
         session_state: Mapping[str, Any] | None = None,
+        stream_tokens: bool = False,
     ) -> _Steps:
         session_id = session_id or self.session_id
         user_id = user_id or self.user_id
@@ -566,6 +600,7 @@ class Agent:
             user_id=user_id,
             input=prompt if isinstance(prompt, str) else _last_user_text(prompt),
         )
+        run.stream_tokens = stream_tokens
         self._load_state(run, session_state)
         turn = [_user(prompt)] if isinstance(prompt, str) else list(prompt)
         context = self._context(run, with_history=isinstance(prompt, str))
@@ -609,7 +644,11 @@ class Agent:
             yield self._emit(
                 Event(RunEvent.model_request_started, run.run_id, {"step": run.steps + 1})
             )
-            calls, text = yield from self._request(run)
+            try:
+                calls, text = yield from self._request(run)
+            except _StreamHalted as halt:  # kill-switch or Safe State while streaming
+                run.stop_reason = halt.reason
+                break
             data = {"step": run.steps, "tokens": run.tokens, "tool_calls": len(calls)}
             yield self._emit(Event(RunEvent.model_request_completed, run.run_id, data))
             if not calls:
@@ -762,9 +801,11 @@ class Agent:
             extra.setdefault("tools", specs)
         if self.max_tokens is not None:  # omitted otherwise: some models reject the field
             extra.setdefault("max_tokens", self.max_tokens)
-        reply = yield from self._send(
+        reply = yield from self._reply(
             run,
-            lambda m: m.client.chat.completions.create(model=m.id, messages=run.messages, **extra),
+            lambda m, **kw: m.client.chat.completions.create(
+                model=m.id, messages=run.messages, **extra, **kw
+            ),
         )
         run.steps += 1
         run.tokens += self._usage(reply)
@@ -785,10 +826,10 @@ class Agent:
         if specs:
             extra.setdefault("tools", specs)
         cap = self.max_tokens or 1024
-        reply = yield from self._send(
+        reply = yield from self._reply(
             run,
-            lambda m: m.client.messages.create(
-                model=m.id, messages=run.messages, max_tokens=cap, **extra
+            lambda m, **kw: m.client.messages.create(
+                model=m.id, messages=run.messages, max_tokens=cap, **extra, **kw
             ),
         )
         run.steps += 1
@@ -799,6 +840,87 @@ class Agent:
         calls = [_decode(str(b.get("name", "")), b.get("input"), b.get("id")) for b in uses]
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         return calls, text
+
+    def _reply(self, run: RunOutput, request: Callable[..., Any]) -> Generator[Any, Any, Any]:
+        """One reply, streamed chunk by chunk when the run streams tokens."""
+        if not run.stream_tokens:
+            return (yield from self._send(run, request))
+
+        def open_stream(m: Model) -> Any:
+            usage = {"stream_options": {"include_usage": True}}
+            opts = usage if m.wire == "openai" and m.provider in _STREAM_USAGE else {}
+            return _open_stream(request(m, stream=True, **opts))
+
+        # the first chunk is read inside _send, so an error before any text falls back
+        stream, it, first = yield from self._send(run, open_stream)
+        wire = [self.model, *self.fallback_models][run.model_index].wire
+        asm: OpenAIAssembler | AnthropicAssembler = (
+            AnthropicAssembler() if wire == "anthropic" else OpenAIAssembler()
+        )
+        try:
+            yield from self._read_stream(run, asm, it, first)
+            asm.check()
+        except IncompleteStream as exc:
+            yield from _shut(stream)
+            raise ProviderError(f"{exc}; the reply was not used") from None
+        except GeneratorExit:  # the caller stopped reading: no effect can be yielded now
+            _shut_later(stream)
+            raise
+        except BaseException:
+            yield from _shut(stream)
+            raise
+        yield from _shut(stream)
+        reply = asm.reply()
+        if total_tokens(get(reply, "usage")) is None:  # the server sent no usage
+            guess = _estimate(run, asm)
+            run.estimated_tokens += guess
+            reply = {**plain(reply), "usage": {"total_tokens": guess}}
+        return reply
+
+    def _read_stream(
+        self, run: RunOutput, asm: OpenAIAssembler | AnthropicAssembler, it: Any, first: Any
+    ) -> Generator[Any, Any, None]:
+        """Feed every chunk to ``asm``, passing text on as ``RunContent`` events."""
+        emit = not self.output_guardrails and self.schema is None  # a delta cannot be withdrawn
+        buffer: list[str] = []
+        flushed = time.monotonic()
+        chunk = first
+        while chunk is not END:
+            text = asm.add(chunk)
+            if text and emit:
+                buffer.append(text)
+            if buffer and (sum(map(len, buffer)) >= 64 or time.monotonic() - flushed >= 0.05):
+                yield self._delta(run, buffer)
+                buffer, flushed = [], time.monotonic()
+            halted = self._halted()
+            if halted is not None:
+                yield from self._halt_stream(run, asm, buffer, halted)
+            chunk = END if it is None else (yield _Call(partial(_pull, it)))
+        if buffer:
+            yield self._delta(run, buffer)
+
+    def _halt_stream(
+        self,
+        run: RunOutput,
+        asm: OpenAIAssembler | AnthropicAssembler,
+        buffer: list[str],
+        reason: StopReason,
+    ) -> Generator[Any, Any, None]:
+        """Pass on the text received so far, count the tokens, and stop the stream."""
+        if buffer:
+            yield self._delta(run, buffer)
+            buffer.clear()
+        guess = _estimate(run, asm)
+        run.tokens += self._usage({"usage": {"total_tokens": guess}})
+        run.estimated_tokens += guess
+        raise _StreamHalted(reason)
+
+    def _delta(self, run: RunOutput, parts: list[str]) -> Event:
+        return self._emit(
+            Event(
+                RunEvent.run_content, run.run_id, {"delta": "".join(parts), "step": run.steps + 1}
+            )
+        )
 
     def _send(self, run: RunOutput, request: Callable[[Model], Any]) -> Generator[Any, Any, Any]:
         """Send one request; on a transient error move to the next model and stay there."""
@@ -1008,7 +1130,7 @@ class Agent:
         return tokens
 
     def _emit(self, ev: Event) -> Event:
-        if self.debug:
+        if self.debug and ev.event is not RunEvent.run_content:  # the answer prints once
             data = json.dumps(dict(ev.data), default=str, ensure_ascii=False)
             print(f"[aeon:{self.name}] {ev.event.value} {data}", file=sys.stderr)
         return ev
@@ -1049,6 +1171,143 @@ class CarriedState(dict[str, Any]):
     Passed as ``session_state=``, it replaces the agent's defaults instead of being
     merged over them, so a key an earlier step deleted stays deleted.
     """
+
+
+_STREAM_USAGE = frozenset({"openai", "openrouter"})  # accept stream_options.include_usage
+
+
+class _StreamHalted(Exception):
+    def __init__(self, reason: StopReason) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _tokens_need_stream(stream: bool, stream_tokens: bool) -> None:
+    if stream_tokens and not stream:
+        raise ValueError("stream_tokens=True needs stream=True")
+
+
+def _is_stream(obj: Any) -> bool:
+    if isinstance(obj, Mapping) or hasattr(obj, "model_dump"):
+        return False
+    return hasattr(obj, "__next__") or hasattr(obj, "__aiter__") or hasattr(obj, "__iter__")
+
+
+def _open_stream(opened: Any) -> Any:
+    """``(stream, iterator, first chunk)``; an awaitable for an async client."""
+    if inspect.isawaitable(opened):
+        return _Opening(opened)
+    if not _is_stream(opened):  # a client that ignored stream=True
+        return opened, None, opened
+    try:
+        it = iter(opened)
+        return opened, it, next(it, END)
+    except BaseException:
+        _close(opened)
+        raise
+
+
+async def _anext(it: Any) -> Any:
+    try:
+        return await it.__anext__()
+    except StopAsyncIteration:
+        return END
+
+
+def _pull(it: Any) -> Any:
+    """The next chunk, or END; for an async iterator, an awaitable of it."""
+    if hasattr(it, "__anext__"):
+        return _anext(it)
+    return next(it, END)
+
+
+class _Opening:
+    """An async client's stream being opened; awaiting it reads the first chunk.
+
+    ``close()`` drops the pending request, so a sync run that refuses an async client
+    leaves no coroutine that was never awaited.
+    """
+
+    def __init__(self, opened: Any) -> None:
+        self._opened = opened
+
+    def __await__(self) -> Generator[Any, None, Any]:
+        return self._first().__await__()
+
+    def close(self) -> None:
+        _discard(self._opened)
+
+    async def _first(self) -> Any:
+        stream = await self._opened
+        if not _is_stream(stream):
+            return stream, None, stream
+        it = stream.__aiter__() if hasattr(stream, "__aiter__") else iter(stream)
+        try:
+            return stream, it, await _anext(it) if hasattr(it, "__anext__") else next(it, END)
+        except BaseException:
+            await _aclose(stream)
+            raise
+
+
+async def _aclose(stream: Any) -> None:
+    close = getattr(stream, "close", None) or getattr(stream, "aclose", None)
+    if close is None:
+        return
+    try:
+        result = close()
+        if inspect.isawaitable(result):
+            await result
+    except Exception:  # closing must never hide the run's own outcome
+        logger.debug("closing the stream failed", exc_info=True)
+
+
+def _async_close(stream: Any) -> bool:
+    close = getattr(stream, "close", None)
+    return close is not None and inspect.iscoroutinefunction(close)
+
+
+def _shut(stream: Any) -> Generator[Any, Any, None]:
+    """Close a stream; an async one through the driver, so it is awaited."""
+    if not _async_close(stream):
+        _close(stream)
+        return
+    try:
+        yield _Call(partial(_aclose, stream))
+    except Exception:
+        logger.debug("closing the stream failed", exc_info=True)
+
+
+_closing: set[asyncio.Task[None]] = set()  # strong references until each close is done
+
+
+def _shut_later(stream: Any) -> None:
+    """Close a stream when the run was abandoned and no effect can be awaited."""
+    if not _async_close(stream):
+        _close(stream)
+        return
+    try:
+        task = asyncio.get_running_loop().create_task(_aclose(stream))
+    except RuntimeError:  # no running loop: nothing can await it any more
+        return
+    _closing.add(task)
+    task.add_done_callback(_closing.discard)
+
+
+def _close(stream: Any) -> None:
+    """Drop a stream's connection. An async stream closes itself once read to the end."""
+    close = getattr(stream, "close", None)
+    if close is None or inspect.iscoroutinefunction(close) or not _is_stream(stream):
+        return
+    try:
+        result = close()
+    except Exception:  # closing must never hide the run's own outcome
+        logger.debug("closing the stream failed", exc_info=True)
+        return
+    _discard(result) if inspect.isawaitable(result) else None
+
+
+def _estimate(run: RunOutput, asm: OpenAIAssembler | AnthropicAssembler) -> int:
+    return estimate_tokens(run.messages, json.dumps(asm.reply(), default=str))
 
 
 class _AsyncClientInRun(RuntimeError):
@@ -1114,7 +1373,7 @@ def _run_sync(awaitable: Any) -> Any:
 
 def _discard(awaitable: Any) -> None:
     """Drop an awaitable that will not be awaited, without a 'never awaited' warning."""
-    if inspect.iscoroutine(awaitable):
+    if inspect.iscoroutine(awaitable) or isinstance(awaitable, _Opening):
         awaitable.close()
     elif isinstance(awaitable, asyncio.Future):
         awaitable.cancel()

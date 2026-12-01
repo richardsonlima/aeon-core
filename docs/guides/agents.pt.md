@@ -185,6 +185,26 @@ for event in agent.run("...", stream=True):
     print(event.event, event.data)  # RunStarted, ModelRequestCompleted, ToolCallBlocked, ...
 ```
 
+### Streaming de tokens
+
+Acrescente `stream_tokens=True` para receber a resposta enquanto ela é escrita. Cada pedaço chega num evento `RunContent`, com o texto em `event.data["delta"]`:
+
+```python
+from aeon.agents import RunEvent
+
+for event in agent.run("Summarize notes.txt", stream=True, stream_tokens=True):
+    if event.event is RunEvent.run_content:
+        print(event.data["delta"], end="", flush=True)
+```
+
+- Funciona com `run`, `arun`, `continue_run` e `acontinue_run`, e exige `stream=True`.
+- As chamadas de ferramenta continuam esperando a resposta inteira: o gate só julga argumentos completos. Um stream que termina no meio de uma chamada de ferramenta (ou antes do `message_stop` da Messages API) levanta `ProviderError`, e nada é executado.
+- O texto sai em lotes pequenos (cerca de 64 caracteres ou 50 ms). Com `output_guardrails` ou `output_schema`, nenhum delta é enviado, porque um delta não pode ser desfeito depois de enviado; a resposta final chega no run como sempre.
+- O kill-switch e o Safe State são conferidos a cada pedaço. O stream é fechado, o texto já recebido ainda é enviado e o turno parcial sai do histórico.
+- Se o primeiro pedaço falhar, o próximo dos `fallback_models` é tentado. Depois que algum texto já saiu, um erro encerra o run.
+- A contagem de tokens vem do pedaço de uso do provedor (pedido à OpenAI e ao OpenRouter). Quando o stream não traz uso, os tokens são estimados em cerca de quatro caracteres cada, entram em `run.tokens` e no orçamento, e aparecem em `run.estimated_tokens`.
+- Os clientes embutidos leem Server-Sent Events com a biblioteca padrão. `openai.OpenAI`, `openai.AsyncOpenAI` e os clientes `anthropic` também funcionam.
+
 `debug=True` (ou `AEON_DEBUG_AGENT=1`) mostra cada etapa no stderr. `agent.cli_app()` é um chat no terminal que pede as aprovações no prompt.
 
 ## Async

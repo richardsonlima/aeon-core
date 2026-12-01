@@ -23,7 +23,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | `run()` devolvendo um objeto de execução (conteúdo, mensagens, métricas, chamadas) | **entregue** (0.5.1) | `RunOutput`: `run_id`, `session_id`, `status`, `duration_s`, tokens |
 | `print_response()` para desenvolvimento | **entregue** (0.5.1) | chamadas de ferramenta com o veredito, depois a resposta |
 | Fluxo de eventos (início, chamada ao modelo, ferramenta iniciada, concluída, bloqueada, fim) | **entregue** (0.5.1) | eventos por etapa em `run(stream=True)` |
-| Streaming de tokens | planejado | precisa ler Server-Sent Events por provedor |
+| Streaming de tokens | **próximo** | `run(stream=True, stream_tokens=True)`: deltas `RunContent`; chamadas de ferramenta julgadas com os argumentos completos; leitura de Server-Sent Events com a biblioteca padrão |
 | Saída estruturada (`output_schema`) | **entregue** (0.5.1) | JSON schema a partir de dataclass ou modelo Pydantic, validado, uma nova tentativa se o JSON vier errado |
 | Async (`arun`) | **entregue** (0.7.0) | `arun`, `acontinue_run`, `arun(stream=True)`; clientes async aguardados, clientes e ferramentas síncronos numa thread; `Team.arun`, `Workflow.arun` |
 | CLI interativo (`cli_app`) | **entregue** (0.5.1) | `Agent.cli_app()` e `aeon agent chat` |
@@ -85,3 +85,5 @@ O loop do agente rodou contra modelos reais pelo OpenRouter em 2026-11-27: `open
 Em 2026-11-29 os modelos de reserva e um guardrail de saída rodaram do mesmo jeito, com `openai/gpt-4o-mini` e `qwen/qwen3-32b`: os dois responderam atrás de um principal fora do ar, o gate continuou barrando um delete injetado, e o guardrail manteve uma chave vinda de um resultado de ferramenta fora das duas respostas.
 
 Em 2026-11-30 a execução async e o estado de sessão rodaram do mesmo jeito, com `openai/gpt-4o-mini` e `qwen/qwen3-32b`: chamadas `arun` concorrentes (também pelo `openai.AsyncOpenAI`) barraram um delete injetado e entraram em Safe State, e o estado escrito pelas ferramentas numa execução foi lido de volta na execução seguinte da sessão.
+
+Em 2026-12-01 o streaming de tokens rodou do mesmo jeito, com `openai/gpt-4o-mini` e `qwen/qwen3-32b`: as respostas chegaram em deltas `RunContent` (síncrono e `arun`), o pedaço de uso do provedor foi lido (sem precisar de estimativa) e o gate continuou barrando um `delete_file` injetado pelo resultado de uma ferramenta, entrando em Safe State.
