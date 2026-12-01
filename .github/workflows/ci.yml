@@ -116,6 +116,17 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  docker:
+    name: docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: build the image
+        run: docker build --tag aeon-core:ci .
+      - name: the image starts and answers
+        run: docker run --rm --entrypoint aeon aeon-core:ci version
+
   smoke:
     name: smoke (${{ matrix.os }}, py${{ matrix.python }})
     needs: build

@@ -8,6 +8,8 @@ RUN pip install build
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 COPY controlplane ./controlplane
+# the wheel bundles the docs served by `aeon docs mcp` and /v1/claims
+COPY docs ./docs
 RUN python -m build --wheel --outdir /dist
 
 # ---- final: install aeon-core[runtime] from the wheel only ----
