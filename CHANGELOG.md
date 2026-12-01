@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Token streaming: `run(..., stream=True, stream_tokens=True)` (also `arun`, `continue_run`, `acontinue_run`) yields `RunContent` events with each piece of the answer in `data["delta"]`, batched to about 64 characters or 50 ms. Tool calls are assembled from the stream and reach the gate only with complete arguments. The kill-switch and Safe State are checked after every chunk; the stream is closed and the partial turn dropped. A failure before the first chunk falls back to the next model. No deltas are sent when output guardrails or an output schema are set. Works with the built-in clients, `openai.OpenAI`/`AsyncOpenAI` and the `anthropic` clients.
+- `RunOutput.estimated_tokens`: tokens estimated (about four characters each) for a stream that sent no usage; included in `tokens` and the budget.
+- `aeon.agents.clients.EventStream`: the built-in clients return one for `create(..., stream=True)`, decoding Server-Sent Events with the standard library.
+
+### Security
+
+- A stream that ends inside a tool call, or a Messages API stream that ends before `message_stop`, raises `ProviderError` and its reply is not used, so a cut connection cannot run a tool with half-sent arguments. An `error` object inside a chunk, or `finish_reason: "error"`, is raised the same way.
+
+### Evidence
+
+- Through OpenRouter on 2026-12-01: `openai/gpt-4o-mini` and `qwen/qwen3-32b` streamed answers as `RunContent` deltas under `run` and `arun`, with token counts from the provider's usage chunk, and the gate blocked a `delete_file` call injected through a tool result and entered Safe State. Single runs, not rates: see Known limits. The Messages API stream was tested with recorded event sequences only.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

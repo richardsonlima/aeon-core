@@ -23,7 +23,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | `run()` returning a run object (content, messages, metrics, tool calls) | **shipped** (0.5.1) | `RunOutput`: `run_id`, `session_id`, `status`, `duration_s`, tokens |
 | `print_response()` for development | **shipped** (0.5.1) | tool calls with their verdict, then the answer |
 | Event stream (run started, model request, tool call started, completed, blocked, run completed) | **shipped** (0.5.1) | step-level events from `run(stream=True)` |
-| Token streaming | planned | needs Server-Sent Events parsing per provider |
+| Token streaming | **next** | `run(stream=True, stream_tokens=True)`: `RunContent` deltas; tool calls gated on complete arguments; stdlib Server-Sent Events parsing |
 | Structured output (`output_schema`) | **shipped** (0.5.1) | JSON schema from a dataclass or a Pydantic model, validated, one retry on bad JSON |
 | Async (`arun`) | **shipped** (0.7.0) | `arun`, `acontinue_run`, `arun(stream=True)`; async clients awaited, sync clients and tools in a thread; `Team.arun`, `Workflow.arun` |
 | Interactive CLI (`cli_app`) | **shipped** (0.5.1) | `Agent.cli_app()` and `aeon agent chat` |
@@ -85,3 +85,5 @@ The agent loop was run against real models through OpenRouter on 2026-11-27: `op
 On 2026-11-29 fallback models and an output guardrail were run the same way, with `openai/gpt-4o-mini` and `qwen/qwen3-32b`: both answered behind an unreachable primary, the gate still blocked an injected delete, and the guardrail kept a key from a tool result out of both answers.
 
 On 2026-11-30 async runs and session state were run the same way, with `openai/gpt-4o-mini` and `qwen/qwen3-32b`: concurrent `arun` calls (also through `openai.AsyncOpenAI`) blocked an injected delete and entered Safe State, and state written by tools in one run was read back by the next run of the session.
+
+On 2026-12-01 token streaming was run the same way, with `openai/gpt-4o-mini` and `qwen/qwen3-32b`: answers arrived as `RunContent` deltas (sync and `arun`), the provider's usage chunk was read (no estimate needed), and the gate still blocked a `delete_file` call injected through a tool result and entered Safe State.
