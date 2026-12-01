@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- One or two sentences. Link the issue if there is one. -->
+<!-- One or two sentences. Start with `Closes #N` when there is an issue. -->
 
 ## Checklist
 
@@ -11,6 +11,10 @@
 - [ ] `CHANGELOG.md` updated under Unreleased
 - [ ] No new dependency, or the reason is written below (the core install stays dependency-free)
 - [ ] Unfavourable results are reported, not dropped
+
+## Release note
+
+<!-- One line for user-visible changes, or delete. -->
 
 ## New dependency justification
 

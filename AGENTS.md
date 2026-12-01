@@ -4,7 +4,7 @@ Instructions for coding assistants and new contributors working on aeon-core. Hu
 
 ## Layout
 
-- `src/aeon/`: the package (gate, audit, baseline, chaos, adapters, agents SDK, runtime, CLI).
+- `src/aeon/`: the package (gate in `axioms/`, audit, baseline, chaos, adapters, agents SDK, runtime, MCP servers, CLI).
 - `tests/`: pytest suite. Unit tests never touch the network.
 - `docs/`: mkdocs site, English (`*.md`) and Portuguese (`*.pt.md`). `docs/claims.yaml` maps every claim to its evidence.
 - `campaigns/`, `benchmarks/`: chaos campaigns and benchmarks that back published numbers.
@@ -23,6 +23,8 @@ uv run --no-sync mypy --strict
 
 Docs need Python 3.12: see "Docs" in CONTRIBUTING.md.
 
+`.mcp.json` serves these docs over MCP (`aeon docs mcp`, read-only, stdio) to coding assistants that support it. Run `uv sync` once before the first use.
+
 ## Rules
 
 - **Core stays dependency-free.** Optional features go behind an extra and are imported lazily. A new dependency needs a written justification in the pull request.
@@ -38,15 +40,15 @@ Docs need Python 3.12: see "Docs" in CONTRIBUTING.md.
 ## Branches, commits and pull requests
 
 - Branch names: `<type>/<short-kebab-description>`, where type is `feature`, `fix`, `docs`, `chore`, `ci` or `release` (e.g. `feature/token-streaming`).
-- Commits and pull request titles follow Conventional Commits: `type(scope): description`, lowercase after the colon, imperative mood. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`, `release`. Scopes: `gate`, `audit`, `baseline`, `chaos`, `adapters`, `agents`, `runtime`, `cli`, `controlplane`, `docs`, `deps`, `release`. Breaking changes use `!` (`feat(agents)!: ...`).
+- Commits and pull request titles follow Conventional Commits: `type(scope): description`, lowercase after the colon, imperative mood. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. Scopes: `axioms` (the gate), `audit`, `baseline`, `chaos`, `adapters`, `agents`, `runtime`, `mcp`, `cli`, `controlplane`, `config`, `examples`, `benchmarks`, `campaigns`, `docs`, `deps`, `release` (as in `chore(release): prepare 0.7.0`). Breaking changes use `!` (`feat(agents)!: ...`).
 - Pull request description: start with `Closes #N` when there is an issue, explain why, and add a `## Release note` section for user-visible changes.
 - No co-author trailers or tool-generated footers in commits or pull requests.
 
 ## GitHub Actions
 
-- Pin every third-party action to a full commit SHA with the version in a comment (`uses: owner/action@<sha> # v1.2.3`).
+- Workflows are moving to actions pinned by full commit SHA, with the version in a comment (`uses: owner/action@<sha> # v1.2.3`). Every new or changed step, including `actions/*`, uses a pinned action.
 - Workflows default to `permissions: contents: read`; elevate per job only.
 
 ## Releases
 
-Follow [RELEASE.md](RELEASE.md). The version lives only in `src/aeon/_version.py`; tags are `vX.Y.Z` and must match it.
+Follow [RELEASE.md](RELEASE.md). The source of truth for the version is `src/aeon/_version.py`; tags are `vX.Y.Z` and must match it. The release also updates the version badge in both READMEs.

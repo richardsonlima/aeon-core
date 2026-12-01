@@ -71,9 +71,7 @@ See [Runtime, control plane and Docker](docs/guides/runtime.md) for the token, r
 
 ## Branches and commits
 
-- Branch names: `feature/<topic>` or `fix/<topic>`.
-- Commits follow Conventional Commits: `feat(audit): ...`, `fix(gate): ...`, `docs: ...`, `ci: ...`.
-- Keep commits small and focused. Do not rewrite shared history.
+Branch names, commit and pull request titles follow the rules in [AGENTS.md](AGENTS.md#branches-commits-and-pull-requests) (Conventional Commits, for example `feat(audit): ...`, `fix(axioms): ...`). Keep commits small and focused. Do not rewrite shared history.
 
 ## Claims and evidence
 
