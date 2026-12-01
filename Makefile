@@ -1,4 +1,4 @@
-.PHONY: help install test lint format typecheck check docs clean
+.PHONY: help install test lint lint-docs format typecheck check docs clean
 
 help: ## list the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -12,6 +12,10 @@ test: ## run the test suite
 lint: ## check style
 	uv run --no-sync ruff check .
 	uv run --no-sync ruff format --check .
+
+lint-docs: ## check markdown (needs Node.js) and JSON files
+	npx --yes markdownlint-cli2@0.17.2 $$(git ls-files '*.md')
+	git ls-files -z '*.json' | xargs -0 -n1 python3 -m json.tool > /dev/null
 
 format: ## fix style
 	uv run --no-sync ruff check --fix .

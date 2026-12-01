@@ -17,10 +17,10 @@ uv run --no-sync pytest                 # full suite
 uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync mypy --strict
-pre-commit install                      # optional: runs ruff and file hygiene on commit
+pre-commit install                      # optional: runs ruff, markdown and JSON checks on commit
 ```
 
-`make check` runs lint, types and tests in one go; `make help` lists the other targets.
+`make check` runs lint, types and tests in one go; `make lint-docs` checks markdown (needs Node.js) and JSON; `make help` lists the other targets. The pre-commit hooks also refuse a commit made directly on `main`: work on a branch.
 
 The core install must stay dependency-free. Optional features go behind an extra and are imported lazily.
 
