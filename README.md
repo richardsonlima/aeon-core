@@ -8,8 +8,6 @@
 
 You wrap the function through which your agent runs tools. Before each call, a small synchronous gate decides: go, alert, limit or block. After the call, an asynchronous path writes a hash-chained audit log and compares the agent with its own baseline. Chaos campaigns then break things on purpose (a timeout, a poisoned tool output, a 429) and report whether the gate caught it, false positives and misses included.
 
-Inspired by the MECADE framework (chaos engineering for dependability); an independent project with no relation to any academic program.
-
 ## Status
 
 **Alpha.** Install with `pip install aeon-core`. This is a ground-up rewrite of v0.4 (see [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md) and the [audit](https://www.richardsonlima.com.br/aeon/docs/audit/)).
