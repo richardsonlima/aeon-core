@@ -20,6 +20,8 @@ uv run --no-sync mypy --strict
 pre-commit install                      # optional: runs ruff and file hygiene on commit
 ```
 
+`make check` runs lint, types and tests in one go; `make help` lists the other targets.
+
 The core install must stay dependency-free. Optional features go behind an extra and are imported lazily.
 
 ## Docs

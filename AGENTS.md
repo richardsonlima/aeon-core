@@ -51,4 +51,4 @@ Docs need Python 3.12: see "Docs" in CONTRIBUTING.md.
 
 ## Releases
 
-Follow [RELEASE.md](RELEASE.md). The source of truth for the version is `src/aeon/_version.py`; tags are `vX.Y.Z` and must match it. The release also updates the version badge in both READMEs.
+Follow [RELEASE.md](RELEASE.md). The source of truth for the version is `src/aeon/_version.py`; tags are `vX.Y.Z` and must match it.
