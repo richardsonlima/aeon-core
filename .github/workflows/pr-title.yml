@@ -1,0 +1,33 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: pr title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Conventional Commits title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+          scopes='axioms|audit|baseline|chaos|adapters|agents|runtime|mcp|cli|controlplane|config|examples|benchmarks|campaigns|docs|deps|deps-dev|release|docker'
+          pattern="^(${types})(\((${scopes})\))?!?: [^A-Z[:space:]].*[^.]$"
+          if ! printf '%s' "$TITLE" | grep -Eq "$pattern"; then
+            echo "::error::The title must follow Conventional Commits: type(scope): description (lowercase start, no final period). Types: ${types//|/, }. Scopes: ${scopes//|/, }. See AGENTS.md."
+            exit 1
+          fi
+          echo "title ok"

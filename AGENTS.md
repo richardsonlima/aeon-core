@@ -40,7 +40,7 @@ Docs need Python 3.12: see "Docs" in CONTRIBUTING.md.
 ## Branches, commits and pull requests
 
 - Branch names: `<type>/<short-kebab-description>`, where type is `feature`, `fix`, `docs`, `chore`, `ci` or `release` (e.g. `feature/token-streaming`).
-- Commits and pull request titles follow Conventional Commits: `type(scope): description`, lowercase after the colon, imperative mood. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. Scopes: `axioms` (the gate), `audit`, `baseline`, `chaos`, `adapters`, `agents`, `runtime`, `mcp`, `cli`, `controlplane`, `config`, `examples`, `benchmarks`, `campaigns`, `docs`, `deps`, `release` (as in `chore(release): prepare 0.7.0`). Breaking changes use `!` (`feat(agents)!: ...`).
+- Commits and pull request titles follow Conventional Commits: `type(scope): description`, lowercase after the colon, imperative mood. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. Scopes: `axioms` (the gate), `audit`, `baseline`, `chaos`, `adapters`, `agents`, `runtime`, `mcp`, `cli`, `controlplane`, `config`, `examples`, `benchmarks`, `campaigns`, `docker`, `docs`, `deps`, `deps-dev`, `release` (as in `chore(release): prepare 0.7.0`). The `PR title` workflow checks pull request titles against this list. Breaking changes use `!` (`feat(agents)!: ...`).
 - Pull request description: start with `Closes #N` when there is an issue, explain why, and add a `## Release note` section for user-visible changes.
 - No co-author trailers or tool-generated footers in commits or pull requests.
 
