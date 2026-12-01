@@ -9,7 +9,7 @@ description = "Gate the actions of LLM agents and inject controlled faults to ch
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Richardson Lima" }]
 keywords = ["llm", "agents", "safety", "guardrails", "chaos-engineering", "audit", "mcp"]
 classifiers = [
@@ -83,7 +83,7 @@ packages = ["src/aeon"]
 "docs" = "aeon/_docs"
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "controlplane", "tests", "examples", "campaigns", "benchmarks", "docs", "README.md", "CHANGELOG.md", "LICENSE"]
+include = ["src", "controlplane", "tests", "examples", "campaigns", "benchmarks", "docs", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE"]
 
 [tool.ruff]
 line-length = 100

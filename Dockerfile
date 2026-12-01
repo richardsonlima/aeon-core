@@ -5,7 +5,7 @@ FROM python:3.12-slim AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
 WORKDIR /src
 RUN pip install build
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src ./src
 COPY controlplane ./controlplane
 # the wheel bundles the docs served by `aeon docs mcp` and /v1/claims

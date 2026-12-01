@@ -10,6 +10,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - `RunOutput.estimated_tokens`: tokens estimated (about four characters each) for a stream that sent no usage; included in `tokens` and the budget.
 - `aeon.agents.clients.EventStream`: the built-in clients return one for `create(..., stream=True)`, decoding Server-Sent Events with the standard library.
 
+### Changed
+
+- The wheel, the sdist and the Docker image ship a `NOTICE` file next to the Apache-2.0 `LICENSE`.
+- `SECURITY.md` lists 0.7.x as the supported line.
+
+### Fixed
+
+- The Docker image builds again: the builder stage copies the docs the wheel bundles. CI now builds the image and runs `aeon version` in it.
+
 ### Security
 
 - A stream that ends inside a tool call, or a Messages API stream that ends before `message_stop`, raises `ProviderError` and its reply is not used, so a cut connection cannot run a tool with half-sent arguments. An `error` object inside a chunk, or `finish_reason: "error"`, is raised the same way.

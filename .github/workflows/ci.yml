@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "feature/**", "fix/**"]
+    branches: [main, "feature/**", "fix/**", "docs/**", "chore/**", "ci/**", "release/**"]
     tags-ignore: ["v*"]
   pull_request:
 

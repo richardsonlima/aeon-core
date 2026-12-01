@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "aeon-docs": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "--no-sync", "aeon", "docs", "mcp"]
+    }
+  }
+}
