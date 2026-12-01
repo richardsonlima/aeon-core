@@ -1,5 +1,7 @@
 # Contributing
 
+The project's conventions (layout, tooling, API stability, branch names, commit and pull request titles, GitHub Actions) are in [AGENTS.md](AGENTS.md). They apply to people and coding assistants alike.
+
 ## Setup
 
 ```bash
