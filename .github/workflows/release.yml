@@ -138,7 +138,7 @@ jobs:
           path: sbom
       - name: Release notes from CHANGELOG.md
         run: python3 scripts/release_notes.py "$GITHUB_REF_NAME" CHANGELOG.md > release-notes.md
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           body_path: release-notes.md
           prerelease: ${{ contains(github.ref_name, 'a') || contains(github.ref_name, 'b') || contains(github.ref_name, 'rc') || contains(github.ref_name, 'dev') }}
