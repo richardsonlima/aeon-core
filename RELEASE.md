@@ -41,6 +41,20 @@ The public site is `richardsonlima.com.br/aeon/docs`, served from the `richardso
 3. Add the private key to this repository as an environment secret `DOCS_DEPLOY_KEY` in a new environment `docs-site` with a required reviewer.
 4. Add a job that checks out `richardsonlima.github.io` over SSH, replaces `aeon/docs/` with the contents of the `docs-site` artifact, commits and pushes. Not written here on purpose: enable it only after you accept a CI job having write access to the other repository.
 
+## Versioning
+
+While the project is on 0.x, the version says what kind of release it is:
+
+| Release | When | What it may contain |
+|---|---|---|
+| `0.X.0` (minor) | It closes a planned cycle whose scope was announced in `docs/roadmap/agent-sdk.md` before work started. | New features, and the only place where behaviour or the public API may change. A change of that kind is announced as deprecated in the previous minor first. Release notes open with the highlights. |
+| `0.X.Y` (patch) | Something useful has landed on `main` since the last release. | Bug and security fixes, documentation, CI, and small opt-in additions that change nothing that already exists: a new keyword argument whose default keeps today's behaviour, a new helper, a new event field. |
+
+- When in doubt between a patch and a minor, it is a patch.
+- A patch never changes a signature, a default or an audit record format.
+- Fixes go to `main` first. Only the latest minor line gets patches, and `SECURITY.md` names that line.
+- 1.0.0 comes when the public API is declared stable. After that, the usual Semantic Versioning rules apply.
+
 ## Cut a release
 
 1. Make sure `main` is green and the branch is merged.

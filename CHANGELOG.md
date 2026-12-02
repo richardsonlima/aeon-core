@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims to follow [Semantic Versioning](https://semver.org/) once it has a stable release.
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims to follow [Semantic Versioning](https://semver.org/) once it has a stable release. Until then, a minor release (`0.X.0`) closes a planned cycle and a patch (`0.X.Y`) carries fixes and small opt-in additions; see the Versioning section of `RELEASE.md`.
 
 ## [Unreleased]
 
