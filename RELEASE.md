@@ -30,16 +30,9 @@ Repository Settings > Environments:
 
 ### 3. Docs hosting (pick one)
 
-The public site is `richardsonlima.com.br/aeon/docs`, served from the `richardsonlima.github.io` repository. `docs.yml` always builds with `mkdocs build --strict` and uploads the site as an artifact. Deployment has two options.
+The public site is `richardsonlima.com.br/aeon/docs`, served from the `richardsonlima.github.io` repository. `docs.yml` only validates: it builds with `mkdocs build --strict` on pull requests and on `main` and uploads the site as an artifact. It does not deploy anywhere.
 
-**Option A: Pages of this repository (wired in `docs.yml`).** Settings > Pages > Source: GitHub Actions. The job `deploy` runs on pushes to `main` and publishes to `https://richardsonlima.github.io/aeon-core/`. Link to it from the public site. Caveat: the URL differs from `/aeon/docs` and `site_url` in `mkdocs.yml` must match whichever option you use. If you do not want Pages, leave the setting off and the `deploy` job fails harmlessly (the build job still validates the docs).
-
-**Option B: push the built site into `richardsonlima.github.io/aeon/docs` (manual, not enabled).**
-
-1. Generate a deploy key pair: `ssh-keygen -t ed25519 -f aeon-docs-deploy -N ""`.
-2. Add the public key to `richardsonlima.github.io` (Settings > Deploy keys, write access).
-3. Add the private key to this repository as an environment secret `DOCS_DEPLOY_KEY` in a new environment `docs-site` with a required reviewer.
-4. Add a job that checks out `richardsonlima.github.io` over SSH, replaces `aeon/docs/` with the contents of the `docs-site` artifact, commits and pushes. Not written here on purpose: enable it only after you accept a CI job having write access to the other repository.
+To publish, build the docs from `main` (`make docs`), copy `site/` over `aeon/docs/` in `richardsonlima.github.io` (`rsync -a --delete site/ ../richardsonlima.github.io/aeon/docs/`) and commit there with `aeon: sync docs to aeon-core <short sha>`. Do it after every merge that changes the docs, the changelog, the READMEs or the public API, and after every release. The home page (`aeon/index.html`) only announces what is already on PyPI.
 
 ## Cut a release
 

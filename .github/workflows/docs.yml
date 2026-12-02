@@ -31,30 +31,8 @@ jobs:
       - name: Regenerate reference pages
         run: python scripts/gen_reference.py
       - run: mkdocs build --strict --site-dir site
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
-        with:
-          path: site
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: docs-site
           path: site/
           if-no-files-found: error
-
-  # Option A in RELEASE.md. Requires Settings > Pages > Source: GitHub Actions.
-  # The site lands at https://richardsonlima.github.io/aeon-core/ unless the
-  # public site links to it. Skipped on pull requests.
-  deploy:
-    name: deploy to GitHub Pages
-    needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
