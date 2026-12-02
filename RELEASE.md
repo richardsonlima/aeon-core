@@ -58,15 +58,17 @@ While the project is on 0.x, the version says what kind of release it is:
 ## Cut a release
 
 1. Make sure `main` is green and every branch meant for the release is merged.
-2. On a branch `chore/release-X.Y.Z` from `main`, set the version in `src/aeon/_version.py` and the version badge at the top of `README.md` and `README.pt.md`.
+2. On a branch `chore/release-X.Y.Z` from `main`, set the version in `src/aeon/_version.py`, `docs/reference/openapi.json` and the "Latest release" line of `README.md` and `README.pt.md` (version and a few words on what it brings). The READMEs describe the latest release only: no notes about older versions, which belong in the changelog.
 3. In `CHANGELOG.md`, rename `Unreleased` to `## [X.Y.Z] - YYYY-MM-DD`, add a fresh empty `Unreleased` and update the compare links at the bottom. The release job fails if the section for the tag is missing (`python scripts/release_notes.py vX.Y.Z` shows what will be attached).
 4. Open a pull request titled `chore(release): prepare X.Y.Z` and merge it when CI is green. Commits never go straight to `main` (the pre-commit hook refuses them).
 5. Tag the merge commit and push the tag, yourself:
+
    ```bash
    git switch main && git pull --ff-only
    git tag -a vX.Y.Z -m "aeon-core X.Y.Z: <what the release brings, in a few words>"
    git push origin vX.Y.Z
    ```
+
 6. The `Release` workflow runs: build, twine check, SBOM, provenance attestation. It then waits for your approval on `testpypi`, then on `pypi`, then creates the GitHub release with wheel, sdist and SBOM.
 
 A dry run without a tag: Actions > Release > Run workflow, `target: testpypi`.

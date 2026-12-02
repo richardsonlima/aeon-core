@@ -12,8 +12,6 @@ uvx --from aeon-core aeon version     # sem instalar
 pipx install aeon-core                # como ferramenta de linha de comando
 ```
 
-As versões 0.3.0 e 0.4.0 no PyPI são a linha antiga do código. A 0.5.0 é uma reescrita com outra API: leia o [changelog](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md) antes de atualizar.
-
 ## De um checkout
 
 ```bash
