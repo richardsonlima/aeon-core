@@ -62,7 +62,7 @@ While the project is on 0.x, the version says what kind of release it is:
 3. In `CHANGELOG.md`, rename `Unreleased` to `## [0.5.0] - YYYY-MM-DD` and add a fresh empty `Unreleased`. The release job fails if the section for the tag is missing (`python scripts/release_notes.py v0.5.0` shows what will be attached).
 4. Commit, then tag and push, yourself:
    ```bash
-   git tag -a v0.5.0 -m "v0.5.0"
+   git tag -a v0.7.1 -m "aeon-core 0.7.1: <what the release brings, in a few words>"
    git push origin main v0.5.0
    ```
 5. The `Release` workflow runs: build, twine check, SBOM, provenance attestation. It then waits for your approval on `testpypi`, then on `pypi`, then creates the GitHub release with wheel, sdist and SBOM.
@@ -70,6 +70,8 @@ While the project is on 0.x, the version says what kind of release it is:
 A dry run without a tag: Actions > Release > Run workflow, `target: testpypi`.
 
 The build job refuses a tag that does not match `src/aeon/_version.py`.
+
+Tags are annotated, made with the maintainer's own name and e-mail, named `vX.Y.Z` with no suffix, and their message reads `aeon-core X.Y.Z: <summary>`. The GitHub release is titled with the bare tag (`v0.7.1`) and its body is the CHANGELOG section for that version.
 
 ## Verify a release
 
