@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-02
+
 ### Added
 
 - Token streaming: `run(..., stream=True, stream_tokens=True)` (also `arun`, `continue_run`, `acontinue_run`) yields `RunContent` events with each piece of the answer in `data["delta"]`, batched to about 64 characters or 50 ms. Tool calls are assembled from the stream and reach the gate only with complete arguments. The kill-switch and Safe State are checked after every chunk; the stream is closed and the partial turn dropped. A failure before the first chunk falls back to the next model. No deltas are sent when output guardrails or an output schema are set. Works with the built-in clients, `openai.OpenAI`/`AsyncOpenAI` and the `anthropic` clients.
@@ -134,7 +136,8 @@ Tag `v0.2.0` (first published as `v0.2.0-alpha`). Declarative `Agent(name, model
 
 Tag `v0.1.0`. First tagged version.
 
-[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/richardsonlima/aeon-core/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/richardsonlima/aeon-core/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/richardsonlima/aeon-core/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/richardsonlima/aeon-core/compare/v0.5.0...v0.5.1
