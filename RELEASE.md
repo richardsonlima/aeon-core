@@ -28,7 +28,7 @@ Repository Settings > Environments:
 2. On each, enable "Required reviewers" and add `richardsonlima`.
 3. On `pypi`, restrict "Deployment branches and tags" to tag pattern `v*`.
 
-### 3. Docs hosting (pick one)
+### 3. Docs publishing
 
 The public site is `richardsonlima.com.br/aeon/docs`, served from the `richardsonlima.github.io` repository. `docs.yml` only validates: it builds with `mkdocs build --strict` on pull requests and on `main` and uploads the site as an artifact. It does not deploy anywhere.
 
