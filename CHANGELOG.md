@@ -126,9 +126,9 @@ Tag `v0.4.0-ULTRA`. Autonomous native engine: browser automation, persistent eve
 
 Tag `v0.3.0-ULTRA`. Routing, gateway, security and health layers.
 
-## [0.2.0-alpha] - 2026-02-05
+## [0.2.0] - 2026-02-05
 
-Tag `v0.2.0-alpha`.
+Tag `v0.2.0` (first published as `v0.2.0-alpha`). Declarative `Agent(name, model, protocols)` and protocol adapters. Not published to PyPI.
 
 ## [0.1.0] - 2026-02-05
 
@@ -141,5 +141,5 @@ Tag `v0.1.0`. First tagged version.
 [0.5.0]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.5.0
 [0.4.0-ULTRA]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.4.0-ULTRA
 [0.3.0-ULTRA]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.3.0-ULTRA
-[0.2.0-alpha]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.2.0-alpha
+[0.2.0]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.2.0
 [0.1.0]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.1.0
