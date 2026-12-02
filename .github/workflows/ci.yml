@@ -34,6 +34,17 @@ jobs:
       - run: ruff format --check .
       - run: mypy --strict
 
+  # Not in ci-success yet: it becomes required after it is green on two real pull requests.
+  docs-lint:
+    name: markdown and JSON lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: make lint-docs
+
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
