@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -151,7 +151,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.13"]
     steps:
       # The repo is checked out only to copy the quickstart example. The package is
@@ -166,22 +166,7 @@ jobs:
           path: dist
       - name: Install the wheel in a fresh venv and run the CLI
         shell: bash
-        run: |
-          set -euo pipefail
-          WHEEL="$(ls "$PWD"/dist/*.whl)"
-          WORK="$(mktemp -d)"
-          cp -r examples/quickstart "$WORK/quickstart"
-          cd "$WORK"
-          uv venv venv
-          if [ "$RUNNER_OS" = "Windows" ]; then BIN="$WORK/venv/Scripts"; else BIN="$WORK/venv/bin"; fi
-          uv pip install --python "$WORK/venv" "$WHEEL"   # the venv dir works on every OS
-          mkdir project
-          cd project
-          "$BIN/aeon" doctor
-          "$BIN/aeon" init
-          cp "$WORK/quickstart/main.py" main.py
-          "$BIN/python" main.py
-          "$BIN/aeon" audit verify
+        run: bash scripts/smoke_wheel.sh
       - name: uvx from the wheel (ubuntu)
         if: runner.os == 'Linux'
         shell: bash
@@ -194,6 +179,35 @@ jobs:
         run: |
           cd "$(mktemp -d)"
           pipx run --spec "$GITHUB_WORKSPACE"/dist/*.whl aeon version
+
+  # macOS runs here, outside ci-success: hosted macOS runners are often not
+  # acquired at all ("not acquired by Runner ... after multiple attempts"), and a
+  # job that never started must not fail every pull request. A real test failure
+  # on macOS still shows red on the pull request.
+  macos:
+    name: macos (py${{ matrix.python }})
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install from the lockfile (core only, no runtime extra)
+        run: uv sync --locked --group dev
+      - name: Test (core, runtime extra absent)
+        run: uv run --no-sync pytest
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Install the wheel in a fresh venv and run the CLI
+        run: bash scripts/smoke_wheel.sh
 
   ci-success:
     name: ci-success
