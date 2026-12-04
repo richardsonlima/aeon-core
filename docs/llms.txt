@@ -23,6 +23,8 @@ Docs are available in English and Brazilian Portuguese (add `pt/` after the docs
 
 ## Guides
 
+- [Personal assistant on your computer](https://www.richardsonlima.com.br/aeon/docs/guides/personal-assistant/): six machine tools behind the gate, alone or as an MCP server in front of OpenClaw or Hermes Agent
+- [Industrial layer or whole stack](https://www.richardsonlima.com.br/aeon/docs/guides/industrial-layer/): one plant policy behind LangGraph, the OpenAI and Anthropic SDKs, any Python framework, or Æon alone
 - [Wrap a plain Python agent](https://www.richardsonlima.com.br/aeon/docs/guides/plain-python/)
 - [Wrap an OpenAI agent](https://www.richardsonlima.com.br/aeon/docs/guides/openai/)
 - [Wrap an Anthropic agent](https://www.richardsonlima.com.br/aeon/docs/guides/anthropic/)
