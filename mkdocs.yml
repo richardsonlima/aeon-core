@@ -80,6 +80,8 @@ plugins:
             Agent SDK: SDK de agentes
             Guides: Guias
             Build an agent: Construir um agente
+            Personal assistant on your computer: Assistente pessoal no seu computador
+            Industrial layer or whole stack: Camada industrial ou pilha inteira
             Wrap a plain Python agent: Proteger um agente Python simples
             Wrap an OpenAI agent: Proteger um agente OpenAI
             Wrap an Anthropic agent: Proteger um agente Anthropic
@@ -163,6 +165,8 @@ nav:
       - Shadow-first adoption: concepts/shadow-first.md
   - Guides:
       - Build an agent: guides/agents.md
+      - Personal assistant on your computer: guides/personal-assistant.md
+      - Industrial layer or whole stack: guides/industrial-layer.md
       - Wrap a plain Python agent: guides/plain-python.md
       - Wrap an OpenAI agent: guides/openai.md
       - Wrap an Anthropic agent: guides/anthropic.md

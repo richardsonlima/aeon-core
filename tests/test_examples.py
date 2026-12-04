@@ -18,6 +18,20 @@ EXPECTED: dict[str, list[str]] = {
     "anthropic_agent": ["is_error=True", "decisions: 2 denied: 1"],
     "langgraph_agent": ["Æon blocked 'delete_file'", "decisions: 2 denied: 1"],
     "chaos_campaign": ["# Campaign `poisoned-output-small`", "hypothesis supported"],
+    "personal_assistant": [
+        "wrote 32 characters to notes.md",
+        "needs approval",
+        "Deleted notes.md.",
+        "looks like a secret or credential file",
+        "safe state: ['assistant']",
+        "decisions: 6 allowed: 4 denied: 2",
+    ],
+    "plant_layer": [
+        "LIMIT, waiting for an operator: a 500 rpm step is above 400 rpm",
+        "is_error=True",
+        "decisions: 16 allowed: 6 denied: 10",
+        "audit chain: intact",
+    ],
 }
 
 
