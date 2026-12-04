@@ -41,6 +41,16 @@ jobs:
             echo "tag $GITHUB_REF_NAME does not match src/aeon/_version.py ($VERSION)" >&2
             exit 1
           fi
+      - name: Refuse a version that is already on PyPI
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.target == 'pypi'
+        run: |
+          VERSION="$(python3 -c "import re,pathlib;print(re.search(r'__version__ = \"(.+?)\"',pathlib.Path('src/aeon/_version.py').read_text()).group(1))")"
+          STATUS="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/aeon-core/$VERSION/json")"
+          case "$STATUS" in
+            200) echo "aeon-core $VERSION is already on PyPI; bump src/aeon/_version.py" >&2; exit 1 ;;
+            404) echo "aeon-core $VERSION is not on PyPI yet" ;;
+            *) echo "unexpected answer from PyPI: HTTP $STATUS" >&2; exit 1 ;;
+          esac
       - run: uv build
       - run: uvx twine check --strict dist/*
       - name: CycloneDX SBOM from an environment with the wheel installed
@@ -70,7 +80,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
@@ -90,7 +100,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
@@ -112,7 +122,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
@@ -128,11 +138,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sbom
           path: sbom
