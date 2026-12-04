@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Docs: the site follows the device's light or dark setting, with a toggle in the header (system, light, dark).
+
 ## [0.7.1] - 2026-12-04
 
 ### Added
