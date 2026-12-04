@@ -23,7 +23,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | `run()` devolvendo um objeto de execução (conteúdo, mensagens, métricas, chamadas) | **entregue** (0.5.1) | `RunOutput`: `run_id`, `session_id`, `status`, `duration_s`, tokens |
 | `print_response()` para desenvolvimento | **entregue** (0.5.1) | chamadas de ferramenta com o veredito, depois a resposta |
 | Fluxo de eventos (início, chamada ao modelo, ferramenta iniciada, concluída, bloqueada, fim) | **entregue** (0.5.1) | eventos por etapa em `run(stream=True)` |
-| Streaming de tokens | **próximo** | `run(stream=True, stream_tokens=True)`: deltas `RunContent`; chamadas de ferramenta julgadas com os argumentos completos; leitura de Server-Sent Events com a biblioteca padrão |
+| Streaming de tokens | **entregue** (0.7.1) | `run(stream=True, stream_tokens=True)`: deltas `RunContent`; chamadas de ferramenta julgadas com os argumentos completos; leitura de Server-Sent Events com a biblioteca padrão |
 | Saída estruturada (`output_schema`) | **entregue** (0.5.1) | JSON schema a partir de dataclass ou modelo Pydantic, validado, uma nova tentativa se o JSON vier errado |
 | Async (`arun`) | **entregue** (0.7.0) | `arun`, `acontinue_run`, `arun(stream=True)`; clientes async aguardados, clientes e ferramentas síncronos numa thread; `Team.arun`, `Workflow.arun` |
 | CLI interativo (`cli_app`) | **entregue** (0.5.1) | `Agent.cli_app()` e `aeon agent chat` |

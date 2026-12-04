@@ -10,7 +10,7 @@ Você envolve a função pela qual o agente executa ferramentas. Antes de cada c
 
 ## Status
 
-**Alfa.** Instale com `pip install aeon-core`. É uma reescrita do zero da v0.4 (veja o [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md) e a [auditoria](https://www.richardsonlima.com.br/aeon/docs/pt/audit/)).
+**Alfa.** Última versão: **0.7.1** (streaming de tokens). Instale com `pip install aeon-core`; o que mudou em cada versão está no [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
 
 | Implementado e testado | Não construído |
 |---|---|
@@ -34,8 +34,6 @@ uv add aeon-core                 # num projeto
 uvx --from aeon-core aeon version
 pipx install aeon-core           # como ferramenta de linha de comando
 ```
-
-As versões 0.3.0 e 0.4.0 no PyPI são a linha antiga; a 0.5.0 é uma reescrita com outra API.
 
 ## Início rápido
 

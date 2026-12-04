@@ -34,23 +34,41 @@ The public site is `richardsonlima.com.br/aeon/docs`, served from the `richardso
 
 To publish, build the docs from `main` (`make docs`), copy `site/` over `aeon/docs/` in `richardsonlima.github.io` (`rsync -a --delete site/ ../richardsonlima.github.io/aeon/docs/`) and commit there with `aeon: sync docs to aeon-core <short sha>`. Do it after every merge that changes the docs, the changelog, the READMEs or the public API, and after every release. The home page (`aeon/index.html`) only announces what is already on PyPI.
 
+## Versioning
+
+While the project is on 0.x, the version says what kind of release it is:
+
+| Release | When | What it may contain |
+|---|---|---|
+| `0.X.0` (minor) | It closes a planned cycle whose scope was announced in `docs/roadmap/agent-sdk.md` before work started. | New features, and the only place where behaviour or the public API may change. A change of that kind is announced as deprecated in the previous minor first. Release notes open with the highlights. |
+| `0.X.Y` (patch) | Something useful has landed on `main` since the last release. | Bug and security fixes, documentation, CI, and small opt-in additions that change nothing that already exists: a new keyword argument whose default keeps today's behaviour, a new helper, a new event field. |
+
+- When in doubt between a patch and a minor, it is a patch.
+- A patch never changes a signature, a default or an audit record format.
+- Fixes go to `main` first. Only the latest minor line gets patches, and `SECURITY.md` names that line.
+- 1.0.0 comes when the public API is declared stable. After that, the usual Semantic Versioning rules apply.
+
 ## Cut a release
 
-1. Make sure `main` is green and the branch is merged.
-2. Set the version in `src/aeon/_version.py` (for example `0.5.0`).
-3. In `CHANGELOG.md`, rename `Unreleased` to `## [0.5.0] - YYYY-MM-DD` and add a fresh empty `Unreleased`. The release job fails if the section for the tag is missing (`python scripts/release_notes.py v0.5.0` shows what will be attached).
-4. Commit, then tag and push, yourself:
+1. Make sure `main` is green and every branch meant for the release is merged.
+2. On a branch `chore/release-X.Y.Z` from `main`, set the version in `src/aeon/_version.py`, `docs/reference/openapi.json` and the "Latest release" line of `README.md` and `README.pt.md` (version and a few words on what it brings). The READMEs describe the latest release only: no notes about older versions, which belong in the changelog.
+3. In `CHANGELOG.md`, rename `Unreleased` to `## [X.Y.Z] - YYYY-MM-DD`, add a fresh empty `Unreleased` and update the compare links at the bottom. The release job fails if the section for the tag is missing (`python scripts/release_notes.py vX.Y.Z` shows what will be attached).
+4. Open a pull request titled `chore(release): prepare X.Y.Z` and merge it when CI is green. Commits never go straight to `main` (the pre-commit hook refuses them).
+5. Tag the merge commit and push the tag, yourself:
 
    ```bash
-   git tag -a v0.5.0 -m "v0.5.0"
-   git push origin main v0.5.0
+   git switch main && git pull --ff-only
+   git tag -a vX.Y.Z -m "aeon-core X.Y.Z: <what the release brings, in a few words>"
+   git push origin vX.Y.Z
    ```
 
-5. The `Release` workflow runs: build, twine check, SBOM, provenance attestation. It then waits for your approval on `testpypi`, then on `pypi`, then creates the GitHub release with wheel, sdist and SBOM.
+6. The `Release` workflow runs: build, twine check, SBOM, provenance attestation. It then waits for your approval on `testpypi`, then on `pypi`, then creates the GitHub release with wheel, sdist and SBOM.
 
 A dry run without a tag: Actions > Release > Run workflow, `target: testpypi`.
 
-The build job refuses a tag that does not match `src/aeon/_version.py`.
+The build job refuses a tag that does not match `src/aeon/_version.py`, and a version that is already on PyPI. If a job after `publish to PyPI` fails, use "Re-run failed jobs": a full re-run stops at that check because the version is now on PyPI.
+
+Tags are annotated, made with the maintainer's own name and e-mail, named `vX.Y.Z` with no suffix, and their message reads `aeon-core X.Y.Z: <summary>`. The GitHub release is titled with the bare tag (`vX.Y.Z`) and its body is the CHANGELOG section for that version.
 
 ## Verify a release
 

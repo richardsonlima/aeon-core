@@ -10,7 +10,7 @@ You wrap the function through which your agent runs tools. Before each call, a s
 
 ## Status
 
-**Alpha.** Install with `pip install aeon-core`. This is a ground-up rewrite of v0.4 (see [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md) and the [audit](https://www.richardsonlima.com.br/aeon/docs/audit/)).
+**Alpha.** Latest release: **0.7.1** (token streaming). Install with `pip install aeon-core`; what changed in each release is in the [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
 
 | Implemented and tested | Not built |
 |---|---|
@@ -34,8 +34,6 @@ uv add aeon-core                 # in a project
 uvx --from aeon-core aeon version
 pipx install aeon-core           # as a command-line tool
 ```
-
-0.3.0 and 0.4.0 on PyPI are the old code line; 0.5.0 is a rewrite with a different API.
 
 ## Quickstart
 

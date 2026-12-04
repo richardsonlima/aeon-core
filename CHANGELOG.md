@@ -1,8 +1,10 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims to follow [Semantic Versioning](https://semver.org/) once it has a stable release.
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims to follow [Semantic Versioning](https://semver.org/) once it has a stable release. Until then, a minor release (`0.X.0`) closes a planned cycle and a patch (`0.X.Y`) carries fixes and small opt-in additions; see the Versioning section of `RELEASE.md`.
 
 ## [Unreleased]
+
+## [0.7.1] - 2026-12-04
 
 ### Added
 
@@ -126,20 +128,21 @@ Tag `v0.4.0-ULTRA`. Autonomous native engine: browser automation, persistent eve
 
 Tag `v0.3.0-ULTRA`. Routing, gateway, security and health layers.
 
-## [0.2.0-alpha] - 2026-02-05
+## [0.2.0] - 2026-02-05
 
-Tag `v0.2.0-alpha`.
+Tag `v0.2.0` (first published as `v0.2.0-alpha`). Declarative `Agent(name, model, protocols)` and protocol adapters. Not published to PyPI.
 
 ## [0.1.0] - 2026-02-05
 
 Tag `v0.1.0`. First tagged version.
 
-[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/richardsonlima/aeon-core/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/richardsonlima/aeon-core/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/richardsonlima/aeon-core/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/richardsonlima/aeon-core/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.5.0
 [0.4.0-ULTRA]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.4.0-ULTRA
 [0.3.0-ULTRA]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.3.0-ULTRA
-[0.2.0-alpha]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.2.0-alpha
+[0.2.0]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.2.0
 [0.1.0]: https://github.com/richardsonlima/aeon-core/releases/tag/v0.1.0
