@@ -40,10 +40,12 @@ To publish, build the docs from `main` (`make docs`), copy `site/` over `aeon/do
 2. Set the version in `src/aeon/_version.py` (for example `0.5.0`).
 3. In `CHANGELOG.md`, rename `Unreleased` to `## [0.5.0] - YYYY-MM-DD` and add a fresh empty `Unreleased`. The release job fails if the section for the tag is missing (`python scripts/release_notes.py v0.5.0` shows what will be attached).
 4. Commit, then tag and push, yourself:
+
    ```bash
    git tag -a v0.5.0 -m "v0.5.0"
    git push origin main v0.5.0
    ```
+
 5. The `Release` workflow runs: build, twine check, SBOM, provenance attestation. It then waits for your approval on `testpypi`, then on `pypi`, then creates the GitHub release with wheel, sdist and SBOM.
 
 A dry run without a tag: Actions > Release > Run workflow, `target: testpypi`.
