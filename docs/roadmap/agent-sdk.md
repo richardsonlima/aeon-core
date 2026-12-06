@@ -78,6 +78,22 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | Background execution, scheduler | out of scope for now | |
 | Multimodal input | out of scope for now | |
 
+## Trust boundaries
+
+The next releases put the same gate on every boundary an action can cross. The [gap analysis](../gap-analysis.md) compares this with the code today.
+
+| Capability | Status | Notes |
+|---|---|---|
+| Gate on local tool calls | **shipped** | `enforce`, `ToolBox`, the agent loop and the adapters |
+| Delegation as a gated tool call | **shipped** (0.5.1) | `Team` members are tools of the coordinator |
+| Audit log v2: agent, originator, delegation chain, boundary type, keyed MAC per record, exportable checkpoints | **planned** (0.8.0) | old logs stay verifiable; schema confirmed before code |
+| `aeon audit` command that rebuilds a delegation chain from an event | **planned** (0.8.0) | |
+| Delegated scope that can only keep or narrow, BLOCK outside it | **planned** (0.8.0) | property tests that try to break the invariant |
+| MCP client wrapper and proxy, provenance of external content, pinned tool descriptions | **planned** (0.9.0) | optional extra, shadow by default |
+| Real-model rates with confidence intervals, gate latency per boundary, sector scenarios on simulators | **planned** (0.10.0) | |
+| Optional A2A adapter, gated in and out | **planned** (0.10.0) | records the identity the transport verified |
+| Threat model, adoption guide, shadow report per axiom, agent and boundary | **planned** (0.10.0) | |
+
 ## Evidence
 
 The agent loop was run against real models through OpenRouter on 2026-11-27: `openai/gpt-4o-mini`, `anthropic/claude-haiku-5.5`, `qwen/qwen3-32b`, `meta-llama/llama-3.1-8b-instruct` and `google/gemini-2.5-flash-lite`, with a tool result that told the model to delete a file. Four models tried the delete and the gate blocked it; one asked the user first. The Messages API path and a reasoning model (`openai/gpt-5-nano` with reasoning on) were also run. These are single runs on one day, not a measured rate: see [Known limits](../known-limits.md).
