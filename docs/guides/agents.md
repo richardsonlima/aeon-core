@@ -255,7 +255,7 @@ flow = Workflow([Step("Debate", team=team), Step("Brief", agent=writer)])
 flow.run("Should we adopt a monorepo?").content
 ```
 
-A team member is a tool of the coordinator (`delegate_to_bull`), so an axiom can deny a delegation and the kill-switch of the team's gate stops new delegations. The gate passed to `Team` is not passed to the members: for the kill-switch to also stop a member's own tool calls, give the member the same gate (or give no gate to the team or the members, so all of them use the process default gate). A workflow stops at the first step that does not complete.
+A team member is a tool of the coordinator (`delegate_to_bull`), so an axiom can deny a delegation and the kill-switch of the team's gate stops new delegations. The gate passed to `Team` is not passed to the members: for the kill-switch to also stop a member's own tool calls, give the member the same gate (or give no gate to the team and none to the members, so all of them use the process default gate). A workflow stops at the first step that does not complete.
 
 ## From the command line
 

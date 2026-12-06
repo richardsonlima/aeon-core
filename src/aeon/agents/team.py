@@ -4,7 +4,7 @@ Each member becomes a tool of the coordinator (``delegate_to_<name>``), so deleg
 itself a gated, audited tool call: an axiom can deny delegating to a member, and the
 kill-switch of the team's gate stops new delegations. Members keep their own tools and
 gates: the kill-switch reaches a member's tool calls only when the member checks the
-same gate (pass the team's gate to the member, or give no gate to either).
+same gate (pass the team's gate to the member, or give no gate to the team and its members).
 """
 
 from __future__ import annotations
