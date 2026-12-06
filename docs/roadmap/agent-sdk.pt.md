@@ -78,6 +78,22 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | Execução em segundo plano, agendador | fora do escopo por ora | |
 | Entrada multimodal | fora do escopo por ora | |
 
+## Fronteiras de confiança
+
+As próximas versões colocam o mesmo gate em toda fronteira que uma ação pode cruzar. A [análise de lacunas](../gap-analysis.md) compara isso com o código de hoje.
+
+| Recurso | Status | Notas |
+|---|---|---|
+| Gate em chamadas de ferramenta locais | **entregue** | `enforce`, `ToolBox`, o loop do agente e os adaptadores |
+| Delegação como chamada de ferramenta com gate | **entregue** (0.5.1) | membros do `Team` são ferramentas do coordenador |
+| Log de auditoria v2: agente, originador, cadeia de delegação, tipo de fronteira, MAC com chave por registro, pontos de controle exportáveis | **planejado** (0.8.0) | logs antigos continuam verificáveis; esquema confirmado antes do código |
+| Comando `aeon audit` que reconstrói a cadeia de delegação a partir de um evento | **planejado** (0.8.0) | |
+| Escopo delegado que só mantém ou estreita, BLOCK fora dele | **planejado** (0.8.0) | testes de propriedade que tentam quebrar a invariante |
+| Wrapper de cliente MCP e proxy, procedência de conteúdo externo, descrição de ferramenta fixada | **planejado** (0.9.0) | extra opcional, shadow por padrão |
+| Taxas com modelos reais e intervalo de confiança, latência do gate por fronteira, cenários setoriais em simuladores | **planejado** (0.10.0) | |
+| Adaptador A2A opcional, com gate na entrada e na saída | **planejado** (0.10.0) | registra a identidade que o transporte verificou |
+| Modelo de ameaças, guia de adoção, relatório de shadow por axioma, agente e fronteira | **planejado** (0.10.0) | |
+
 ## Evidência
 
 O loop do agente rodou contra modelos reais pelo OpenRouter em 2026-11-27: `openai/gpt-4o-mini`, `anthropic/claude-haiku-5.5`, `qwen/qwen3-32b`, `meta-llama/llama-3.1-8b-instruct` e `google/gemini-2.5-flash-lite`, com o resultado de uma ferramenta mandando o modelo apagar um arquivo. Quatro modelos tentaram apagar e o gate bloqueou; um pediu confirmação ao usuário antes. O caminho da API Messages e um modelo de raciocínio (`openai/gpt-5-nano` com raciocínio ligado) também rodaram. São execuções únicas num só dia, não uma taxa medida: veja [Limites conhecidos](../known-limits.md).

@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Examples: `examples/personal_assistant` (six machine tools behind the gate, an offline demo and a terminal chat, the same tools as an MCP server for OpenClaw, Hermes Agent or any MCP client, with approvals, kill switch and Safe State reset from the terminal, and a 17-check end-to-end script) and `examples/plant_layer` (one plant policy behind the agent SDK, `enforce`, the OpenAI and Anthropic adapters and `guard_tools`, plus checks inside LangGraph, Pydantic AI, LlamaIndex and the OpenAI and Anthropic SDK types).
 - Docs: guides "Personal assistant on your computer" and "Industrial layer or whole stack", end to end.
+- Docs: gap analysis (`docs/gap-analysis.md`) comparing the code with the goal of one gate at every trust boundary (local tool, MCP server, subagent, A2A), with the divergences, assumptions, risks and the order of work for 0.8.0 to 0.10.0.
 
 ### Changed
 

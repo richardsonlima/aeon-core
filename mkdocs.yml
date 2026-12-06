@@ -78,6 +78,7 @@ plugins:
             Shadow-first adoption: Adoção shadow-first
             Roadmap: Roteiro
             Agent SDK: SDK de agentes
+            Gap analysis: Análise de lacunas
             Guides: Guias
             Build an agent: Construir um agente
             Personal assistant on your computer: Assistente pessoal no seu computador
@@ -191,6 +192,7 @@ nav:
       - How to read an unfavourable result: kb/unfavourable-result.md
   - Roadmap:
       - Agent SDK: roadmap/agent-sdk.md
+      - Gap analysis: gap-analysis.md
   - Evidence:
       - Benchmarks: evidence/benchmarks.md
       - Claims: claims.md
