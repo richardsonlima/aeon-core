@@ -255,7 +255,7 @@ flow = Workflow([Step("Debate", team=team), Step("Brief", agent=writer)])
 flow.run("Should we adopt a monorepo?").content
 ```
 
-Um membro do time é uma ferramenta do coordenador (`delegate_to_bull`), então um axioma pode negar uma delegação e o kill-switch para o time inteiro. Um workflow para no primeiro passo que não conclui.
+Um membro do time é uma ferramenta do coordenador (`delegate_to_bull`), então um axioma pode negar uma delegação e o kill-switch do gate do time para novas delegações. O gate passado ao `Team` não é repassado aos membros: para o kill-switch parar também as chamadas de ferramenta de um membro, dê ao membro o mesmo gate (ou não dê gate nem ao time nem aos membros, e todos usam o gate padrão do processo). Um workflow para no primeiro passo que não conclui.
 
 ## Pela linha de comando
 
