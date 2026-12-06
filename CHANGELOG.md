@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Docs: `Team` and the agents guide no longer say the kill-switch stops the whole team. The gate passed to `Team` decides delegation calls only and is not passed to the members; the kill-switch reaches a member's own tool calls only when the member checks the same gate. A test covers both cases.
 - Docs: the site follows the device's light or dark setting, with a toggle in the header (system, light, dark).
 
 ## [0.7.1] - 2026-12-04

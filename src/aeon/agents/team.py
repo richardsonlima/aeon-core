@@ -2,7 +2,9 @@
 
 Each member becomes a tool of the coordinator (``delegate_to_<name>``), so delegation is
 itself a gated, audited tool call: an axiom can deny delegating to a member, and the
-kill-switch stops the whole team. Members keep their own tools and gates.
+kill-switch of the team's gate stops new delegations. Members keep their own tools and
+gates: the kill-switch reaches a member's tool calls only when the member checks the
+same gate (pass the team's gate to the member, or give no gate to the team and its members).
 """
 
 from __future__ import annotations
@@ -34,7 +36,7 @@ class Team:
         name: The team's name (the coordinator's agent name in the gate).
         instructions: How the coordinator should work, for example "hear both sides,
             then synthesize a recommendation".
-        gate: The gate for delegation calls.
+        gate: The gate for delegation calls. It is not passed to the members.
         **agent_options: Passed to the coordinator :class:`Agent` (``client``, ``db``,
             ``session_id``, ``max_steps``, ``request``, ``debug``...).
 
