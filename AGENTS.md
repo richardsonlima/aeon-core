@@ -48,6 +48,7 @@ Docs need Python 3.12: see "Docs" in CONTRIBUTING.md.
 
 - Workflows are moving to actions pinned by full commit SHA, with the version in a comment (`uses: owner/action@<sha> # v1.2.3`). Every new or changed step, including `actions/*`, uses a pinned action.
 - Workflows default to `permissions: contents: read`; elevate per job only.
+- Workflows pass the zizmor audit (`uvx zizmor .github/workflows`, config in `.github/zizmor.yml`). Every `actions/checkout` sets `persist-credentials: false`.
 
 ## Releases
 

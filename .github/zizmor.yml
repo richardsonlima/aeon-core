@@ -1,0 +1,11 @@
+# Configuration for zizmor, the workflow audit run by .github/workflows/zizmor.yml.
+rules:
+  cache-poisoning:
+    ignore:
+      # CI artifacts are never published: the release workflow builds from a clean
+      # checkout with the uv cache disabled.
+      - ci.yml
+  superfluous-actions:
+    ignore:
+      # Kept on purpose: it uploads the wheel, sdist and SBOM in one pinned step.
+      - release.yml
