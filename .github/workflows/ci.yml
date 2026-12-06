@@ -71,7 +71,7 @@ jobs:
         # in test-runtime, where the whole package runs
         # uv run finds the venv on every OS (Git Bash paths in GITHUB_PATH break pwsh)
         run: uv run --no-sync pytest --cov --cov-report=xml --cov-fail-under=0
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.os }}-py${{ matrix.python }}
           path: coverage.xml
@@ -94,7 +94,7 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Full suite with the runtime installed (coverage floor from pyproject)
         run: pytest --cov --cov-report=xml --cov-report=term
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-runtime-ubuntu-py3.12
           path: coverage.xml
@@ -135,7 +135,7 @@ jobs:
       - run: uv build
       - name: twine check
         run: uvx twine check --strict dist/*
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
