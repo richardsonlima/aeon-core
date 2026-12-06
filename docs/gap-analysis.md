@@ -14,7 +14,7 @@ This page compares that goal with what the code does today. It is a diagnosis, n
 | Tool description pinning | None | No hash of a tool's description at approval time, no check of declared schema against observed arguments | 0.9.0 |
 | Delegation as a gated action | **Shipped.** `Team` exposes each member as `delegate_to_<name>`, a gated, audited tool call of the coordinator | The member's own decisions do not record who delegated to it | 0.8.0 |
 | Delegated scope that only narrows | None | No scope object, no monotonicity invariant, no property test | 0.8.0 |
-| Caller's limits apply down the chain | Partly: members share the coordinator's gate when none is given | The budget and envelope are keyed by agent name; a member's limits are its own, not a subset of its caller's | 0.8.0 |
+| Caller's limits apply down the chain | Partly: members and coordinator share a gate only when none of them is given one (all fall back to the process default gate). A gate passed to `Team` covers delegation calls only | The budget and envelope are keyed by agent name; a member's limits are its own, not a subset of its caller's | 0.8.0 |
 | Gate on A2A in and out | None | No adapter, no identity recording | 0.10.0 |
 | Identity and delegation chain in the log | Partly: each decision records `agent`, `verdict`, findings with the `axiom`, and the record's `prev` hash | No originator, no delegation chain, no boundary type, no schema version | 0.8.0 |
 | Reconstruct a delegation chain from the CLI | None | `aeon audit` has `verify`, `tail` and `export` only | 0.8.0 |
@@ -96,7 +96,7 @@ Missing: runs on real models (local and hosted) in numbers large enough to repor
 ## 6. Where the plan and the code disagree
 
 1. **"The caller's envelope applies to the whole chain."** In the code the envelope is part of `Budget` and is checked per agent name over observed outcomes (p99 latency, error rate, cost, tokens), not over action arguments. There is no caller and callee relation to inherit along. Before G2 we need to define what "the caller's limits" means: the scope of allowed tools and argument rules, a shared budget for the chain, or both.
-2. **"The kill-switch stops the whole team"** (docstring of `Team`) holds when members use the coordinator's gate, which is the default when no gate is given. A member built with its own `Gate` keeps checking that gate: engaging the coordinator's kill-switch blocks new delegations but not the tool calls of a member already running.
+2. **"The kill-switch stops the whole team"** (docstring of `Team`) holds only when the coordinator and the members share one gate, which happens when none of them is given a gate and all use the process default gate. `Team` does not pass its gate to its members: with `Team(..., gate=g)`, `g` decides the delegation calls, and a member without a gate of its own checks the process default gate. Engaging `g`'s kill-switch then blocks new delegations but not the tool calls of a member already running.
 3. **"MCP support"** today means the gate is exposed *as* an MCP server for advisory checks. It does not gate tools that an agent calls on other MCP servers.
 4. **Arguments are digested by default** (`include_args=False`). A delegation chain that records scope as data must decide what is stored in clear and what as a digest, or the chain cannot be read back without the arguments.
 
