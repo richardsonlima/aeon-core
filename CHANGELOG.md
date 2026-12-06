@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 
 - CI: workflow audit with zizmor (`.github/workflows/zizmor.yml`, config in `.github/zizmor.yml`), OpenSSF Scorecard with a badge in the README, and path labels on pull requests. Every checkout sets `persist-credentials: false`, and the release workflow builds with the uv cache off.
+- CI: `actions/checkout` 7.0.1, `astral-sh/setup-uv` 10.4.0 and `actions/upload-artifact` 7.0.2, all on Node 24.
 - Docs: `Team` and the agents guide no longer say the kill-switch stops the whole team. The gate passed to `Team` decides delegation calls only and is not passed to the members; the kill-switch reaches a member's own tool calls only when the member checks the same gate. A test covers both cases.
 - Docs: the site follows the device's light or dark setting, with a toggle in the header (system, light, dark).
 
