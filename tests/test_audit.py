@@ -287,3 +287,102 @@ def test_property_any_single_change_is_detected(payloads: list[Any], data: st.Da
     bad[idx][field] = new
     r = verify_records(enumerate(bad, 1))
     assert not r.ok and r.first_bad_line == idx + 1
+
+
+def _chain(payloads: list[Any]) -> list[dict[str, Any]]:
+    recs, prev = [], GENESIS
+    for i, p in enumerate(payloads):
+        r = seal(i, f"t{i}", "decision", {"p": p}, prev)
+        prev = r["hash"]
+        recs.append(r)
+    return recs
+
+
+def _rehash(recs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What a writer with file access can do: renumber and recompute every hash."""
+    out, prev = [], GENESIS
+    for i, r in enumerate(recs):
+        s = seal(i, r["ts"], r["type"], r["data"], prev)
+        prev = s["hash"]
+        out.append(s)
+    return out
+
+
+@settings(max_examples=50, deadline=None)
+@given(st.lists(json_values, min_size=2, max_size=20), st.data())
+def test_property_removing_any_record_but_the_last_is_detected(
+    payloads: list[Any], data: st.DataObject
+) -> None:
+    recs = _chain(payloads)
+    idx = data.draw(st.integers(0, len(recs) - 2))
+    r = verify_records(enumerate(recs[:idx] + recs[idx + 1 :], 1))
+    assert not r.ok and r.first_bad_line == idx + 1
+
+
+@settings(max_examples=50, deadline=None)
+@given(st.lists(json_values, min_size=2, max_size=20), st.data())
+def test_property_swapping_two_records_is_detected(
+    payloads: list[Any], data: st.DataObject
+) -> None:
+    recs = _chain(payloads)
+    i = data.draw(st.integers(0, len(recs) - 2))
+    j = data.draw(st.integers(i + 1, len(recs) - 1))
+    bad = list(recs)
+    bad[i], bad[j] = bad[j], bad[i]
+    r = verify_records(enumerate(bad, 1))
+    assert not r.ok and r.first_bad_line == i + 1
+
+
+@settings(max_examples=50, deadline=None)
+@given(st.lists(json_values, min_size=1, max_size=20), json_values, st.data())
+def test_property_inserting_a_sealed_record_is_detected(
+    payloads: list[Any], extra: Any, data: st.DataObject
+) -> None:
+    recs = _chain(payloads)
+    idx = data.draw(st.integers(0, len(recs) - 1))
+    prev = recs[idx - 1]["hash"] if idx else GENESIS
+    forged = seal(idx, "tX", "decision", {"p": extra, "forged": True}, prev)
+    r = verify_records(enumerate([*recs[:idx], forged, *recs[idx:]], 1))
+    assert not r.ok and r.first_bad_line == idx + 2
+
+
+@settings(max_examples=50, deadline=None)
+@given(st.lists(json_values, min_size=2, max_size=20), st.data())
+def test_property_truncation_passes_unless_the_head_is_known(
+    payloads: list[Any], data: st.DataObject
+) -> None:
+    # Known limit 8: removing records from the end leaves a valid chain.
+    recs = _chain(payloads)
+    keep = data.draw(st.integers(1, len(recs) - 1))
+    assert verify_records(enumerate(recs[:keep], 1)).ok
+    r = verify_records(enumerate(recs[:keep], 1), expect_head=recs[-1]["hash"])
+    assert not r.ok and "head mismatch" in (r.reason or "")
+
+
+@settings(max_examples=50, deadline=None)
+@given(st.lists(json_values, min_size=1, max_size=20), st.data())
+def test_property_a_full_rewrite_passes_unless_the_head_is_known(
+    payloads: list[Any], data: st.DataObject
+) -> None:
+    # Known limit 9: a writer who recomputes every hash produces a valid chain. Only a
+    # head hash kept out of the writer's reach catches it.
+    recs = _chain(payloads)
+    idx = data.draw(st.integers(0, len(recs) - 1))
+    edited = [dict(r) for r in recs]
+    edited[idx]["data"] = {"p": "rewritten", "idx": idx}
+    forged = _rehash(edited)
+    assert verify_records(enumerate(forged, 1)).ok
+    r = verify_records(enumerate(forged, 1), expect_head=recs[-1]["hash"])
+    assert not r.ok and "head mismatch" in (r.reason or "")
+
+
+FIXTURE_V072 = Path(__file__).parent / "fixtures" / "audit-v0.7.2.jsonl"
+FIXTURE_V072_HEAD = "7361b66fb8dd82c1fc54451bb42c577540c4acbeb7342f1418127754f5a8a567"
+
+
+def test_a_log_written_by_release_0_7_2_still_verifies() -> None:
+    # Written by aeon-core 0.7.2 from PyPI. Any later log format must keep reading it.
+    r = verify(FIXTURE_V072, expect_head=FIXTURE_V072_HEAD)
+    assert r.ok and r.records == 10 and r.head == FIXTURE_V072_HEAD
+    kinds = [rec["type"] for rec in read(FIXTURE_V072)]
+    assert kinds.count("decision") == 4 and "kill_switch" in kinds and "safe_state" in kinds
