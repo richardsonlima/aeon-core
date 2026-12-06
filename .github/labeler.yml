@@ -1,4 +1,5 @@
 # Path labels for pull requests, applied by .github/workflows/labeler.yml.
+# "dependencies" stays with Dependabot: sync-labels would strip it from its pull requests.
 axioms:
   - changed-files:
       - any-glob-to-any-file: src/aeon/axioms/**
@@ -23,7 +24,7 @@ runtime:
 cli:
   - changed-files:
       - any-glob-to-any-file: src/aeon/cli/**
-docs:
+documentation:
   - changed-files:
       - any-glob-to-any-file: [docs/**, mkdocs.yml, README*.md]
 examples:
@@ -38,6 +39,3 @@ tests:
 ci:
   - changed-files:
       - any-glob-to-any-file: .github/**
-dependencies:
-  - changed-files:
-      - any-glob-to-any-file: [pyproject.toml, uv.lock]
