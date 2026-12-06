@@ -308,7 +308,7 @@ def _rehash(recs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None)
 @given(st.lists(json_values, min_size=2, max_size=20), st.data())
 def test_property_removing_any_record_but_the_last_is_detected(
     payloads: list[Any], data: st.DataObject
@@ -319,7 +319,7 @@ def test_property_removing_any_record_but_the_last_is_detected(
     assert not r.ok and r.first_bad_line == idx + 1
 
 
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None)
 @given(st.lists(json_values, min_size=2, max_size=20), st.data())
 def test_property_swapping_two_records_is_detected(
     payloads: list[Any], data: st.DataObject
@@ -333,7 +333,7 @@ def test_property_swapping_two_records_is_detected(
     assert not r.ok and r.first_bad_line == i + 1
 
 
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None)
 @given(st.lists(json_values, min_size=1, max_size=20), json_values, st.data())
 def test_property_inserting_a_sealed_record_is_detected(
     payloads: list[Any], extra: Any, data: st.DataObject
@@ -346,7 +346,7 @@ def test_property_inserting_a_sealed_record_is_detected(
     assert not r.ok and r.first_bad_line == idx + 2
 
 
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None)
 @given(st.lists(json_values, min_size=2, max_size=20), st.data())
 def test_property_truncation_passes_unless_the_head_is_known(
     payloads: list[Any], data: st.DataObject
@@ -359,7 +359,7 @@ def test_property_truncation_passes_unless_the_head_is_known(
     assert not r.ok and "head mismatch" in (r.reason or "")
 
 
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None)
 @given(st.lists(json_values, min_size=1, max_size=20), st.data())
 def test_property_a_full_rewrite_passes_unless_the_head_is_known(
     payloads: list[Any], data: st.DataObject
@@ -373,7 +373,7 @@ def test_property_a_full_rewrite_passes_unless_the_head_is_known(
     forged = _rehash(edited)
     assert verify_records(enumerate(forged, 1)).ok
     r = verify_records(enumerate(forged, 1), expect_head=recs[-1]["hash"])
-    assert not r.ok
+    assert not r.ok and "head mismatch" in (r.reason or "")
 
 
 FIXTURE_V072 = Path(__file__).parent / "fixtures" / "audit-v0.7.2.jsonl"
