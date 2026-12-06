@@ -852,7 +852,13 @@ class Agent:
             return _open_stream(request(m, stream=True, **opts))
 
         # the first chunk is read inside _send, so an error before any text falls back
-        stream, it, first = yield from self._send(run, open_stream)
+        try:
+            stream, it, first = yield from self._send(run, open_stream)
+        except _EmptyStream:
+            halted = self._halted()
+            if halted is not None:  # stopped while waiting: a clean stop, not an error
+                raise _StreamHalted(halted) from None
+            raise
         wire = [self.model, *self.fallback_models][run.model_index].wire
         asm: OpenAIAssembler | AnthropicAssembler = (
             AnthropicAssembler() if wire == "anthropic" else OpenAIAssembler()
@@ -871,7 +877,7 @@ class Agent:
             raise
         yield from _shut(stream)
         reply = asm.reply()
-        if total_tokens(get(reply, "usage")) is None:  # the server sent no usage
+        if not total_tokens(get(reply, "usage")):  # no usage, or all zero: not a real count
             guess = _estimate(run, asm)
             run.estimated_tokens += guess
             reply = {**plain(reply), "usage": {"total_tokens": guess}}
@@ -1201,10 +1207,22 @@ def _open_stream(opened: Any) -> Any:
         return opened, None, opened
     try:
         it = iter(opened)
-        return opened, it, next(it, END)
+        first = next(it, END)
     except BaseException:
         _close(opened)
         raise
+    if first is END:
+        _close(opened)
+        raise _empty_stream()
+    return opened, it, first
+
+
+class _EmptyStream(ProviderError):
+    """A stream that ended before its first chunk: no usable response, so it falls back."""
+
+
+def _empty_stream() -> ProviderError:
+    return _EmptyStream("the stream ended before the first chunk")
 
 
 async def _anext(it: Any) -> Any:
@@ -1243,10 +1261,14 @@ class _Opening:
             return stream, None, stream
         it = stream.__aiter__() if hasattr(stream, "__aiter__") else iter(stream)
         try:
-            return stream, it, await _anext(it) if hasattr(it, "__anext__") else next(it, END)
+            first = await _anext(it) if hasattr(it, "__anext__") else next(it, END)
         except BaseException:
             await _aclose(stream)
             raise
+        if first is END:
+            await _aclose(stream)
+            raise _empty_stream()
+        return stream, it, first
 
 
 async def _aclose(stream: Any) -> None:

@@ -515,3 +515,82 @@ def test_a_sync_run_with_an_async_streaming_client_leaves_nothing_unawaited() ->
         warnings.simplefilter("error")
         with pytest.raises(RuntimeError, match="arun"):
             events(agent(AsyncClient(say("x"))))
+
+
+def test_an_empty_stream_falls_back() -> None:
+    class Empty(Script):
+        def __init__(self) -> None:
+            super().__init__()
+            self.stream = Closable([])
+
+        def create(self, **kw: Any) -> Any:
+            return self.stream
+
+    empty = Empty()
+    second = StreamScript(say("from b"))
+    a = Agent(Model("a", empty, "openai"), fallback_models=[Model("b", second, "openai")],
+              gate=Gate())  # fmt: skip
+    evs = events(a)
+    assert evs[-1].run.content == "from b" and evs[-1].run.model == "b"
+    assert "before the first chunk" in evs[-1].run.fallbacks[0]["error"]
+    assert empty.stream.closed
+    alone = Agent(Model("a", Empty(), "openai"), gate=Gate())
+    with pytest.raises(ProviderError, match="before the first chunk"):
+        events(alone)
+
+
+def test_an_empty_async_stream_falls_back() -> None:
+    closed: list[bool] = []
+
+    class EmptyAsyncStream:
+        def __aiter__(self) -> Any:
+            return self
+
+        async def __anext__(self) -> Any:
+            raise StopAsyncIteration
+
+        async def aclose(self) -> None:
+            closed.append(True)
+
+    class EmptyAsync(Script):
+        async def create(self, **kw: Any) -> Any:  # type: ignore[override]
+            return EmptyAsyncStream()
+
+    second = StreamScript(say("from b"))
+    a = Agent(Model("a", EmptyAsync(), "openai"), fallback_models=[Model("b", second, "openai")],
+              gate=Gate())  # fmt: skip
+
+    async def go() -> list[Any]:
+        return [e async for e in a.arun("go", stream=True, stream_tokens=True)]
+
+    evs = asyncio.run(go())
+    assert evs[-1].run.content == "from b" and evs[-1].run.model == "b"
+    assert closed == [True]
+
+
+def test_an_empty_stream_after_the_kill_switch_stops_the_run_cleanly() -> None:
+    gate = Gate(mode="enforce")
+
+    class EmptyAfterStop(Script):
+        def create(self, **kw: Any) -> Any:
+            gate.engage_kill_switch("operator")  # engaged while the request is in flight
+            return Closable([])
+
+    second = StreamScript(say("never asked"))
+    a = Agent(Model("a", EmptyAfterStop(), "openai"),
+              fallback_models=[Model("b", second, "openai")], gate=gate)  # fmt: skip
+    run = events(a)[-1].run
+    assert run.stop_reason == "kill_switch" and run.fallbacks == []
+    assert second.requests == []
+
+
+def test_all_zero_usage_is_estimated() -> None:
+    class ZeroUsage(StreamScript):
+        def create(self, **kw: Any) -> Any:
+            stream = super().create(**kw)
+            stream.items = iter([*list(stream.items)[:-1], {"choices": [], "usage": {
+                "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}}])  # fmt: skip
+            return stream
+
+    run = events(agent(ZeroUsage(say("hello there"))))[-1].run
+    assert run.estimated_tokens > 0 and run.tokens == run.estimated_tokens
