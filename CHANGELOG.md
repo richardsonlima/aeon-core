@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows [Kee
 - Docs: `Team` and the agents guide no longer say the kill-switch stops the whole team. The gate passed to `Team` decides delegation calls only and is not passed to the members; the kill-switch reaches a member's own tool calls only when the member checks the same gate. A test covers both cases.
 - Docs: the site follows the device's light or dark setting, with a toggle in the header (system, light, dark).
 
+### Fixed
+
+- Token streaming: a stream that ends before sending any chunk is a `ProviderError` and moves to the next of the `fallback_models`, instead of an empty answer. A usage chunk that reports zero tokens is replaced by the estimate, as a missing one already was. The agents guide states when text batches are sent and that a text-only reply without a finish reason is accepted.
+
 ## [0.7.1] - 2026-12-04
 
 ### Added

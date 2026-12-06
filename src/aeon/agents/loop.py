@@ -871,7 +871,7 @@ class Agent:
             raise
         yield from _shut(stream)
         reply = asm.reply()
-        if total_tokens(get(reply, "usage")) is None:  # the server sent no usage
+        if not total_tokens(get(reply, "usage")):  # no usage, or all zero: not a real count
             guess = _estimate(run, asm)
             run.estimated_tokens += guess
             reply = {**plain(reply), "usage": {"total_tokens": guess}}
@@ -1201,10 +1201,19 @@ def _open_stream(opened: Any) -> Any:
         return opened, None, opened
     try:
         it = iter(opened)
-        return opened, it, next(it, END)
+        first = next(it, END)
     except BaseException:
         _close(opened)
         raise
+    if first is END:
+        _close(opened)
+        raise _empty_stream()
+    return opened, it, first
+
+
+def _empty_stream() -> ProviderError:
+    # no chunk at all is no usable response, so the next model may answer instead
+    return ProviderError("the stream ended before the first chunk")
 
 
 async def _anext(it: Any) -> Any:
@@ -1243,10 +1252,14 @@ class _Opening:
             return stream, None, stream
         it = stream.__aiter__() if hasattr(stream, "__aiter__") else iter(stream)
         try:
-            return stream, it, await _anext(it) if hasattr(it, "__anext__") else next(it, END)
+            first = await _anext(it) if hasattr(it, "__anext__") else next(it, END)
         except BaseException:
             await _aclose(stream)
             raise
+        if first is END:
+            await _aclose(stream)
+            raise _empty_stream()
+        return stream, it, first
 
 
 async def _aclose(stream: Any) -> None:

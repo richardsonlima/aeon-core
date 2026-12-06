@@ -198,11 +198,11 @@ for event in agent.run("Summarize notes.txt", stream=True, stream_tokens=True):
 ```
 
 - It works with `run`, `arun`, `continue_run` and `acontinue_run`, and needs `stream=True`.
-- Tool calls still wait for the whole reply: the gate only judges complete arguments. A stream that ends inside a tool call (or before the Messages API's `message_stop`) raises `ProviderError` and nothing runs.
-- Text is sent in small batches (about 64 characters or 50 ms). With `output_guardrails` or an `output_schema`, no deltas are sent, because a delta cannot be taken back once it is out; the final answer arrives in the run as usual.
+- Tool calls still wait for the whole reply: the gate only judges complete arguments. A stream that ends inside a tool call (or before the Messages API's `message_stop`) raises `ProviderError` and nothing runs. A text-only reply that ends without a finish reason is accepted, because some compatible servers omit it.
+- Text is sent in small batches: once 64 characters are waiting, or when a chunk arrives 50 ms or more after the last batch, and at the end of the stream. The check runs when a chunk arrives, so a short piece of text waits for the next chunk. With `output_guardrails` or an `output_schema`, no deltas are sent, because a delta cannot be taken back once it is out; the final answer arrives in the run as usual.
 - The kill-switch and Safe State are checked after every chunk. The stream is closed, the text already received is still sent, and the partial turn is dropped from the history.
-- If the first chunk fails, the next of the `fallback_models` is tried. After text has been sent, an error ends the run instead.
-- Token counts come from the provider's usage chunk (requested from OpenAI and OpenRouter). When a stream has none, the tokens are estimated at about four characters each, counted in `run.tokens` and the budget, and shown in `run.estimated_tokens`.
+- If the first chunk fails, or the stream ends before sending any chunk, the next of the `fallback_models` is tried. After text has been sent, an error ends the run instead.
+- Token counts come from the provider's usage chunk (requested from OpenAI and OpenRouter). When a stream has none, or reports zero tokens, the tokens are estimated at about four characters each, counted in `run.tokens` and the budget, and shown in `run.estimated_tokens`.
 - The built-in clients read Server-Sent Events with the standard library. `openai.OpenAI`, `openai.AsyncOpenAI` and the `anthropic` clients work too.
 
 `debug=True` (or `AEON_DEBUG_AGENT=1`) prints every step to stderr. `agent.cli_app()` is a terminal chat that asks for approvals at the prompt.
