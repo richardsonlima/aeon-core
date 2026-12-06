@@ -1,0 +1,41 @@
+# Path labels for pull requests, applied by .github/workflows/labeler.yml.
+# "dependencies" stays with Dependabot: sync-labels would strip it from its pull requests.
+axioms:
+  - changed-files:
+      - any-glob-to-any-file: src/aeon/axioms/**
+audit:
+  - changed-files:
+      - any-glob-to-any-file: src/aeon/audit/**
+baseline:
+  - changed-files:
+      - any-glob-to-any-file: src/aeon/baseline/**
+chaos:
+  - changed-files:
+      - any-glob-to-any-file: [src/aeon/chaos/**, campaigns/**]
+adapters:
+  - changed-files:
+      - any-glob-to-any-file: src/aeon/adapters/**
+agents:
+  - changed-files:
+      - any-glob-to-any-file: src/aeon/agents/**
+runtime:
+  - changed-files:
+      - any-glob-to-any-file: [src/aeon/runtime/**, controlplane/**]
+cli:
+  - changed-files:
+      - any-glob-to-any-file: src/aeon/cli/**
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: [docs/**, mkdocs.yml, README*.md]
+examples:
+  - changed-files:
+      - any-glob-to-any-file: examples/**
+benchmarks:
+  - changed-files:
+      - any-glob-to-any-file: benchmarks/**
+tests:
+  - changed-files:
+      - any-glob-to-any-file: tests/**
+ci:
+  - changed-files:
+      - any-glob-to-any-file: .github/**

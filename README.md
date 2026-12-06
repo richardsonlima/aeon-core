@@ -2,7 +2,7 @@
 
 [English](https://github.com/richardsonlima/aeon-core/blob/main/README.md) | [Português](https://github.com/richardsonlima/aeon-core/blob/main/README.pt.md)
 
-[![PyPI](https://img.shields.io/pypi/v/aeon-core)](https://pypi.org/project/aeon-core/) [![Python](https://img.shields.io/pypi/pyversions/aeon-core)](https://pypi.org/project/aeon-core/) [![CI](https://github.com/richardsonlima/aeon-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/richardsonlima/aeon-core/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-green)](https://github.com/richardsonlima/aeon-core/blob/main/LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/aeon-core)](https://pypi.org/project/aeon-core/) [![Python](https://img.shields.io/pypi/pyversions/aeon-core)](https://pypi.org/project/aeon-core/) [![CI](https://github.com/richardsonlima/aeon-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/richardsonlima/aeon-core/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/richardsonlima/aeon-core/badge)](https://scorecard.dev/viewer/?uri=github.com/richardsonlima/aeon-core) [![License](https://img.shields.io/badge/license-Apache--2.0-green)](https://github.com/richardsonlima/aeon-core/blob/main/LICENSE)
 
 Æon is a free, open-source Python runtime that **gates the actions of LLM agents** and **injects controlled faults** to check that they fail safe.
 
