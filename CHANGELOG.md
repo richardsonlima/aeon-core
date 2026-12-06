@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-06
+
 ### Added
 
 - Examples: `examples/personal_assistant` (six machine tools behind the gate, an offline demo and a terminal chat, the same tools as an MCP server for OpenClaw, Hermes Agent or any MCP client, with approvals, kill switch and Safe State reset from the terminal, and a 17-check end-to-end script) and `examples/plant_layer` (one plant policy behind the agent SDK, `enforce`, the OpenAI and Anthropic adapters and `guard_tools`, plus checks inside LangGraph, Pydantic AI, LlamaIndex and the OpenAI and Anthropic SDK types).
@@ -153,7 +155,8 @@ Tag `v0.2.0` (first published as `v0.2.0-alpha`). Declarative `Agent(name, model
 
 Tag `v0.1.0`. First tagged version.
 
-[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/richardsonlima/aeon-core/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/richardsonlima/aeon-core/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/richardsonlima/aeon-core/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/richardsonlima/aeon-core/compare/v0.5.1...v0.6.0
