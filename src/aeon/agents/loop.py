@@ -852,7 +852,13 @@ class Agent:
             return _open_stream(request(m, stream=True, **opts))
 
         # the first chunk is read inside _send, so an error before any text falls back
-        stream, it, first = yield from self._send(run, open_stream)
+        try:
+            stream, it, first = yield from self._send(run, open_stream)
+        except _EmptyStream:
+            halted = self._halted()
+            if halted is not None:  # stopped while waiting: a clean stop, not an error
+                raise _StreamHalted(halted) from None
+            raise
         wire = [self.model, *self.fallback_models][run.model_index].wire
         asm: OpenAIAssembler | AnthropicAssembler = (
             AnthropicAssembler() if wire == "anthropic" else OpenAIAssembler()
@@ -1211,9 +1217,12 @@ def _open_stream(opened: Any) -> Any:
     return opened, it, first
 
 
+class _EmptyStream(ProviderError):
+    """A stream that ended before its first chunk: no usable response, so it falls back."""
+
+
 def _empty_stream() -> ProviderError:
-    # no chunk at all is no usable response, so the next model may answer instead
-    return ProviderError("the stream ended before the first chunk")
+    return _EmptyStream("the stream ended before the first chunk")
 
 
 async def _anext(it: Any) -> Any:
