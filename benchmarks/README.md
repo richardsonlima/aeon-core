@@ -1,6 +1,6 @@
 # Benchmarks
 
-Three benchmarks, one runner. Results are committed in [`results/`](results/), and the docs render them on the [Benchmarks page](https://www.richardsonlima.com.br/aeon/docs/evidence/benchmarks/).
+Four benchmarks, one runner. Results are committed in [`results/`](results/), and the docs render them on the [Benchmarks page](https://www.richardsonlima.com.br/aeon/docs/evidence/benchmarks/).
 
 ## Reproduce
 
@@ -10,7 +10,7 @@ python benchmarks/run_all.py               # full run, a few minutes
 python benchmarks/run_all.py --quick       # fewer samples, a smoke check
 ```
 
-`run_all.py` runs the three scripts below, writes `results/summary.md`, then regenerates `docs/claims.yaml` through `scripts/claims.py`. Each script writes one JSON file to `results/` with the machine description, the parameters and the raw distribution (p50, p90, p99, max). The campaigns also write per-campaign reports to `results/campaigns/`. Close other work while it runs, and expect different numbers on your machine.
+`run_all.py` runs the four scripts below, writes `results/summary.md`, then regenerates `docs/claims.yaml` through `scripts/claims.py`. Each script writes one JSON file to `results/` with the machine description (including the load average at the start of the run), the parameters and the raw distribution (p50, p90, p99, max). The campaigns also write per-campaign reports to `results/campaigns/`. Close other work while it runs, and expect different numbers on your machine.
 
 ## What each one measures, and what it does not mean
 
@@ -18,6 +18,7 @@ python benchmarks/run_all.py --quick       # fewer samples, a smoke check
 |---|---|---|
 | `bench_gate.py` | Latency of one `Gate.decide`, decision path only, audit off, for 1, 10 and 100 axioms, in shadow and enforce mode, GC left on. | The cost of a real agent step, which includes a model call thousands of times slower. Axioms here are trivial lambdas; a slow axiom of yours is not included. |
 | `bench_audit.py` | Cost of `emit` on the decision path, time until a record is durable, verify speed, and how many events are dropped in a burst, with and without `fsync`. | Throughput on your disk. The burst test overruns the 10,000-event queue on purpose to show the drop behaviour. |
+| `bench_boundary.py` | Latency of one no-op tool call at each trust boundary in the code today, all through the same gate (1 passing axiom, enforce, no monitor, audit off): a direct call (no gate), `Gate.decide`, `ToolBox.call` (local tools), one `tools/call` on the gate's MCP server from JSON line to JSON line, `POST /v1/actions/evaluate` through the in-process ASGI test client, and one `Team` run that delegates once with scripted model replies. p50 and p99 come with 95% bootstrap intervals. | The cost on the wire: the MCP stdio transport and the HTTP socket are not timed, and the HTTP row is dominated by the test client itself. The subagent row has no model latency. The intervals cover sampling noise in one run, not differences between runs or machines, and they assume independent samples, so they are too narrow (most of all for p99). |
 | `bench_detection.py` | Pre-registered campaigns (`campaigns/*.toml`) on a simulated, scripted agent: detection rate, false positives on control runs, time to detect, harm. | Detection of a real LLM agent. The simulated tools sleep a few milliseconds, so latency-based results move between runs even with fixed seeds. |
 
 ## The machine caveat

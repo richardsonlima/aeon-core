@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- Benchmarks: `benchmarks/bench_boundary.py` times one no-op tool call at each trust boundary the code has today, all through the same gate: `Gate.decide`, `ToolBox.call`, a `tools/call` on the gate's MCP server, `POST /v1/actions/evaluate` in process, and a `Team` delegation with scripted model replies, with a direct call as the floor. p50 and p99 carry 95% bootstrap intervals. `run_all.py` runs it, and every result file now records the load average at the start of the run. No results are committed yet.
+
 ### Changed
 
 - CI: the build job checks the wheel and the sdist against the files git tracks (`scripts/check_dist.py`). Every module, the control plane and the bundled docs must be in the wheel, the version must match `src/aeon/_version.py`, and no untracked file, bytecode, cache, environment file or key may ship. Not blocking yet.

@@ -25,6 +25,9 @@ def machine() -> dict[str, Any]:
         "machine": platform.machine(),
         "cpu_count": os.cpu_count(),
     }
+    # a busy machine inflates every latency; record the load so a reader can tell
+    with contextlib.suppress(OSError, AttributeError):
+        info["loadavg_1_5_15"] = [round(x, 2) for x in os.getloadavg()]
     if sys.platform == "darwin":
         with contextlib.suppress(OSError):
             info["cpu"] = subprocess.run(
