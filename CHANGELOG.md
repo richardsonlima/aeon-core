@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- CI: the build job checks the wheel and the sdist against the files git tracks (`scripts/check_dist.py`). Every module, the control plane and the bundled docs must be in the wheel, the version must match `src/aeon/_version.py`, and no untracked file, bytecode, cache, environment file or key may ship. Not blocking yet.
+
 ## [0.7.2] - 2026-12-06
 
 ### Added

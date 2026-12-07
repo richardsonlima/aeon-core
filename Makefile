@@ -1,4 +1,4 @@
-.PHONY: help install test lint lint-docs format typecheck check docs clean
+.PHONY: help install test lint lint-docs format typecheck check docs dist clean
 
 help: ## list the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -29,6 +29,11 @@ check: lint typecheck test ## everything CI checks before a pull request
 docs: ## build the docs site in a separate Python 3.12 environment
 	UV_PROJECT_ENVIRONMENT=.venv-docs uv sync --python 3.12 --group docs --extra runtime
 	UV_PROJECT_ENVIRONMENT=.venv-docs uv run --no-sync mkdocs build --strict
+
+dist: ## build the wheel and sdist and check their contents
+	rm -rf dist
+	uv build
+	uv run --no-project --python 3.12 scripts/check_dist.py dist
 
 clean: ## remove build and cache files
 	rm -rf build dist site .pytest_cache .mypy_cache .ruff_cache .coverage htmlcov
