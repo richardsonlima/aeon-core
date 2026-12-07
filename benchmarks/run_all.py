@@ -114,7 +114,7 @@ def main() -> None:
     if a.quick:
         run("bench_gate.py", "--samples", "5000", "--warmup", "500")
         run("bench_audit.py", "--events", "5000")
-        run("bench_boundary.py", "--samples", "2000", "--warmup", "200", "--rounds", "50")
+        run("bench_boundary.py", "--samples", "2000", "--warmup", "200", "--rounds", "100")
     else:
         run("bench_gate.py")
         run("bench_audit.py")

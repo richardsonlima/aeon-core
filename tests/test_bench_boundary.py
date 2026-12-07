@@ -23,6 +23,7 @@ def _load() -> ModuleType:
         return module
     finally:
         sys.path.remove(str(BENCH))
+        sys.modules.pop("_common", None)
 
 
 bb = _load()
@@ -67,9 +68,29 @@ def test_subagent_row_delegates_exactly_once() -> None:
         assert fn is not None
         seen.clear()
         fn()
-        assert seen.count("delegate_to_w") == 1
+        assert seen == ["delegate_to_w"]
     finally:
         bb.make_gate = original
+
+
+def test_http_row_has_its_own_gate() -> None:
+    gate = bb.make_gate()
+    original = bb.make_gate
+    calls: list[int] = []
+
+    def counting() -> object:
+        calls.append(1)
+        return gate if len(calls) == 1 else original()
+
+    bb.make_gate = counting
+    try:
+        rows = bb.boundaries()
+    finally:
+        bb.make_gate = original
+    if rows["http"] is None:
+        pytest.skip("needs the runtime extra")
+    assert len(calls) == 2
+    assert not gate._subscribers  # the rows that are timed against `gate` carry no listener
 
 
 def test_bootstrap_interval_brackets_the_percentile() -> None:

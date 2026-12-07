@@ -12,12 +12,14 @@ monitor, audit off, so the rows differ only in the path in front of the gate.
 - ``http``: ``POST /v1/actions/evaluate`` through the ASGI test client, in process, with
   auth and validation (no socket; needs the ``runtime`` extra, skipped without it).
 - ``subagent``: one ``Team`` run whose coordinator delegates once to a member, with model
-  replies served from a script, so it times two agent loops and three gate decisions with no
-  model latency at all.
+  replies served from a script, so it times two agent loops and one gate decision (the
+  ``delegate_to_w`` call; the member has no tools) with no model latency at all.
 
 Confidence intervals: percentile bootstrap (seeded) over the samples of each row, for p50
 and p99. They describe sampling noise on this machine in this run, not variation between
-machines or runs.
+machines or runs. The bootstrap treats consecutive timings as independent, which they are
+not quite (GC pauses and frequency scaling come in runs), so the intervals are too narrow,
+most of all for p99.
 """
 
 from __future__ import annotations
@@ -121,6 +123,7 @@ def boundaries() -> dict[str, Callable[[], Any] | None]:
         reply = mcp.handle_line(line)
         assert reply is not None
         assert "result" in reply, reply
+        assert not reply["result"].get("isError"), reply
         json.dumps(reply)
 
     rows: dict[str, Callable[[], Any] | None] = {
@@ -136,11 +139,13 @@ def boundaries() -> dict[str, Callable[[], Any] | None]:
         from fastapi.testclient import TestClient
 
         from aeon.runtime.app import create_app
-    except ImportError:
+    except (ImportError, RuntimeError):  # starlette raises RuntimeError without httpx
         pass
     else:
         token = "bench-token"  # in-process test client only
-        client = TestClient(create_app(gate, config=Config(), token=token))
+        # its own gate: create_app subscribes a listener to the gate it is given, which
+        # would slow every other row down
+        client = TestClient(create_app(make_gate(), config=Config(), token=token))
         headers = {"authorization": f"Bearer {token}"}
         body = {"tool": "noop", "args": {}, "agent": "bench"}
 
