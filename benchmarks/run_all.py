@@ -114,9 +114,11 @@ def main() -> None:
     if a.quick:
         run("bench_gate.py", "--samples", "5000", "--warmup", "500")
         run("bench_audit.py", "--events", "5000")
+        run("bench_boundary.py", "--samples", "2000", "--warmup", "200", "--rounds", "50")
     else:
         run("bench_gate.py")
         run("bench_audit.py")
+        run("bench_boundary.py")
     run("bench_detection.py")
     (HERE / "results" / "summary.md").write_text(summary(), "utf-8")
     print("\nwrote benchmarks/results/summary.md")
