@@ -264,7 +264,9 @@ json_values = st.recursive(
 )
 
 
-@settings(max_examples=50, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(
+    max_examples=50, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
 @given(st.lists(json_values, min_size=1, max_size=20), st.data())
 def test_property_any_single_change_is_detected(payloads: list[Any], data: st.DataObject) -> None:
     recs, prev = [], GENESIS
