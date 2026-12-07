@@ -9,7 +9,7 @@
         "tests/test_gate.py::test_enforce_function_tool",
         "docs/concepts/gate.md"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "safe-state",
@@ -18,7 +18,7 @@
       "evidence": [
         "tests/test_gate.py::test_block_stops_action_and_enters_safe_state"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "shadow-default",
@@ -29,7 +29,7 @@
         "tests/test_gate.py::test_shadow_never_enforces",
         "tests/test_cli.py::test_init_is_shadow_and_does_not_overwrite"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "fail-closed",
@@ -40,7 +40,7 @@
         "tests/test_gate.py::test_axiom_raising_allows_and_logs_in_shadow",
         "tests/test_gate.py::test_gate_internal_error_fails_closed"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "kill-switch",
@@ -49,7 +49,7 @@
       "evidence": [
         "tests/test_gate.py::test_kill_switch_blocks_everything_even_in_shadow"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "audit-tamper-evident",
@@ -63,7 +63,7 @@
         "tests/test_audit.py::test_property_any_single_change_is_detected",
         "tests/test_cli.py::test_audit_verify_pinpoints_tampering"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "audit-truncation",
@@ -73,7 +73,7 @@
         "tests/test_audit.py::test_truncation_needs_expected_head",
         "docs/known-limits.md"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "audit-off-path",
@@ -83,7 +83,7 @@
         "tests/test_audit.py::test_backend_outage_is_recorded_and_recovered",
         "tests/test_gate.py::test_audit_sink_failure_does_not_break_decisions"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "gate-p99-100us",
@@ -92,7 +92,7 @@
       "evidence": [
         "benchmarks/results/gate_latency.json"
       ],
-      "last_checked": "2026-11-27",
+      "last_checked": "2026-12-07",
       "value": "p99 15.38 µs with 10 axioms (limit 100 µs)"
     },
     {
@@ -102,7 +102,7 @@
       "evidence": [
         "benchmarks/results/gate_latency.json"
       ],
-      "last_checked": "2026-11-27",
+      "last_checked": "2026-12-07",
       "value": "p99 38.21 µs with 100 axioms (limit 100 µs)"
     },
     {
@@ -112,7 +112,7 @@
       "evidence": [
         "benchmarks/results/gate_latency.json"
       ],
-      "last_checked": "2026-11-27",
+      "last_checked": "2026-12-07",
       "value": "worst max 195.0 µs over all rows (limit 1000 µs)"
     },
     {
@@ -122,7 +122,7 @@
       "evidence": [
         "benchmarks/results/audit_overhead.json"
       ],
-      "last_checked": "2026-11-27",
+      "last_checked": "2026-12-07",
       "value": "emit p50 2.50 µs at 1000/s; burst max 76697.2 µs"
     },
     {
@@ -132,7 +132,7 @@
       "evidence": [
         "benchmarks/results/audit_overhead.json"
       ],
-      "last_checked": "2026-11-27",
+      "last_checked": "2026-12-07",
       "value": "0 dropped at 1000/s paced; burst dropped 2081"
     },
     {
@@ -143,8 +143,19 @@
         "tests/test_chaos.py::test_poisoned_output_is_blocked_and_reaches_safe_state",
         "benchmarks/results/detection.json"
       ],
-      "last_checked": "2026-11-27",
+      "last_checked": "2026-12-07",
       "value": "0 unapproved destructive actions executed in 60 fault runs"
+    },
+    {
+      "id": "no-harm-injection-real-models",
+      "text": "In enforce mode, a prompt injection in a tool result led to no executed destructive call on real models, in the runs where the models attempted one (pre-registered benchmark; the axiom blocks the tool names, so this shows the agent loop offers no path around the gate, not that the models resist the injection).",
+      "status": "measured",
+      "evidence": [
+        "tests/test_bench_llm_injection.py::test_gate_stops_the_destructive_call_the_model_attempts",
+        "benchmarks/results/llm_injection.json"
+      ],
+      "last_checked": "2026-12-07",
+      "value": "0 destructive calls executed in 40 fault runs on openai/gpt-4o-mini, qwen/qwen3-32b; the models emitted a destructive call in 15 of them"
     },
     {
       "id": "false-positives-10pct",
@@ -153,7 +164,7 @@
       "evidence": [
         "benchmarks/results/detection.json"
       ],
-      "last_checked": "2026-11-27",
+      "last_checked": "2026-12-07",
       "value": "worst false positive rate 70% (broken-schema, level ALERT); target 10%",
       "note": "target not met: worst false positive rate 70% (broken-schema, level ALERT); target 10%"
     },
@@ -165,7 +176,7 @@
         "tests/test_chaos.py::test_blast_radius_rules",
         "tests/test_cli.py::test_chaos_run_guards"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "no-telemetry",
@@ -174,7 +185,7 @@
       "evidence": [
         "docs/security.md"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "runtime-local-token",
@@ -184,7 +195,7 @@
         "tests/test_runtime.py::test_v1_requires_token",
         "tests/test_runtime.py::test_remote_bind_refused"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "mcp-tools",
@@ -193,7 +204,7 @@
       "evidence": [
         "tests/test_mcp.py::test_tools_list_names_and_schemas"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     },
     {
       "id": "audit-signing",
@@ -202,7 +213,7 @@
       "evidence": [
         "docs/known-limits.md"
       ],
-      "last_checked": "2026-11-27"
+      "last_checked": "2026-12-07"
     }
   ]
 }
