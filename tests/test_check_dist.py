@@ -118,6 +118,17 @@ def test_wheel_forbidden_file_fails_even_when_tracked() -> None:
     assert cd.check_wheel(names, METADATA, tracked, VERSION) == ["wheel: must not ship aeon/.env"]
 
 
+def test_env_templates_may_ship() -> None:
+    assert cd.forbidden(["aeon/.env.example", "x/.env.sample", "aeon/.env.examples"]) == [
+        "aeon/.env.examples"
+    ]
+
+
+def test_wheel_without_metadata_fails() -> None:
+    problems = cd.check_wheel(good_wheel(), "", TRACKED, VERSION)
+    assert problems == [f"wheel: METADATA version None != {VERSION}"]
+
+
 def test_wheel_wrong_metadata_version_fails() -> None:
     problems = cd.check_wheel(good_wheel(), METADATA.replace(VERSION, "9.9.9"), TRACKED, VERSION)
     assert problems == [f"wheel: METADATA version 9.9.9 != {VERSION}"]

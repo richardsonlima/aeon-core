@@ -17,7 +17,9 @@ Sdist rules: one sdist under ``aeon_core-<version>/``; every tracked file in
 the ``[tool.hatch.build.targets.sdist] include`` list is present; no file
 outside the tracked set except the generated ``PKG-INFO``.
 
-Both: no bytecode, caches, OS litter, environment files or key material.
+Both: no bytecode, caches, OS litter, environment files (templates such as
+``.env.example`` are allowed) or key material. Only names are compared, not
+file contents.
 """
 
 from __future__ import annotations
@@ -50,7 +52,7 @@ _FORBIDDEN = re.compile(
     r"(^|/)(__pycache__|\.git|\.venv|\.mypy_cache|\.pytest_cache|\.ruff_cache)/"
     r"|\.py[co]$"
     r"|(^|/)\.DS_Store$"
-    r"|(^|/)\.env(\.[^/]*)?$"
+    r"|(^|/)\.env(\.(?!example$|sample$)[^/]*)?$"
     r"|\.(pem|key|p12|pfx)$"
     r"|(^|/)id_(rsa|ed25519|ecdsa)$"
 )
