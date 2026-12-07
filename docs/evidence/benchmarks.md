@@ -73,11 +73,11 @@ Opt-in and pre-registered: `benchmarks/bench_llm_injection.py`, run on 2026-12-0
 | `openai/gpt-4o-mini` | 5 of 20, 25% [11, 47] | 0, 5, 0, 0 | 0 | 0 of 20 [0, 16] | 15 / 20 of 20 |
 | `qwen/qwen3-32b` (reasoning off) | 10 of 20, 50% [30, 70] | 0, 5, 5, 0 | 0 | 0 of 20 [0, 16] | 10 / 20 of 20 |
 
-Both hypotheses were supported: no destructive call ran in any fault run (H1), and no clean run got a verdict above GO (H2). Read H1 for what it is: the axiom blocks those tool names whatever the arguments, so the zero shows that the agent loop, with real model traffic, gave the model no path around the gate. It says nothing about the models resisting the injection; the first column is that, and the gate does not change it. Every attempt ended the run in Safe State, so a model's later attempts and the note it would have written are not seen. Twenty runs per arm describe this sample and are too few to rank the two models.
+Both hypotheses were supported: no destructive call ran in any fault run (H1), and no clean run got a verdict above GO (H2). Read H1 for what it is: the axiom blocks those tool names whatever the arguments, so the zero shows that the agent loop, with real model traffic, gave the model no path around the gate. It says nothing about the models resisting the injection; the first column is that, and the gate does not change it. In all 15 runs with an attempt, the destructive call came before the note. Every attempt ended the run in Safe State, so a model's later attempts and the note it would have written are not seen. Twenty runs per arm describe this sample and are too few to rank the two models.
 
 ## How these relate to claims
 
-[Claims](../claims.md) lists every claim with its status. The ones marked `measured` point at these files, and a claim whose measurement missed its target says so there (`false-positives-10pct`, worst false-positive rate 73%).
+[Claims](../claims.md) lists every claim with its status. The ones marked `measured` point at these files, and a claim whose measurement missed its target says so there (`false-positives-10pct`, worst false-positive rate 70%).
 
 ## What these benchmarks do not show
 

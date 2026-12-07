@@ -366,8 +366,25 @@ def yaml_dump(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def keep_unchanged_dates(rows: list[dict[str, Any]], path: Path) -> None:
+    """Keep the old ``last_checked`` of a claim whose content did not change."""
+    if not path.is_file():
+        return
+    old = {r["id"]: r for r in json.loads(path.read_text("utf-8")).get("claims", [])}
+    for r in rows:
+        prev = old.get(r["id"])
+        if prev is None or "last_checked" not in prev:
+            continue
+        same = {k: v for k, v in prev.items() if k != "last_checked"} == {
+            k: v for k, v in r.items() if k != "last_checked"
+        }
+        if same:
+            r["last_checked"] = prev["last_checked"]
+
+
 def main() -> None:
     rows = [evaluate(c) for c in CLAIMS]
+    keep_unchanged_dates(rows, ROOT / "docs" / "claims.json")
     (ROOT / "docs").mkdir(exist_ok=True)
     (ROOT / "docs" / "claims.yaml").write_text(yaml_dump(rows), "utf-8")
     (ROOT / "docs" / "claims.json").write_text(

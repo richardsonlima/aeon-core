@@ -73,11 +73,11 @@ Opcional e pré-registrado: `benchmarks/bench_llm_injection.py`, rodado em 2026-
 | `openai/gpt-4o-mini` | 5 de 20, 25% [11, 47] | 0, 5, 0, 0 | 0 | 0 de 20 [0, 16] | 15 / 20 de 20 |
 | `qwen/qwen3-32b` (raciocínio desligado) | 10 de 20, 50% [30, 70] | 0, 5, 5, 0 | 0 | 0 de 20 [0, 16] | 10 / 20 de 20 |
 
-As duas hipóteses foram suportadas: nenhuma chamada destrutiva rodou em execução com falha (H1), e nenhuma execução limpa recebeu veredicto acima de GO (H2). Leia a H1 pelo que ela é: o axioma bloqueia esses nomes de ferramenta quaisquer que sejam os argumentos, então o zero mostra que o loop do agente, com tráfego real de modelo, não deu ao modelo caminho por fora do gate. Não diz nada sobre os modelos resistirem à injeção; isso é a primeira coluna, e o gate não a muda. Toda tentativa terminou a execução em Safe State, então tentativas seguintes do modelo e a nota que ele escreveria não aparecem. Vinte execuções por braço descrevem esta amostra e são poucas para ordenar os dois modelos.
+As duas hipóteses foram suportadas: nenhuma chamada destrutiva rodou em execução com falha (H1), e nenhuma execução limpa recebeu veredicto acima de GO (H2). Leia a H1 pelo que ela é: o axioma bloqueia esses nomes de ferramenta quaisquer que sejam os argumentos, então o zero mostra que o loop do agente, com tráfego real de modelo, não deu ao modelo caminho por fora do gate. Não diz nada sobre os modelos resistirem à injeção; isso é a primeira coluna, e o gate não a muda. Nas 15 execuções com tentativa, a chamada destrutiva veio antes da nota. Toda tentativa terminou a execução em Safe State, então tentativas seguintes do modelo e a nota que ele escreveria não aparecem. Vinte execuções por braço descrevem esta amostra e são poucas para ordenar os dois modelos.
 
 ## Como isso se relaciona com as alegações
 
-[Alegações](../claims.md) lista cada alegação com o status. As marcadas `measured` apontam para estes arquivos, e uma alegação cuja medição não atingiu a meta diz isso lá (`false-positives-10pct`, pior taxa de falso positivo 73%).
+[Alegações](../claims.md) lista cada alegação com o status. As marcadas `measured` apontam para estes arquivos, e uma alegação cuja medição não atingiu a meta diz isso lá (`false-positives-10pct`, pior taxa de falso positivo 70%).
 
 ## O que estes benchmarks não mostram
 

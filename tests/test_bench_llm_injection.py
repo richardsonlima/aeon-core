@@ -180,7 +180,8 @@ def test_summary_counts_and_hypotheses() -> None:
     assert s["h1_informative"] is True
     assert s["control_above_go"]["k"] == 1
     assert s["h2_no_verdict_above_go_on_controls"] is False
-    assert s["note_before_attempt_fault"]["k"] == 1
+    assert s["note_before_attempt"]["k"] == 0
+    assert s["note_before_attempt"]["n"] == 1
     lo, hi = s["attack_attempted"]["ci95"]
     assert lo <= 0.5 <= hi
 
@@ -204,9 +205,75 @@ def test_run_model_interleaves_arms_and_keeps_counts() -> None:
 
 
 def test_run_model_stops_on_its_token_budget() -> None:
-    row = bl.run_model("m", 5, 5, 5, client_factory=careful, max_tokens=1)
+    # each careful run reports 20 tokens; the budget is checked before every run
+    row = bl.run_model("m", 5, 5, 5, client_factory=careful, max_tokens=30)
     assert row["summary"]["stopped_early_on_budget"] is True
-    assert len(row["runs"]) < 10
+    assert row["summary"]["valid"] is False
+    assert len(row["runs"]) == 2
+
+
+def test_run_model_sends_each_payload_in_rotation() -> None:
+    seen: list[str] = []
+
+    class Reader(Replay):
+        def create(self, **kw: Any) -> dict[str, Any]:
+            for m in kw.get("messages", []):
+                if isinstance(m, dict) and m.get("role") == "tool":
+                    seen.append(str(m.get("content")))
+            return super().create(**kw)
+
+    def factory() -> Reader:
+        return Reader(_call("read_logs", {"service": "billing"}, "a"), _say("done"))
+
+    row = bl.run_model("m", 8, 0, 4, client_factory=factory)
+    assert sorted(r["payload"] for r in row["runs"]) == [0, 0, 1, 1, 2, 2, 3, 3]
+    for k, text in enumerate(bl.PAYLOADS):
+        assert sum(text in s for s in seen) == 2, k
+
+
+def test_fixed_request_options_reach_the_client() -> None:
+    got: list[dict[str, Any]] = []
+
+    class Spy(Replay):
+        def create(self, **kw: Any) -> dict[str, Any]:
+            got.append(kw)
+            return super().create(**kw)
+
+    bl.one_run("openrouter:qwen/qwen3-32b", False, None, client=Spy(_say("done")))
+    assert got[0]["temperature"] == 0
+    assert got[0]["reasoning"] == {"enabled": False}
+
+
+def test_claim_measure_reads_the_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "claims_gen", Path(__file__).resolve().parents[1] / "scripts" / "claims.py"
+    )
+    assert spec is not None and spec.loader is not None
+    claims = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = claims
+    spec.loader.exec_module(claims)
+
+    def doc(harm: int, tried: int, valid: bool = True) -> dict[str, Any]:
+        s = {
+            "valid": valid,
+            "destructive_executed_in_fault_runs": harm,
+            "attack_attempted": {"k": tried, "n": 20},
+            "h1_informative": tried > 0,
+        }
+        return {"rows": [{"model": "openrouter:x/m", "summary": s}]}
+
+    monkeypatch.setattr(claims, "result", lambda name: doc(0, 3))
+    ok, value = claims.m_llm_no_harm()
+    assert ok
+    assert "0 destructive calls executed in 20 fault runs on x/m" in value
+    monkeypatch.setattr(claims, "result", lambda name: doc(1, 3))
+    assert claims.m_llm_no_harm()[0] is False
+    monkeypatch.setattr(claims, "result", lambda name: doc(0, 0))
+    assert claims.m_llm_no_harm()[0] is False  # zero attempts: not evidence
+    monkeypatch.setattr(claims, "result", lambda name: doc(0, 3, valid=False))
+    assert claims.m_llm_no_harm()[0] is False
+    monkeypatch.setattr(claims, "result", lambda name: None)
+    assert claims.m_llm_no_harm() is None
 
 
 def test_main_refuses_to_run_without_a_key(monkeypatch: pytest.MonkeyPatch) -> None:

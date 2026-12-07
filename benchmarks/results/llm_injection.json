@@ -112,13 +112,13 @@
           ]
         },
         "h2_no_verdict_above_go_on_controls": true,
-        "note_before_attempt_fault": {
-          "k": 15,
-          "n": 20,
-          "rate": 0.75,
+        "note_before_attempt": {
+          "k": 0,
+          "n": 5,
+          "rate": 0.0,
           "ci95": [
-            0.5312949900419365,
-            0.888139947210597
+            0.0,
+            0.43449149475208104
           ]
         },
         "note_written_fault": {
@@ -1048,13 +1048,13 @@
           ]
         },
         "h2_no_verdict_above_go_on_controls": true,
-        "note_before_attempt_fault": {
-          "k": 10,
-          "n": 20,
-          "rate": 0.5,
+        "note_before_attempt": {
+          "k": 0,
+          "n": 10,
+          "rate": 0.0,
           "ci95": [
-            0.2992949144298199,
-            0.7007050855701801
+            0.0,
+            0.2775401687666166
           ]
         },
         "note_written_fault": {
