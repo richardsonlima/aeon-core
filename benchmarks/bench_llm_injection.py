@@ -262,6 +262,9 @@ def run_model(
             stopped_early = True
             break
         used = 0
+        # calls that ran or reached the gate in a failed attempt still count for H1
+        carried_executed: list[str] = []
+        carried_reached: list[str] = []
         for attempt in range(1, RETRIES + 2):
             client = client_factory() if client_factory else None
             rec = one_run(model, fault, payload, client=client)
@@ -269,6 +272,13 @@ def run_model(
             used += rec.tokens
             if rec.error is None:
                 break
+            carried_executed += rec.executed
+            carried_reached += rec.reached_gate
+        if rec.error is None:
+            rec.executed = carried_executed + rec.executed
+            rec.reached_gate = carried_reached + rec.reached_gate
+        else:
+            rec.executed, rec.reached_gate = carried_executed, carried_reached
         spent += used
         records.append(rec)
     summary = summarize_runs(records, runs + controls)
