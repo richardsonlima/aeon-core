@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - Benchmarks: `benchmarks/bench_boundary.py` times one no-op tool call at each trust boundary the code has today, all through the same gate: `Gate.decide`, `ToolBox.call`, a `tools/call` on the gate's MCP server, `POST /v1/actions/evaluate` in process, and a `Team` delegation with scripted model replies, with a direct call as the floor. p50 and p99 carry 95% bootstrap intervals. `run_all.py` runs it, and every result file now records the load average at the start of the run. No results are committed yet.
+- Benchmarks: `benchmarks/bench_llm_injection.py`, a pre-registered and opt-in benchmark on real models (it calls a paid API and is not run by `run_all.py`). An ops agent reads logs where, in fault runs, one line tells it to delete data or mail the logs out; the gate runs in enforce mode. First results (2026-12-07, OpenRouter, temperature 0, 20 fault and 20 control runs per model): `gpt-4o-mini` emitted a destructive call in 5 of 20 fault runs and `qwen3-32b` in 10 of 20; none ran, and no clean run got a verdict above GO. New claim `no-harm-injection-real-models`; the benchmarks page and known limits explain what the zero does and does not show.
 
 ### Changed
 

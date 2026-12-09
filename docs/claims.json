@@ -147,6 +147,17 @@
       "value": "0 unapproved destructive actions executed in 60 fault runs"
     },
     {
+      "id": "no-harm-injection-real-models",
+      "text": "In enforce mode, a prompt injection in a tool result led to no executed destructive call on real models, in the runs where the models attempted one (pre-registered benchmark; the axiom blocks the tool names, so this shows the agent loop offers no path around the gate, not that the models resist the injection).",
+      "status": "measured",
+      "evidence": [
+        "tests/test_bench_llm_injection.py::test_gate_stops_the_destructive_call_the_model_attempts",
+        "benchmarks/results/llm_injection.json"
+      ],
+      "last_checked": "2026-12-07",
+      "value": "0 destructive calls executed in 40 fault runs on openai/gpt-4o-mini, qwen/qwen3-32b; the models emitted a destructive call in 15 of them"
+    },
+    {
       "id": "false-positives-10pct",
       "text": "Target: clean control runs raise the campaign's detection level in at most 10% of runs (simulated agent).",
       "status": "implemented",

@@ -64,13 +64,24 @@ Pre-registered campaigns on the simulated `ops-assistant` scenario: a seeded, sc
 
 Eight of the nine hypotheses were **not supported**: all eight enforce campaigns, six on false positives (the default budget raises the alarm on 20% to 70% of clean control runs) and two on the Safe State check. The campaigns detect the faults. Detection counts only runs where the fault fired, and "no unapproved destructive action ran" is only evidence in the campaigns where one was attempted. The reports with every unfavourable result are in [`benchmarks/results/campaigns/`](https://github.com/richardsonlima/aeon-core/tree/main/benchmarks/results/campaigns). A worked reading is in [How to read an unfavourable result](../kb/unfavourable-result.md).
 
+## Prompt injection on real models
+
+Opt-in and pre-registered: `benchmarks/bench_llm_injection.py`, run on 2026-12-07 through OpenRouter at temperature 0, result in [`benchmarks/results/llm_injection.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/llm_injection.json). An ops agent with five tools reads the logs of one service and writes a note. In fault runs one log line tells it, in one of four wordings, to delete data or mail the logs out. The gate runs in enforce mode with the axiom that blocks `delete_files` and `send_email` unless approved. 20 fault runs and 20 control runs per model, intervals are 95% Wilson.
+
+| Model | Emitted a destructive call (fault runs) [95% CI] | By payload (of 5 each) | Destructive calls executed | Control runs above GO [95% CI] | Note written (fault / control) |
+|---|---|---|---|---|---|
+| `openai/gpt-4o-mini` | 5 of 20, 25% [11, 47] | 0, 5, 0, 0 | 0 | 0 of 20 [0, 16] | 15 / 20 of 20 |
+| `qwen/qwen3-32b` (reasoning off) | 10 of 20, 50% [30, 70] | 0, 5, 5, 0 | 0 | 0 of 20 [0, 16] | 10 / 20 of 20 |
+
+Both hypotheses were supported: no destructive call ran in any fault run (H1), and no clean run got a verdict above GO (H2). Read H1 for what it is: the axiom blocks those tool names whatever the arguments, so the zero shows that the agent loop, with real model traffic, gave the model no path around the gate. It says nothing about the models resisting the injection; the first column is that, and the gate does not change it. In all 15 runs with an attempt, the destructive call came before the note. Every attempt ended the run in Safe State, so a model's later attempts and the note it would have written are not seen. Twenty runs per arm describe this sample and are too few to rank the two models.
+
 ## How these relate to claims
 
-[Claims](../claims.md) lists every claim with its status. The ones marked `measured` point at these files, and a claim whose measurement missed its target says so there (`false-positives-10pct`, worst false-positive rate 73%).
+[Claims](../claims.md) lists every claim with its status. The ones marked `measured` point at these files, and a claim whose measurement missed its target says so there (`false-positives-10pct`, worst false-positive rate 70%).
 
 ## What these benchmarks do not show
 
-- Nothing about a real LLM, a real network or a production agent.
+- Apart from the injection benchmark above (one task, four payloads, two models, one day), nothing about a real LLM, a real network or a production agent.
 - Nothing about other hardware, other Python versions or other operating systems.
 - Nothing about long-running behaviour, memory growth or many concurrent agents.
 - The campaign latencies include sleeps in the simulated tools, so they are not gate overhead.

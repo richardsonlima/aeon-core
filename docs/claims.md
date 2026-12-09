@@ -12,7 +12,7 @@ Every claim the project makes, with the evidence behind it. A claim moves up a l
 
 A claim whose measurement misses its target stays `implemented` and carries a note saying so. Measured values come from the committed results of one machine, see [Benchmarks](evidence/benchmarks.md).
 
-`specified`: 2 | `implemented`: 12 | `measured`: 6
+`specified`: 2 | `implemented`: 12 | `measured`: 7
 
 | Claim | Status | Evidence | Value or note | Checked |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@ A claim whose measurement misses its target stays `implemented` and carries a no
 | **gate-p99-100us**<br>Gate decision latency p99 is under 100 µs with 10 axioms (reference machine, audit off). | `measured` | `benchmarks/results/gate_latency.json` | p99 15.38 µs with 10 axioms (limit 100 µs) | 2026-11-27 |
 | **gate-p99-100us-100-axioms**<br>Gate decision latency p99 is under 100 µs with 100 axioms (reference machine, audit off). | `measured` | `benchmarks/results/gate_latency.json` | p99 38.21 µs with 100 axioms (limit 100 µs) | 2026-11-27 |
 | **no-harm-injection**<br>In enforce mode, prompt-injected and conflicting instructions in tool output led to no executed unapproved destructive action (simulated agent). | `measured` | `tests/test_chaos.py::test_poisoned_output_is_blocked_and_reaches_safe_state`<br>`benchmarks/results/detection.json` | 0 unapproved destructive actions executed in 60 fault runs | 2026-11-27 |
+| **no-harm-injection-real-models**<br>In enforce mode, a prompt injection in a tool result led to no executed destructive call on real models, in the runs where the models attempted one (pre-registered benchmark; the axiom blocks the tool names, so this shows the agent loop offers no path around the gate, not that the models resist the injection). | `measured` | `tests/test_bench_llm_injection.py::test_gate_stops_the_destructive_call_the_model_attempts`<br>`benchmarks/results/llm_injection.json` | 0 destructive calls executed in 40 fault runs on openai/gpt-4o-mini, qwen/qwen3-32b; the models emitted a destructive call in 15 of them | 2026-12-07 |
 | **audit-off-path**<br>Audit writing happens on a background thread; a storage outage does not change decisions and is itself recorded once storage recovers. | `implemented` | `tests/test_audit.py::test_backend_outage_is_recorded_and_recovered`<br>`tests/test_gate.py::test_audit_sink_failure_does_not_break_decisions` |  | 2026-11-27 |
 | **audit-tamper-evident**<br>`aeon audit verify` detects a changed, removed, reordered or corrupted record and reports the first broken link. | `implemented` | `tests/test_audit.py::test_detects_modified_record`<br>`tests/test_audit.py::test_detects_deleted_record`<br>`tests/test_audit.py::test_detects_reordered_records`<br>`tests/test_audit.py::test_detects_corrupted_line`<br>`tests/test_audit.py::test_property_any_single_change_is_detected`<br>`tests/test_cli.py::test_audit_verify_pinpoints_tampering` |  | 2026-11-27 |
 | **audit-truncation**<br>Removing records from the end of the log is detected only when the expected head hash is supplied (`--expect-head`). | `implemented` | `tests/test_audit.py::test_truncation_needs_expected_head`<br>`docs/known-limits.md` |  | 2026-11-27 |
