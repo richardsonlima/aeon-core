@@ -67,6 +67,53 @@ def _audit_spec(args: argparse.Namespace) -> str:
     return str(cfg.audit_location())
 
 
+def _audit_keys(args: argparse.Namespace) -> list[bytes] | None:
+    """Keys from ``--key-file`` (repeatable), else the configured key file, else ``None``."""
+    from aeon.audit import load_key
+
+    paths = [Path(p) for p in getattr(args, "key_file", None) or []]
+    if not paths and not getattr(args, "file", None):
+        configured = _config(args).audit_key_path()
+        paths = [configured] if configured is not None else []
+    try:
+        return [load_key(p) for p in paths] or None
+    except (OSError, ValueError) as exc:
+        raise CLIError(
+            f"cannot read audit key: {exc}", "create one with `aeon audit keygen`"
+        ) from None
+
+
+def _seq_arg(text: str) -> int:
+    """Parse a sequence number for argparse (an integer >= 0)."""
+    try:
+        n = int(text)
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise argparse.ArgumentTypeError(f"expected an integer >= 0, got {text!r}")
+    return n
+
+
+def _read_anchors(path: str) -> list[dict[str, Any]]:
+    """Read anchors from a file with one JSON object per line."""
+    anchors: list[dict[str, Any]] = []
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        raise CLIError(f"cannot read anchors: {exc}") from None
+    for n, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise CLIError(f"{path}:{n}: invalid JSON: {exc.msg}") from None
+        if not isinstance(obj, dict):
+            raise CLIError(f"{path}:{n}: an anchor is a JSON object")
+        anchors.append(obj)
+    return anchors
+
+
 # -- version / doctor ----------------------------------------------------------------------
 
 
@@ -473,11 +520,22 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:
         raise CLIError(
             f"no audit log at {target}", "run an agent under the gate first, or pass --file"
         )
-    r = verify(spec, expect_head=args.expect_head)
+    r = verify(
+        spec,
+        expect_head=args.expect_head,
+        keys=_audit_keys(args),
+        unkeyed_prefix=args.unkeyed_prefix,
+        require_mac=args.require_mac,
+        anchors=_read_anchors(args.anchors) if args.anchors else None,
+    )
 
     def text() -> str:
         if r.ok:
             lines = [f"ok: {r.records} records, chain intact", f"head {r.head}"]
+            if r.macs_checked:
+                lines.append(f"{r.macs_checked} MACs valid")
+            if r.anchors_checked:
+                lines.append(f"{r.anchors_checked} anchors match")
         else:
             where = (
                 f"line {r.first_bad_line}, seq {r.first_bad_seq}"
@@ -493,6 +551,53 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:
 
     out(args, {"file": spec, **r.to_dict()}, text)
     return EXIT_OK if r.ok else EXIT_FAIL
+
+
+def cmd_audit_keygen(args: argparse.Namespace) -> int:
+    """``aeon audit keygen``: write a new random audit key file (mode 0600)."""
+    from aeon.audit import key_id, write_key
+
+    try:
+        key = write_key(args.out)
+    except FileExistsError:
+        raise CLIError(
+            f"{args.out} already exists", "pick another path; keys are never overwritten"
+        ) from None
+    except OSError as exc:
+        raise CLIError(f"cannot write {args.out}: {exc}") from None
+    kid = key_id(key)
+    out(
+        args,
+        {"key_file": args.out, "kid": kid},
+        f"wrote {args.out} (kid {kid}); keep it out of the agent's reach and back it up",
+    )
+    return EXIT_OK
+
+
+def cmd_audit_anchor(args: argparse.Namespace) -> int:
+    """``aeon audit anchor``: print a checkpoint of the chain to keep outside the log."""
+    from aeon.audit import anchor
+
+    spec = _audit_spec(args)
+    keys = _audit_keys(args)
+    try:  # the last key given signs the anchor; all of them verify the chain
+        cp = anchor(
+            spec,
+            key=keys[-1] if keys else None,
+            keys=keys,
+            unkeyed_prefix=args.unkeyed_prefix,
+        )
+    except ValueError as exc:
+        raise CLIError(str(exc), "run `aeon audit verify` to see the damage") from None
+    line = json.dumps(cp, separators=(",", ":"))
+    if args.output:
+        try:
+            with open(args.output, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        except OSError as exc:
+            raise CLIError(f"cannot write {args.output}: {exc}") from None
+    print(line)
+    return EXIT_OK
 
 
 def cmd_audit_tail(args: argparse.Namespace) -> int:
@@ -679,6 +784,32 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("verify", cmd_audit_verify, "recompute the hash chain", aus)
     sp.add_argument("--file", help="audit log (default: from config)")
     sp.add_argument("--expect-head", help="fail unless the chain ends at this hash")
+    sp.add_argument(
+        "--key-file",
+        action="append",
+        help="audit key file; repeat for rotated keys (default: [aeon.audit] key_file)",
+    )
+    sp.add_argument(
+        "--unkeyed-prefix",
+        type=_seq_arg,
+        metavar="SEQ",
+        help="records before this seq were written without a key",
+    )
+    sp.add_argument(
+        "--require-mac", action="store_true", help="fail if MACs cannot be checked (for CI)"
+    )
+    sp.add_argument("--anchors", help="file of anchors (one JSON per line) to check against")
+    sp = add("keygen", cmd_audit_keygen, "create a new audit key file", aus)
+    sp.add_argument("--out", required=True, help="where to write the key (never overwritten)")
+    sp = add("anchor", cmd_audit_anchor, "print a checkpoint to keep outside the log (JSON)", aus)
+    sp.add_argument("--file", help="audit log (default: from config)")
+    sp.add_argument(
+        "--key-file",
+        action="append",
+        help="key to verify with; repeat for rotated keys, the last one signs the anchor",
+    )
+    sp.add_argument("--unkeyed-prefix", type=_seq_arg, metavar="SEQ")
+    sp.add_argument("-o", "--output", help="also append the anchor to this file")
     sp = add("tail", cmd_audit_tail, "show the last records", aus)
     sp.add_argument("--file")
     sp.add_argument("-n", type=int, default=20)

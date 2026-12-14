@@ -127,6 +127,23 @@ def _check_axioms(cfg: Any) -> Check:
     )
 
 
+def _check_audit_key(cfg: Any) -> list[Check]:
+    """Check the configured audit key file loads; say so when the log has no key."""
+    from aeon.audit import key_id, load_key
+
+    path = cfg.audit_key_path()
+    if path is None:
+        hint = "set [aeon.audit] key_file (see `aeon audit keygen`) to seal records with a MAC"
+        if cfg.audit_require_key:
+            return [_c("audit key", "fail", "require_key is set but no key_file", hint)]
+        return [_c("audit key", "warn", "no audit key: records are hash-chained only", hint)]
+    try:
+        kid = key_id(load_key(path))
+    except (OSError, ValueError) as exc:
+        return [_c("audit key", "fail", f"cannot load {path}: {exc}", "check key_file")]
+    return [_c("audit key", "ok", f"{path} (kid {kid})")]
+
+
 def _check_audit(cfg: Any) -> list[Check]:
     """Check audit storage is writable and an existing chain verifies."""
     if not cfg.audit_enabled:
@@ -156,11 +173,21 @@ def _check_audit(cfg: Any) -> list[Check]:
                 "fix permissions or point [aeon.audit] path elsewhere",
             )
         )
+    checks += _check_audit_key(cfg)
     if target.exists():
         from aeon.audit import verify
 
         r = verify(loc)
-        if r.ok:
+        if r.ok and r.macs_unchecked:
+            checks.append(
+                _c(
+                    "audit chain",
+                    "warn",
+                    f"{r.records} records linked; {r.macs_unchecked} MACs not checked",
+                    "check them with `aeon audit verify --key-file <key>`",
+                )
+            )
+        elif r.ok:
             checks.append(_c("audit chain", "ok", f"{r.records} records verified"))
         else:
             checks.append(

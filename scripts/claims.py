@@ -198,9 +198,38 @@ CLAIMS = [
     Claim(
         "audit-truncation",
         "Removing records from the end of the log is detected only when "
-        "the expected head hash is supplied (`--expect-head`).",
-        tests=["tests/test_audit.py::test_truncation_needs_expected_head"],
+        "the expected head hash is supplied (`--expect-head`) or an anchor covers them.",
+        tests=[
+            "tests/test_audit.py::test_truncation_needs_expected_head",
+            "tests/test_audit_mac.py::test_truncation_is_detected_by_an_anchor_without_the_key",
+            "tests/test_audit_mac.py::test_truncating_to_the_unkeyed_prefix_is_detected",
+        ],
         docs=["docs/known-limits.md"],
+    ),
+    Claim(
+        "audit-mac",
+        "With an audit key, `aeon audit verify --key-file` detects a chain rebuilt without "
+        "the key, stripped MACs, a downgrade to version 1 records and a record sealed with "
+        "a retired key.",
+        tests=[
+            "tests/test_audit_mac.py::test_chain_rebuilt_with_another_key_is_detected",
+            "tests/test_audit_mac.py::test_chain_rebuilt_reusing_the_kid_is_detected",
+            "tests/test_audit_mac.py::test_stripped_macs_are_detected",
+            "tests/test_audit_mac.py::test_downgrade_to_version_1_is_detected_without_the_key",
+            "tests/test_audit_mac.py::test_retired_key_cannot_seal_records_after_the_rotation",
+            "tests/test_audit_mac.py::test_property_any_change_to_a_keyed_chain_is_detected",
+        ],
+        docs=["docs/concepts/audit-chain.md", "docs/known-limits.md"],
+    ),
+    Claim(
+        "audit-anchor-rebuild",
+        "An anchor kept outside the log detects a rebuilt chain without the audit key.",
+        tests=[
+            "tests/test_audit_mac.py::test_rebuilt_chain_is_detected_by_an_anchor_without_the_key",
+            "tests/test_audit_mac.py::test_forged_anchor_mac_is_detected",
+            "tests/test_audit_mac.py::test_anchor_only_after_a_successful_append",
+        ],
+        docs=["docs/concepts/audit-chain.md"],
     ),
     Claim(
         "audit-off-path",
@@ -388,7 +417,7 @@ def main() -> None:
     (ROOT / "docs").mkdir(exist_ok=True)
     (ROOT / "docs" / "claims.yaml").write_text(yaml_dump(rows), "utf-8")
     (ROOT / "docs" / "claims.json").write_text(
-        json.dumps({"claims": rows}, indent=2, ensure_ascii=False), "utf-8"
+        json.dumps({"claims": rows}, indent=2, ensure_ascii=False) + "\n", "utf-8"
     )
     counts: dict[str, int] = {}
     for r in rows:

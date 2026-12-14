@@ -29,7 +29,13 @@ class ListSink:
 def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> Iterator[None]:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("AEON_AUDIT", "off")
-    for k in ("AEON_MODE", "AEON_CONFIG", "AEON_AXIOMS", "AEON_MAX_BLAST_RADIUS"):
+    for k in (
+        "AEON_MODE",
+        "AEON_CONFIG",
+        "AEON_AXIOMS",
+        "AEON_MAX_BLAST_RADIUS",
+        "AEON_AUDIT_KEY_FILE",
+    ):
         monkeypatch.delenv(k, raising=False)
     _registry.clear()
     set_default_gate(None)

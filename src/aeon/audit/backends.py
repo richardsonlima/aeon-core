@@ -56,6 +56,11 @@ class MemoryBackend:
         with self._lock:
             return (self.records[-1]["seq"], self.records[-1]["hash"]) if self.records else None
 
+    def last_record(self) -> dict[str, Any] | None:
+        """Return the last record, or ``None`` if empty."""
+        with self._lock:
+            return dict(self.records[-1]) if self.records else None
+
     def append(self, records: list[dict[str, Any]]) -> None:
         """Store a JSON-normalised copy of each record."""
         with self._lock:
@@ -104,6 +109,17 @@ class JsonlBackend:
                 f"cannot append to {self.path}: last line is not a valid record ({exc}); "
                 "run `aeon audit verify` to find the damage"
             ) from exc
+
+    def last_record(self) -> dict[str, Any] | None:
+        """Return the record on the last line, or ``None`` if empty or unreadable."""
+        if not self.path.exists() or self.path.stat().st_size == 0:
+            return None
+        last = _last_line(self.path)
+        try:
+            rec = json.loads(last) if last else None
+        except ValueError:
+            return None
+        return rec if isinstance(rec, dict) else None
 
     def append(self, records: list[dict[str, Any]]) -> None:
         """Append one line per record, flushing (and fsyncing if enabled) before returning."""
@@ -211,6 +227,16 @@ class SqliteBackend:
                 .fetchone()
             )
         return (int(row[0]), str(row[1])) if row else None
+
+    def last_record(self) -> dict[str, Any] | None:
+        """Return the record with the highest ``seq``, or ``None`` if empty or unreadable."""
+        with self._lock:
+            row = self._db().execute("SELECT body FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+        try:
+            rec = json.loads(row[0]) if row else None
+        except ValueError:
+            return None
+        return rec if isinstance(rec, dict) else None
 
     def append(self, records: list[dict[str, Any]]) -> None:
         """Insert the records in one transaction."""
