@@ -33,7 +33,7 @@ flowchart LR
 
 Os achados de escopo ignoram `approved`: aprovar uma delegação libera um `LIMIT` só naquela delegação, e as ações do próprio membro nascem sem aprovação, então nada que um humano aprovou para o coordenador chega ao membro.
 
-O modo efetivo é o mais estrito entre o do gate e os dos níveis abertos, e o kill-switch de qualquer gate da pilha barra a ação. Assim um time em `shadow` ainda pode ter o membro sob `enforce`: o modo do escopo, ou o do gate que delegou, vale para o gate do próprio membro.
+O modo efetivo é o mais estrito entre o do gate e os dos níveis abertos, e o kill-switch de qualquer gate da pilha barra a ação. O kill-switch de outro gate barra a chamada mas não põe o agente em Safe State, então soltá-lo deixa o agente rodar de novo sem `reset`. Assim um time em `shadow` ainda pode ter o membro sob `enforce`: o modo do escopo, ou o do gate que delegou, vale para o gate do próprio membro.
 
 ## Com um time
 
@@ -52,9 +52,21 @@ team = Team(
 
 - `scope` é um teto para os membros, não para o coordenador, então as ferramentas `delegate_to_*` continuam chamáveis. O escopo de um membro é `scope.narrow(scopes[nome])`.
 - `scopes` é indexado pelo nome do membro. Um nome que não é de membro levanta `ValueError`.
+- `max_calls` no escopo de um time conta por membro durante a vida do objeto `Team`, somando as delegações: `Team(scope=Scope(max_calls=5))` permite cinco decisões por membro no total, não cinco por delegação. Crie um novo `Team` para um novo orçamento.
 - Com qualquer um dos dois, o modo do gate do time também é o modo menos estrito para os membros.
 - Sem nenhum dos dois, o comportamento é o de antes, exceto que o kill-switch do gate do time agora barra as chamadas de ferramenta de um membro, qualquer que seja o gate dele.
 - Um bloco fora de um time funciona igual: `with delegated(Scope(...), agent="x", gate=my_gate): ...`. Abra em uma função comum ou numa corrotina, nunca em volta de um `yield`; dentro de um gerador levanta `RuntimeError`.
+
+## Retomar um membro pausado
+
+Um membro que pausa para aprovação é retomado pela execução do coordenador, fora do escopo dele: o nível se fecha quando a execução do membro termina. Se você o retoma por conta própria com `member.continue_run(...)`, abra o mesmo escopo em volta da chamada:
+
+```python
+with delegated(scope, agent=member.name, gate=team_gate):
+    member.continue_run(paused_run)
+```
+
+Sem o bloco, a chamada retomada é limitada só pelo gate do próprio membro. O escopo ignora aprovação, então uma chamada aprovada fora do escopo continua bloqueada.
 
 ## Limites
 

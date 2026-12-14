@@ -33,7 +33,7 @@ flowchart LR
 
 Scope findings ignore `approved`: approving a delegation lifts a `LIMIT` on that one delegation, and the member's own actions are created unapproved, so nothing a human approved for the coordinator reaches the member.
 
-The effective mode is the strictest of the gate's mode and the modes of the open levels, and the kill-switch of any gate in the stack stops the action. That is how a team that runs in `shadow` can still have its member enforced: the scope's mode, or the mode of the delegating gate, applies to the member's own gate.
+The effective mode is the strictest of the gate's mode and the modes of the open levels, and the kill-switch of any gate in the stack stops the action. A kill-switch of another gate stops the call but does not put the agent in Safe State, so releasing it lets the agent run again without a `reset`. That is how a team that runs in `shadow` can still have its member enforced: the scope's mode, or the mode of the delegating gate, applies to the member's own gate.
 
 ## With a team
 
@@ -52,9 +52,21 @@ team = Team(
 
 - `scope` is a ceiling for the members, not for the coordinator, so the `delegate_to_*` tools stay callable. A member's scope is `scope.narrow(scopes[name])`.
 - `scopes` is keyed by member name. A name that is not a member raises `ValueError`.
+- `max_calls` in a team's scope counts per member for the life of the `Team` object, across delegations: `Team(scope=Scope(max_calls=5))` allows five decisions per member in total, not five per delegation. Build a new `Team` for a new budget.
 - With either one set, the team gate's mode is also the least strict mode for the members.
 - With neither set, the behaviour is the one from before, except that the kill-switch of the team's gate now stops a member's tool calls whatever gate the member uses.
 - A block outside a team works the same way: `with delegated(Scope(...), agent="x", gate=my_gate): ...`. Open it in a plain function or a coroutine, never around a `yield`; from a generator it raises `RuntimeError`.
+
+## Resuming a paused member
+
+A member that pauses for approval is resumed by the coordinator's run, outside its scope: the level is closed when the member's run returns. If you resume it yourself with `member.continue_run(...)`, open the same scope around the call:
+
+```python
+with delegated(scope, agent=member.name, gate=team_gate):
+    member.continue_run(paused_run)
+```
+
+Without the block the resumed call is limited only by the member's own gate. The scope ignores approval, so an approved call outside the scope is still blocked.
 
 ## Limits
 

@@ -170,32 +170,51 @@ class Envelope:
         return result
 
 
-class _Frame:
-    """One open delegation level: its scope, who opened it and its call counter."""
+class _Counter:
+    """Decisions counted for a scope. Shared by the frames of one member across delegations."""
 
-    __slots__ = ("_count", "_lock", "_seen", "agent", "gate", "propagate_mode", "scope")
+    __slots__ = ("_count", "_lock", "_seen")
 
-    def __init__(self, scope: Scope, agent: str, gate: Gate | None, propagate_mode: bool) -> None:
-        self.scope = scope
-        self.agent = agent
-        self.gate = gate
-        self.propagate_mode = propagate_mode
+    def __init__(self) -> None:
         self._lock = threading.Lock()
         self._count = 0
         self._seen: dict[str, int] = {}
 
-    def ordinal(self, action_id: str) -> int:
-        """The position of this action among the decisions counted in this frame.
+    def ordinal(self, action_id: str, limit: int) -> int:
+        """The position of this action among the decisions counted.
 
         An action id is counted once: a second gate deciding the same action reuses the
-        position, so it neither spends the budget twice nor changes its own answer.
+        position, so it neither spends the budget twice nor changes its own answer. Only
+        the first ``limit`` ids are kept; later ones are over the limit whatever their id.
         """
         with self._lock:
             known = self._seen.get(action_id)
             if known is None:
                 self._count += 1
-                known = self._seen[action_id] = self._count
+                known = self._count
+                if known <= limit:
+                    self._seen[action_id] = known
             return known
+
+
+class _Frame:
+    """One open delegation level: its scope, who opened it and its call counter."""
+
+    __slots__ = ("agent", "counter", "gate", "propagate_mode", "scope")
+
+    def __init__(
+        self,
+        scope: Scope,
+        agent: str,
+        gate: Gate | None,
+        propagate_mode: bool,
+        counter: _Counter | None = None,
+    ) -> None:
+        self.scope = scope
+        self.agent = agent
+        self.gate = gate
+        self.propagate_mode = propagate_mode
+        self.counter = counter or _Counter()
 
     def kill_switch(self) -> KillSwitch | None:
         return self.gate.kill_switch if self.gate is not None else None
@@ -279,7 +298,7 @@ def scope_findings(action: Action, frames: Sequence[_Frame]) -> list[Finding]:
                 )
             )
         if scope.max_calls is not None:
-            position = frame.ordinal(action.id)
+            position = frame.counter.ordinal(action.id, scope.max_calls)
             if position > scope.max_calls:
                 findings.append(
                     Finding(
@@ -315,19 +334,27 @@ def _refuse_generators() -> None:
 
 
 @contextlib.contextmanager
-def _open(scope: Scope, agent: str, gate: Gate | None, propagate_mode: bool) -> Iterator[Envelope]:
+def _open(
+    scope: Scope,
+    agent: str,
+    gate: Gate | None,
+    propagate_mode: bool,
+    counter: _Counter | None = None,
+) -> Iterator[Envelope]:
     _refuse_generators()
-    frame = _Frame(scope, agent, gate, propagate_mode)
+    frame = _Frame(scope, agent, gate, propagate_mode, counter)
     token = _STACK.set((*_STACK.get(), frame))
     try:
         yield Envelope(tuple(f.scope for f in _STACK.get()))
     finally:
+        in_flight = sys.exc_info()[1]
         try:
             _STACK.reset(token)
         except ValueError:
-            raise RuntimeError(
-                "delegated() was closed in a different context than it opened"
-            ) from None
+            if in_flight is None:  # never mask the error that is already leaving the block
+                raise RuntimeError(
+                    "delegated() was closed in a different context than it opened"
+                ) from None
 
 
 def delegated(

@@ -49,8 +49,8 @@ class Team:
             ``session_id``, ``max_steps``, ``request``, ``debug``...).
 
     Raises:
-        ValueError: No members, two members with the same name, or ``scopes`` names an
-            agent that is not a member.
+        ValueError: No members, two members with the same name, ``scopes`` names an
+            agent that is not a member, or two ``scopes`` keys name the same member.
     """
 
     def __init__(
@@ -71,6 +71,10 @@ class Team:
         if len(self.members) != len(members):
             raise ValueError("team members need distinct names")
         self._scopes = self._member_scopes(scope, scopes)
+        # one counter per member for the life of the team, so max_calls spans delegations
+        self._counters = {
+            slug: _scope._Counter() for slug, s in self._scopes.items() if s.max_calls is not None
+        }
         box = ToolBox(gate=gate, agent=name)
         for slug, member in self.members.items():
             box.add(f"delegate_to_{slug}", self._delegate(slug, member))
@@ -96,7 +100,11 @@ class Team:
         self, scope: Scope | None, scopes: Mapping[str, Scope] | None
     ) -> dict[str, Scope]:
         """The scope of each member that has one: the team ceiling narrowed by its own."""
-        by_slug = {_slug(key): own for key, own in (scopes or {}).items()}
+        by_slug: dict[str, Scope] = {}
+        for key, given in (scopes or {}).items():
+            if _slug(key) in by_slug:
+                raise ValueError(f"scopes has two entries for the member {_slug(key)!r}")
+            by_slug[_slug(key)] = given
         unknown = sorted(key for key in (scopes or {}) if _slug(key) not in self.members)
         if unknown:
             raise ValueError(f"scopes names agents that are not members: {', '.join(unknown)}")
@@ -117,6 +125,7 @@ class Team:
             member.name,
             self.coordinator.gate,
             own is not None,
+            self._counters.get(slug),
         )
 
     def _delegate(self, slug: str, member: Agent) -> Callable[[str], str]:

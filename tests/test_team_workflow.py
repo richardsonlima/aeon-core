@@ -424,3 +424,75 @@ def test_workflow_steps_see_a_scope_only_through_a_team_or_an_enclosing_block() 
     with delegated(Scope(deny=frozenset({"pay"})), agent="outer"):
         out = Workflow([Step("A", agent=agent)]).run("go")
     assert out.steps[0].run.tool_calls[0].blocked  # type: ignore[union-attr]
+
+
+def _reader_team(**team_options: Any) -> tuple[Team, list[Decision]]:
+    def read(path: str) -> str:
+        """Read."""
+        return path
+
+    gate = Gate(mode="enforce")
+    seen: list[Decision] = []
+    gate.subscribe(seen.append)
+    member = Agent(
+        "m",
+        [read],
+        name="m",
+        gate=gate,
+        client=Script(
+            call("read", {"path": "a"}, "r1"),
+            say("one"),
+            call("read", {"path": "b"}, "r2"),
+            say("two"),
+        ),
+    )
+    coord = Script(
+        call("delegate_to_m", {"task": "x"}, "d1"),
+        call("delegate_to_m", {"task": "y"}, "d2"),
+        say("fin"),
+    )
+    return Team([member], "m", client=coord, **team_options), seen
+
+
+def test_max_calls_of_a_team_counts_across_delegations() -> None:
+    team, seen = _reader_team(scope=Scope(max_calls=1))
+    team.run("go")
+    assert [d.allowed for d in seen] == [True, False]
+    assert [f.axiom for f in seen[1].findings] == ["scope-calls"]
+
+
+def test_two_scopes_keys_for_one_member_are_refused() -> None:
+    member = Agent("m", name="Alpha One", client=Script())
+    with pytest.raises(ValueError, match="two entries"):
+        Team([member], "m", client=Script(), scopes={"alpha_one": Scope(), "Alpha-One": Scope()})
+
+
+def test_a_paused_member_resumed_inside_delegated_stays_in_scope() -> None:
+    ran: list[str] = []
+
+    def pay() -> str:
+        """Pay."""
+        ran.append("pay")
+        return "paid"
+
+    def paused_member() -> tuple[Agent, Any]:
+        member = Agent(
+            "m",
+            [pay],
+            name="w",
+            gate=Gate([require_approval(["pay"])], mode="enforce"),
+            client=Script(call("pay", {}, "p"), say("done")),
+        )
+        return member, member.run("go")
+
+    scope = Scope(deny=frozenset({"pay"}))
+    member, paused = paused_member()
+    assert paused.status == "paused"
+    member.continue_run(paused)  # resumed on its own: the scope is gone
+    assert ran == ["pay"]
+
+    ran.clear()
+    member, paused = paused_member()
+    with delegated(scope, agent="w", gate=member.gate):  # the documented workaround
+        member.continue_run(paused)
+    assert ran == []

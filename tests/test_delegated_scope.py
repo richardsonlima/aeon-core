@@ -535,3 +535,39 @@ def test_stack_state_machine_agrees_with_the_model() -> None:
             suppress_health_check=list(HealthCheck),
         ),
     )
+
+
+def test_a_kill_switch_from_the_stack_does_not_leave_the_agent_in_safe_state() -> None:
+    parent, own = Gate(mode="shadow"), Gate(mode="enforce")
+    with delegated(Scope(), agent="w", gate=parent):
+        parent.engage_kill_switch("stop")
+        d = own.decide(Action("read", agent="w"))
+        assert not d.allowed and not d.safe_state and own.safe_state("w") is None
+        parent.release_kill_switch()
+        assert own.decide(Action("read", agent="w")).allowed  # no reset needed
+
+
+def test_the_counter_keeps_only_as_many_ids_as_the_limit() -> None:
+    from aeon.axioms._scope import _Counter
+
+    counter = _Counter()
+    positions = [counter.ordinal(f"a{i}", 3) for i in range(50)]
+    assert positions == list(range(1, 51)) and len(counter._seen) == 3
+    assert counter.ordinal("a0", 3) == 1  # an id already counted keeps its place
+
+
+def test_closing_in_another_context_does_not_mask_the_error_leaving_the_block() -> None:
+    import contextvars
+
+    from aeon.axioms import _scope
+
+    cm = delegated(Scope(), agent="w")
+    cm.__enter__()
+    try:
+        err = KeyError("original")
+        # the close fails in this context, but the error leaving the block is not replaced:
+        # __exit__ reports it as not handled, so the caller's own raise carries on
+        handled = contextvars.copy_context().run(cm.__exit__, KeyError, err, None)
+        assert handled is False
+    finally:
+        _scope._STACK.set(())

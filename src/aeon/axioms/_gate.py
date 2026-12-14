@@ -298,7 +298,7 @@ class Gate:
         findings: list[Finding] = []
         gate_error: str | None = None
 
-        self._preflight(action, mode, findings)
+        foreign_kills = self._preflight(action, mode, findings)
 
         for spec in self.axioms.snapshot():
             if not spec.applies_to(action.tool):
@@ -330,7 +330,11 @@ class Gate:
         if enforced:
             if verdict is Level.BLOCK:
                 allowed = False
-                entered_safe = True
+                # a kill-switch of another gate in the stack stops the call but does not
+                # hold the agent: releasing it lets the agent run again without a reset
+                entered_safe = any(
+                    f.level is Level.BLOCK and id(f) not in foreign_kills for f in findings
+                )
             elif verdict is Level.LIMIT:
                 allowed = action.approved or self._approve(provisional)
 
@@ -353,22 +357,27 @@ class Gate:
             id=provisional.id,
         )
 
-    def _preflight(self, action: Action, mode: Mode, findings: list[Finding]) -> None:
+    def _preflight(self, action: Action, mode: Mode, findings: list[Finding]) -> set[int]:
         """Append kill-switch, Safe State and delegated-scope blocks before axioms run.
 
         ``mode`` is the effective mode: the strictest of the gate and the open scopes.
+        Returns the ids of the findings that come from another gate's kill-switch.
         """
         frames = _scope.active_frames()
         if self.kill_switch.engaged:
             findings.append(Finding("kill-switch", Level.BLOCK, self.kill_switch.reason or ""))
+        foreign: set[int] = set()
         for ks in _scope.engaged_kill_switches(self.kill_switch, frames):
-            findings.append(Finding("kill-switch", Level.BLOCK, ks.reason or ""))
+            finding = Finding("kill-switch", Level.BLOCK, ks.reason or "")
+            findings.append(finding)
+            foreign.add(id(finding))
         held = self._safe.get(action.agent)
         if held is not None and mode is Mode.ENFORCE:
             findings.append(
                 Finding("safe-state", Level.BLOCK, f"agent in Safe State: {held.reason}")
             )
         findings.extend(_scope.scope_findings(action, frames))
+        return foreign
 
     def _enter_safe_state(
         self, action: Action, findings: list[Finding], decision_id: str
