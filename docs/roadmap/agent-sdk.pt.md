@@ -89,7 +89,7 @@ As próximas versões colocam o mesmo gate em toda fronteira que uma ação pode
 | Log de auditoria v2: MAC com chave por registro, rotação de chave, pontos de controle exportáveis (âncoras) | **próximo** (0.8.0) | na `main`: `aeon audit keygen`, `anchor`, `verify --key-file/--anchors`; logs antigos continuam verificáveis |
 | Log de auditoria v2: agente, originador, cadeia de delegação, tipo de fronteira | **planejado** (0.8.0) | esquema confirmado antes do código |
 | Comando `aeon audit` que reconstrói a cadeia de delegação a partir de um evento | **planejado** (0.8.0) | |
-| Escopo delegado que só mantém ou estreita, BLOCK fora dele | **planejado** (0.8.0) | testes de propriedade que tentam quebrar a invariante |
+| Escopo delegado que só mantém ou estreita, BLOCK fora dele | **próximo** (0.8.0), na main | `Scope`, `delegated()`, `Team(scope=, scopes=)`; testes de propriedade que tentam quebrar a invariante; [Escopo delegado](../concepts/delegated-scope.md) |
 | Wrapper de cliente MCP e proxy, procedência de conteúdo externo, descrição de ferramenta fixada | **planejado** (0.9.0) | extra opcional, shadow por padrão |
 | Taxas com modelos reais e intervalo de confiança, latência do gate por fronteira, cenários setoriais em simuladores | **planejado** (0.10.0) | |
 | Adaptador A2A opcional, com gate na entrada e na saída | **planejado** (0.10.0) | registra a identidade que o transporte verificou |
