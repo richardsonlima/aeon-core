@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import json
 import sys
 import threading
@@ -464,8 +465,6 @@ def test_a_generator_cannot_hold_a_scope_open_across_a_yield() -> None:
 
 
 def test_a_scope_closed_in_another_context_is_an_error() -> None:
-    import contextvars
-
     cm = delegated(Scope(), agent="w")
     cm.__enter__()
     try:
@@ -571,3 +570,15 @@ def test_closing_in_another_context_does_not_mask_the_error_leaving_the_block() 
         assert handled is False
     finally:
         _scope._STACK.set(())
+
+
+def test_closing_in_another_context_inside_an_except_block_still_raises() -> None:
+    import contextvars
+
+    cm = delegated(Scope(), agent="x")
+    contextvars.copy_context().run(cm.__enter__)
+    try:
+        raise KeyError("handled around the block")
+    except KeyError:
+        with pytest.raises(RuntimeError, match="different context"):
+            cm.__exit__(None, None, None)

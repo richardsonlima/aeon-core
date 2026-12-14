@@ -344,14 +344,17 @@ def _open(
     _refuse_generators()
     frame = _Frame(scope, agent, gate, propagate_mode, counter)
     token = _STACK.set((*_STACK.get(), frame))
+    leaving_with_error = False
     try:
         yield Envelope(tuple(f.scope for f in _STACK.get()))
+    except BaseException:
+        leaving_with_error = True
+        raise
     finally:
-        in_flight = sys.exc_info()[1]
         try:
             _STACK.reset(token)
         except ValueError:
-            if in_flight is None:  # never mask the error that is already leaving the block
+            if not leaving_with_error:  # never mask the error that is leaving the block
                 raise RuntimeError(
                     "delegated() was closed in a different context than it opened"
                 ) from None
