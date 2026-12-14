@@ -86,7 +86,8 @@ As próximas versões colocam o mesmo gate em toda fronteira que uma ação pode
 |---|---|---|
 | Gate em chamadas de ferramenta locais | **entregue** | `enforce`, `ToolBox`, o loop do agente e os adaptadores |
 | Delegação como chamada de ferramenta com gate | **entregue** (0.5.1) | membros do `Team` são ferramentas do coordenador |
-| Log de auditoria v2: agente, originador, cadeia de delegação, tipo de fronteira, MAC com chave por registro, pontos de controle exportáveis | **planejado** (0.8.0) | logs antigos continuam verificáveis; esquema confirmado antes do código |
+| Log de auditoria v2: MAC com chave por registro, rotação de chave, pontos de controle exportáveis (âncoras) | **próximo** (0.8.0) | na `main`: `aeon audit keygen`, `anchor`, `verify --key-file/--anchors`; logs antigos continuam verificáveis |
+| Log de auditoria v2: agente, originador, cadeia de delegação, tipo de fronteira | **planejado** (0.8.0) | esquema confirmado antes do código |
 | Comando `aeon audit` que reconstrói a cadeia de delegação a partir de um evento | **planejado** (0.8.0) | |
 | Escopo delegado que só mantém ou estreita, BLOCK fora dele | **planejado** (0.8.0) | testes de propriedade que tentam quebrar a invariante |
 | Wrapper de cliente MCP e proxy, procedência de conteúdo externo, descrição de ferramenta fixada | **planejado** (0.9.0) | extra opcional, shadow por padrão |

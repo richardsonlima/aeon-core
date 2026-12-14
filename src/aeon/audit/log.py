@@ -6,6 +6,14 @@ them to the backend. If the backend fails, records stay pending (bounded) and th
 retries with backoff; when it recovers it first writes an ``audit.backend_error`` record,
 so the outage itself is part of the chain. Events that do not fit in the queue are
 counted and reported in an ``audit.gap`` record.
+
+With a ``key``, every record carries an HMAC of its hash (see ``aeon.audit.chain``) and
+``v: 2``; with neither a key nor an anchor, records keep the version 1 shape. A new
+keyed or anchored log starts with an ``audit.open`` record that names it (``log_id``). If
+the log was sealed with a key and is reopened without one, an ``audit.key_missing``
+record says so. With an ``anchor`` callback, a checkpoint ``{log_id, seq, head, ts[, kid,
+mac]}`` is handed to it every ``anchor_every`` records and on ``close``, from a thread of
+its own, so a slow destination never stalls the writer.
 """
 
 from __future__ import annotations
@@ -16,14 +24,24 @@ import os
 import queue
 import threading
 import time
+import uuid
 from collections import deque
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from aeon._util import utc_now_iso
 from aeon.audit.backends import Backend, open_backend
-from aeon.audit.chain import GENESIS, VerifyReport, seal, verify_records
+from aeon.audit.chain import (
+    GENESIS,
+    VERSION,
+    VerifyReport,
+    check_key,
+    make_anchor,
+    seal,
+    verify_records,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +73,48 @@ class AuditStats:
 
 
 _STOP = object()
+RESERVED = frozenset({"audit.open", "audit.key_rotated", "audit.key_missing"})
+Anchor = Callable[[dict[str, Any]], None]
+
+
+class _Rotation(dict[str, Any]):
+    """Payload of an ``audit.key_rotated`` event; carries the new key, never written.
+
+    ``from_kid`` is filled in by the writer when it seals the record, so rotations
+    queued back to back each name the key that was really active.
+    """
+
+    def __init__(self, to_kid: str, key: bytes) -> None:
+        super().__init__(from_kid=None, to_kid=to_kid)
+        self.key = key
+
+
+def load_key(path: str | os.PathLike[str]) -> bytes:
+    """Read an audit key file: hex text (64 hex chars for 32 bytes), surrounding blanks ignored.
+
+    Raises:
+        ValueError: The file is not hex, or the key is shorter than 16 bytes.
+    """
+    text = Path(path).read_text(encoding="utf-8").strip()
+    try:
+        key = bytes.fromhex(text)
+    except ValueError as exc:
+        raise ValueError(f"{path}: audit key file must hold the key as hex") from exc
+    check_key(key)
+    return key
+
+
+def write_key(path: str | os.PathLike[str]) -> bytes:
+    """Create a new random 32-byte audit key file (mode 0600). Refuses to overwrite.
+
+    Raises:
+        FileExistsError: ``path`` already exists.
+    """
+    key = os.urandom(32)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(key.hex() + "\n")
+    return key
 
 
 class AuditLog:
@@ -68,7 +128,39 @@ class AuditLog:
         batch: int = 256,
         retry_max_s: float = 5.0,
         fsync: bool = False,
+        key: bytes | None = None,
+        key_id: str | None = None,
+        require_key: bool = False,
+        anchor: Anchor | None = None,
+        anchor_every: int = 0,
     ) -> None:
+        """Open the log and start its writer thread.
+
+        Args:
+            backend: A ``Backend``, or a spec for ``open_backend``.
+            maxsize: Queue bound; events past it are dropped and counted.
+            batch: Records sealed per backend append.
+            retry_max_s: Longest wait between retries while the backend fails.
+            fsync: Make each JSONL batch durable before it counts as written.
+            key: Audit key (at least 16 bytes). Every record gets an HMAC of its hash.
+            key_id: Id written as ``kid``; defaults to a digest of the key.
+            require_key: Refuse to start without a key.
+            anchor: Called with each checkpoint, from a separate thread.
+            anchor_every: Checkpoint after this many records (0: only on ``close``).
+
+        Raises:
+            ValueError: ``require_key`` without a key, an invalid key or key id, or a
+                negative ``anchor_every``.
+        """
+        if require_key and key is None:
+            raise ValueError("require_key=True but no audit key was given")
+        if anchor_every < 0:
+            raise ValueError("anchor_every must be >= 0")
+        self._key = key
+        self._kid = check_key(key, key_id) if key is not None else None
+        # an unkeyed, unanchored log keeps the version 1 shape: anyone who can write the
+        # file can rebuild it, so the version marker would protect nothing there
+        self._version = VERSION if key is not None or anchor is not None else None
         self.backend: Backend = (
             open_backend(backend, fsync=fsync)
             if isinstance(backend, (str, os.PathLike))
@@ -89,17 +181,64 @@ class AuditLog:
         self._lock = threading.Lock()
         self._closed = False
         self._outage: dict[str, Any] | None = None
+        self._opening: dict[str, Any] | None = None
+        self._key_missing: dict[str, Any] | None = None
+        self.log_id: str | None = None
+        self._anchor = anchor
+        self._anchor_every = anchor_every
+        self._since_anchor = 0
+        self._anchor_q: queue.Queue[Any] = queue.Queue(maxsize=64)
+        self._anchor_thread: threading.Thread | None = None
+        if anchor is not None:
+            self._anchor_thread = threading.Thread(
+                target=self._run_anchor, name="aeon-audit-anchor", daemon=True
+            )
+            self._anchor_thread.start()
         self._thread = threading.Thread(target=self._run, name="aeon-audit", daemon=True)
         self._thread.start()
+
+    @property
+    def key_id(self) -> str | None:
+        """Id of the key that seals new records, or ``None`` when the log has no key."""
+        return self._kid
 
     # -- decision-path side --------------------------------------------------------------
 
     def emit(self, kind: str, data: Mapping[str, Any]) -> None:
-        """Queue an event. Never blocks; a full queue drops the event and counts it."""
+        """Queue an event. Never blocks; a full queue drops the event and counts it.
+
+        Raises:
+            ValueError: ``kind`` is one the log writes itself (``audit.open``,
+                ``audit.key_rotated``, ``audit.key_missing``).
+        """
+        if kind in RESERVED:
+            raise ValueError(f"{kind!r} is written by the audit log itself")
+        self._put(kind, dict(data))
+
+    def rotate_key(self, key: bytes, key_id: str | None = None) -> str:
+        """Switch to a new key, in order with the events already emitted.
+
+        An ``audit.key_rotated`` record sealed with the old key names the new one; every
+        later record is sealed with the new key. Returns the new key id.
+
+        Raises:
+            ValueError: The log has no key, or the new key or id is invalid.
+            RuntimeError: The log is closed or its queue is full; the old key stays active.
+        """
+        if self._key is None:
+            raise ValueError("this audit log has no key to rotate; pass key= when opening it")
+        new_kid = check_key(key, key_id)
+        if new_kid == self._kid:
+            raise ValueError(f"the new key id {new_kid!r} is the active one; pick another")
+        if not self._put("audit.key_rotated", _Rotation(new_kid, key)):
+            raise RuntimeError("key rotation was not queued (log closed or queue full)")
+        return new_kid
+
+    def _put(self, kind: str, data: dict[str, Any]) -> bool:
         if self._closed:
             self.stats.dropped += 1
-            return
-        item = (time.perf_counter(), utc_now_iso(), kind, dict(data))
+            return False
+        item = (time.perf_counter(), utc_now_iso(), kind, data)
         with self._lock:  # count before queueing so the writer can never settle it first
             self._unflushed += 1
             self.stats.emitted += 1
@@ -110,25 +249,78 @@ class AuditLog:
                 self._unflushed -= 1
                 self.stats.emitted -= 1
                 self.stats.dropped += 1
+            return False
+        return True
 
     # -- writer thread -------------------------------------------------------------------
 
     def _init_head(self) -> None:
+        # read everything first: a backend error here must leave the head unset, so the
+        # next attempt starts over instead of skipping the checks below
         head = self.backend.head()
         if head is None:
+            if self._key is not None or self._anchor is not None:
+                self.log_id = uuid.uuid4().hex
+                self._opening = {"log_id": self.log_id}
             self._seq, self._prev = 0, GENESIS
-        else:
-            self._seq, self._prev = head[0] + 1, head[1]
+            return
+        last = _last_record(self.backend)
+        log_id = _first_log_id(self.backend) if self._anchor is not None else None
+        last_kid = last.get("kid") if last is not None else None
+        if last is not None and last.get("v") == VERSION:
+            # a version 2 log stays version 2, keyed or not, so no reader sees a downgrade
+            self._version = VERSION
+        if last_kid is not None and self._key is None:
+            logger.error(
+                "audit log %s was sealed with key %r but no key was loaded; records are "
+                "written without a MAC and strict verification will fail",
+                self.backend.location,
+                last_kid,
+            )
+            self._key_missing = {"last_kid": last_kid}
+        elif last_kid is not None and last_kid != self._kid:
+            logger.warning(
+                "audit log %s was sealed with key %r, now %r without rotate_key; strict "
+                "verification will fail at seq %s",
+                self.backend.location,
+                last_kid,
+                self._kid,
+                head[0] + 1,
+            )
+        self.log_id = log_id
+        self._seq, self._prev = head[0] + 1, head[1]
 
     def _seal(self, ts: str, kind: str, data: Mapping[str, Any]) -> dict[str, Any]:
         if self._seq is None:
             raise RuntimeError("audit chain head was not initialised")
+        if isinstance(data, _Rotation):
+            data["from_kid"] = self._kid
         try:
-            rec = seal(self._seq, ts, kind, dict(data), self._prev)
+            rec = seal(
+                self._seq,
+                ts,
+                kind,
+                dict(data),
+                self._prev,
+                version=self._version,
+                key=self._key,
+                kid=self._kid,
+            )
         except (TypeError, ValueError, RecursionError):
             # keep the chain moving: record that the event could not be serialised
             safe = {"unserialisable": True, "repr": repr(data)[:2000]}
-            rec = seal(self._seq, ts, kind, safe, self._prev)
+            rec = seal(
+                self._seq,
+                ts,
+                kind,
+                safe,
+                self._prev,
+                version=self._version,
+                key=self._key,
+                kid=self._kid,
+            )
+        if isinstance(data, _Rotation):
+            self._key, self._kid = data.key, data["to_kid"]
         self._seq += 1
         self._prev = rec["hash"]
         return rec
@@ -185,29 +377,20 @@ class AuditLog:
             return False
         if self._seq is None:
             raise RuntimeError("audit chain head was not initialised")
-        seq0, prev0 = self._seq, self._prev
+        seq0, prev0, key0, kid0 = self._seq, self._prev, self._key, self._kid
         events = self._pending[: self._batch]
-        sealed: list[dict[str, Any]] = []
-        if self._outage is not None:
-            sealed.append(self._seal(utc_now_iso(), "audit.backend_error", self._outage))
         with self._lock:
             dropped = self.stats.dropped
-        if dropped > self._reported_dropped:
-            sealed.append(
-                self._seal(
-                    utc_now_iso(),
-                    "audit.gap",
-                    {"dropped_total": dropped, "reason": "queue full; events were not recorded"},
-                )
-            )
+        sealed = self._own_records(dropped, events[0][1] if events else None)
         sealed.extend(self._seal(ts, type_, data) for (_t0, ts, type_, data) in events)
         try:
             self.backend.append(sealed)
         except Exception as exc:
-            self._seq, self._prev = seq0, prev0
+            self._seq, self._prev, self._key, self._kid = seq0, prev0, key0, kid0
             self._fail(exc)
             return False
 
+        self._opening = self._key_missing = None
         del self._pending[: len(events)]
         if self._outage is not None:
             logger.warning("audit backend %s recovered", self.backend.location)
@@ -221,8 +404,62 @@ class AuditLog:
                 self.stats.lag_ms_last = lag
                 self.stats.lag_ms_max = max(self.stats.lag_ms_max, lag)
             self.stats.written += len(sealed)
+        # anchor errors do not count, or a failing destination would feed itself
+        self._since_anchor += sum(r["type"] != "audit.anchor_error" for r in sealed)
+        if self._anchor_every and self._since_anchor >= self._anchor_every:
+            self._checkpoint()
         self._settle(len(events))
         return True
+
+    # -- anchors -------------------------------------------------------------------------
+
+    def _checkpoint(self) -> None:
+        """Queue a checkpoint of the current head for the anchor thread (writer side)."""
+        if self._anchor is None or self._seq is None or self._seq == 0:
+            return
+        self._since_anchor = 0
+        cp = make_anchor(
+            self.log_id, self._seq - 1, self._prev, utc_now_iso(), key=self._key, kid=self._kid
+        )
+        try:
+            self._anchor_q.put_nowait(cp)
+        except queue.Full:  # the destination is stuck: say so in the chain
+            self._anchor_error(cp, "anchor queue full; checkpoint skipped")
+
+    def _anchor_error(self, cp: Mapping[str, Any], err: str) -> None:
+        logger.error("audit anchor at seq %s failed: %s", cp.get("seq"), err)
+        if not self._closed:
+            self._put("audit.anchor_error", {"seq": cp.get("seq"), "error": err[:500]})
+
+    def _run_anchor(self) -> None:
+        while True:
+            cp = self._anchor_q.get()
+            if cp is _STOP or self._anchor is None:
+                return
+            try:
+                self._anchor(dict(cp))
+            except Exception as exc:
+                # only the type: the message of a failed upload can carry a URL or a token
+                logger.warning("audit anchor callback failed: %s", type(exc).__name__)
+                self._anchor_error(cp, type(exc).__name__)
+
+    def _own_records(self, dropped: int, first_ts: str | None) -> list[dict[str, Any]]:
+        """Seal the records the log writes about itself, ahead of the pending events."""
+        own: list[tuple[str, Mapping[str, Any]]] = []
+        now = utc_now_iso()
+        # opening records take the first event's time so they do not look out of order
+        opened = min(first_ts, now) if first_ts is not None else now
+        sealed: list[dict[str, Any]] = []
+        if self._opening is not None:
+            sealed.append(self._seal(opened, "audit.open", self._opening))
+        if self._key_missing is not None:
+            sealed.append(self._seal(opened, "audit.key_missing", self._key_missing))
+        if self._outage is not None:
+            own.append(("audit.backend_error", self._outage))
+        if dropped > self._reported_dropped:
+            gap = {"dropped_total": dropped, "reason": "queue full; events were not recorded"}
+            own.append(("audit.gap", gap))
+        return sealed + [self._seal(now, kind, data) for kind, data in own]
 
     def _fail(self, exc: Exception) -> None:
         err = f"{type(exc).__name__}: {exc}"
@@ -241,10 +478,12 @@ class AuditLog:
         self._outage["last_error"] = err
         overflow = len(self._pending) - self._pending_max
         if overflow > 0:  # bound memory while the backend is down: drop the oldest
-            del self._pending[:overflow]
+            kept = [it for it in self._pending[:overflow] if isinstance(it[3], _Rotation)]
+            self._pending[:overflow] = kept  # a key rotation is never dropped
+            lost = overflow - len(kept)
             with self._lock:
-                self.stats.dropped += overflow
-            self._settle(overflow)
+                self.stats.dropped += lost
+            self._settle(lost)
 
     def _settle(self, n: int) -> None:
         with self._cond:
@@ -288,6 +527,12 @@ class AuditLog:
         self._thread.join(timeout)
         alive = self._thread.is_alive()
         self._abandoned = alive  # a writer still retrying stops before its next write
+        if self._anchor_thread is not None:
+            if not alive and self._since_anchor:
+                self._checkpoint()
+            with contextlib.suppress(queue.Full):
+                self._anchor_q.put(_STOP, timeout=timeout)
+            self._anchor_thread.join(timeout)
         with self._lock:
             if self._unflushed:  # could not be written before shutdown
                 self.stats.dropped += self._unflushed
@@ -304,9 +549,24 @@ class AuditLog:
 
     # -- reading -------------------------------------------------------------------------
 
-    def verify(self, expect_head: str | None = None) -> VerifyReport:
-        """Verify the stored chain; see ``verify_records`` for ``expect_head``."""
-        return verify_records(self.backend.entries(), expect_head=expect_head)
+    def verify(
+        self,
+        expect_head: str | None = None,
+        *,
+        keys: Mapping[str, bytes] | Sequence[bytes] | None = None,
+        unkeyed_prefix: int | None = None,
+        require_mac: bool = False,
+        anchors: Iterable[Mapping[str, Any]] | None = None,
+    ) -> VerifyReport:
+        """Verify the stored chain; the arguments are those of ``verify_records``."""
+        return verify_records(
+            self.backend.entries(),
+            expect_head=expect_head,
+            keys=keys,
+            unkeyed_prefix=unkeyed_prefix,
+            require_mac=require_mac,
+            anchors=anchors,
+        )
 
     def records(self) -> Iterator[dict[str, Any]]:
         """Yield the stored records, skipping lines that failed to parse."""
@@ -315,13 +575,94 @@ class AuditLog:
                 yield rec
 
 
-def verify(spec: str | os.PathLike[str], expect_head: str | None = None) -> VerifyReport:
-    """Verify the chain stored at ``spec`` (a JSONL path, ``sqlite:<path>`` or ``.db`` path)."""
+def verify(
+    spec: str | os.PathLike[str],
+    expect_head: str | None = None,
+    *,
+    keys: Mapping[str, bytes] | Sequence[bytes] | None = None,
+    unkeyed_prefix: int | None = None,
+    require_mac: bool = False,
+    anchors: Iterable[Mapping[str, Any]] | None = None,
+) -> VerifyReport:
+    """Verify the chain stored at ``spec`` (a JSONL path, ``sqlite:<path>`` or ``.db`` path).
+
+    The keyword arguments are those of ``verify_records``.
+    """
     backend = open_backend(spec)
     try:
-        return verify_records(backend.entries(), expect_head=expect_head)
+        return verify_records(
+            backend.entries(),
+            expect_head=expect_head,
+            keys=keys,
+            unkeyed_prefix=unkeyed_prefix,
+            require_mac=require_mac,
+            anchors=anchors,
+        )
     finally:
         backend.close()
+
+
+def anchor(
+    spec: str | os.PathLike[str],
+    *,
+    key: bytes | None = None,
+    key_id: str | None = None,
+    keys: Mapping[str, bytes] | Sequence[bytes] | None = None,
+    unkeyed_prefix: int | None = None,
+) -> dict[str, Any]:
+    """Return a checkpoint of the chain stored at ``spec``, after verifying it.
+
+    Args:
+        spec: Where the log is stored.
+        key: Key that signs the anchor; also used to verify the chain if ``keys`` is not
+            given.
+        key_id: Id of ``key``; defaults to a digest of the key.
+        keys: Keys to verify the chain with (for a rotated log), as in ``verify_records``.
+        unkeyed_prefix: As in ``verify_records``.
+
+    Raises:
+        ValueError: The chain is empty or does not verify.
+    """
+    if keys is None and key is not None:
+        keys = {check_key(key, key_id): key}
+    backend = open_backend(spec)
+    try:
+        report = verify_records(backend.entries(), keys=keys, unkeyed_prefix=unkeyed_prefix)
+    finally:
+        backend.close()
+    if not report.ok:
+        raise ValueError(f"cannot anchor a broken chain: {report.reason}")
+    if not report.records:
+        raise ValueError("cannot anchor an empty log")
+    return make_anchor(
+        report.log_id, report.records - 1, report.head, utc_now_iso(), key=key, kid=key_id
+    )
+
+
+def _last_record(backend: Backend) -> dict[str, Any] | None:
+    last = getattr(backend, "last_record", None)
+    if callable(last):
+        rec = last()
+        return rec if isinstance(rec, dict) else None
+    return None
+
+
+def _first_log_id(backend: Backend) -> str | None:
+    """Return the ``log_id`` of the ``audit.open`` record at seq 0, if there is one."""
+    entries = backend.entries()
+    try:
+        first = next(entries, None)
+    finally:
+        close = getattr(entries, "close", None)
+        if callable(close):
+            close()
+    rec = first[1] if first is not None else None
+    if isinstance(rec, dict) and rec.get("type") == "audit.open":
+        data = rec.get("data")
+        log_id = data.get("log_id") if isinstance(data, dict) else None
+        if isinstance(log_id, str):
+            return log_id
+    return None
 
 
 def read(spec: str | os.PathLike[str]) -> Iterator[dict[str, Any]]:

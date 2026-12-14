@@ -163,6 +163,8 @@ recompute the hash chain
 
 ```text
 usage: aeon audit verify [-h] [--json] [--file FILE] [--expect-head EXPECT_HEAD]
+                         [--key-file KEY_FILE] [--unkeyed-prefix SEQ] [--require-mac]
+                         [--anchors ANCHORS]
 ```
 
 | Option | Default | Description |
@@ -170,6 +172,40 @@ usage: aeon audit verify [-h] [--json] [--file FILE] [--expect-head EXPECT_HEAD]
 | `--json` |  | print JSON |
 | `--file` |  | audit log (default: from config) |
 | `--expect-head` |  | fail unless the chain ends at this hash |
+| `--key-file` |  | audit key file; repeat for rotated keys (default: [aeon.audit] key_file) |
+| `--unkeyed-prefix` |  | records before this seq were written without a key |
+| `--require-mac` |  | fail if MACs cannot be checked (for CI) |
+| `--anchors` |  | file of anchors (one JSON per line) to check against |
+
+### `aeon audit keygen`
+
+create a new audit key file
+
+```text
+usage: aeon audit keygen [-h] [--json] --out OUT
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--json` |  | print JSON |
+| `--out` |  | where to write the key (never overwritten) |
+
+### `aeon audit anchor`
+
+print a checkpoint to keep outside the log (JSON)
+
+```text
+usage: aeon audit anchor [-h] [--json] [--file FILE] [--key-file KEY_FILE] [--unkeyed-prefix SEQ]
+                         [-o OUTPUT]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--json` |  | print JSON |
+| `--file` |  | audit log (default: from config) |
+| `--key-file` |  | key to verify with; repeat for rotated keys, the last one signs the anchor |
+| `--unkeyed-prefix` |  |  |
+| `-o`, `--output` |  | also append the anchor to this file |
 
 ### `aeon audit tail`
 

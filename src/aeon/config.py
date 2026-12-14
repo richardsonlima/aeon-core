@@ -33,6 +33,8 @@ class Config:
     mode: str = "shadow"
     audit: str = DEFAULT_AUDIT
     fsync: bool = False
+    audit_key_file: str | None = None
+    audit_require_key: bool = False
     include_args: bool = False
     axioms: list[str] = field(default_factory=list)
     budget: dict[str, Any] = field(default_factory=dict)
@@ -58,12 +60,21 @@ class Config:
         p = Path(a)
         return prefix + str(p if p.is_absolute() else self.root / p)
 
+    def audit_key_path(self) -> Path | None:
+        """The audit key file, resolved against the config's directory, or ``None``."""
+        if not self.audit_key_file:
+            return None
+        p = Path(self.audit_key_file).expanduser()
+        return p if p.is_absolute() else self.root / p
+
     def to_dict(self) -> dict[str, Any]:
         """Return the settings as a plain dict, with ``root`` as a string."""
         return {
             "mode": self.mode,
             "audit": self.audit,
             "fsync": self.fsync,
+            "audit_key_file": self.audit_key_file,
+            "audit_require_key": self.audit_require_key,
             "include_args": self.include_args,
             "axioms": list(self.axioms),
             "budget": dict(self.budget),
@@ -127,22 +138,38 @@ def load_config(path: Path | None = None) -> Config:
         _apply(cfg, section or {}, str(src))
         cfg.source = str(src)
         cfg.root = Path(src).resolve().parent
-    env = os.environ
+    _apply_env(cfg, os.environ)
+    try:
+        Mode.parse(cfg.mode)  # validate early
+    except ValueError as exc:
+        raise ConfigError(f"{cfg.source or 'AEON_MODE'}: {exc}") from None
+    return cfg
+
+
+def _apply_env(cfg: Config, env: Mapping[str, str]) -> None:
     if "AEON_MODE" in env:
         cfg.mode = env["AEON_MODE"]
     if "AEON_AUDIT" in env:
         cfg.audit = env["AEON_AUDIT"]
+    if env.get("AEON_AUDIT_KEY_FILE"):  # relative to the working directory, like any env path
+        cfg.audit_key_file = str(Path(env["AEON_AUDIT_KEY_FILE"]).expanduser().resolve())
     if "AEON_ENVIRONMENT" in env:
         cfg.environment = env["AEON_ENVIRONMENT"]
     if "AEON_MAX_BLAST_RADIUS" in env:
         cfg.max_blast_radius = env["AEON_MAX_BLAST_RADIUS"]
     if "AEON_AXIOMS" in env:
         cfg.axioms = [p for p in env["AEON_AXIOMS"].split(os.pathsep) if p]
-    try:
-        Mode.parse(cfg.mode)  # validate early
-    except ValueError as exc:
-        raise ConfigError(f"{cfg.source or 'AEON_MODE'}: {exc}") from None
-    return cfg
+
+
+def _apply_audit(cfg: Config, audit: Any) -> None:
+    if isinstance(audit, str):
+        cfg.audit = audit
+    elif isinstance(audit, Mapping):
+        cfg.audit = str(audit.get("path", cfg.audit))
+        cfg.fsync = bool(audit.get("fsync", cfg.fsync))
+        if audit.get("key_file"):
+            cfg.audit_key_file = str(audit["key_file"])
+        cfg.audit_require_key = bool(audit.get("require_key", cfg.audit_require_key))
 
 
 def _apply(cfg: Config, section: Mapping[str, Any], src: str) -> None:
@@ -157,12 +184,7 @@ def _apply(cfg: Config, section: Mapping[str, Any], src: str) -> None:
     if "axioms" in section:
         ax = section["axioms"]
         cfg.axioms = [ax] if isinstance(ax, str) else [str(a) for a in ax]
-    audit = section.get("audit", {})
-    if isinstance(audit, str):
-        cfg.audit = audit
-    elif isinstance(audit, Mapping):
-        cfg.audit = str(audit.get("path", cfg.audit))
-        cfg.fsync = bool(audit.get("fsync", cfg.fsync))
+    _apply_audit(cfg, section.get("audit", {}))
     if isinstance(section.get("budget"), Mapping):
         cfg.budget = dict(section["budget"])
     chaos = section.get("chaos", {})
@@ -198,7 +220,7 @@ def load_axiom_file(path: str | os.PathLike[str]) -> list[AxiomSpec]:
 
 def build_gate(cfg: Config, *, axioms: AxiomRegistry | None = None) -> Gate:
     """Build a Gate from config: mode, audit log, budget monitor and axiom files."""
-    from aeon.audit import AuditLog
+    from aeon.audit import AuditLog, load_key
     from aeon.baseline import Budget, Monitor
 
     registry = axioms if axioms is not None else AxiomRegistry()
@@ -208,7 +230,18 @@ def build_gate(cfg: Config, *, axioms: AxiomRegistry | None = None) -> Gate:
             registry.add(spec)
     audit = None
     if cfg.audit_enabled:
-        audit = AuditLog(cfg.audit_location(), fsync=cfg.fsync)
+        key_path = cfg.audit_key_path()
+        try:
+            key = load_key(key_path) if key_path is not None else None
+        except (OSError, ValueError) as exc:
+            raise ConfigError(f"audit key file: {exc}") from None
+        if cfg.audit_require_key and key is None:
+            raise ConfigError(
+                "[aeon.audit] require_key = true, but no key_file (or AEON_AUDIT_KEY_FILE) is set"
+            )
+        audit = AuditLog(
+            cfg.audit_location(), fsync=cfg.fsync, key=key, require_key=cfg.audit_require_key
+        )
         atexit.register(audit.close)
     monitor = Monitor(Budget.from_mapping(cfg.budget)) if cfg.budget else Monitor()
     return Gate(

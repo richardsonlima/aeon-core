@@ -48,12 +48,36 @@ claims:
       - "tests/test_audit.py::test_property_any_single_change_is_detected"
       - "tests/test_cli.py::test_audit_verify_pinpoints_tampering"
   - id: audit-truncation
-    text: "Removing records from the end of the log is detected only when the expected head hash is supplied (`--expect-head`)."
+    text: "Removing records from the end of the log is detected only when the expected head hash is supplied (`--expect-head`) or an anchor covers them."
     status: "implemented"
-    last_checked: "2026-11-27"
+    last_checked: "2026-12-09"
     evidence:
       - "tests/test_audit.py::test_truncation_needs_expected_head"
+      - "tests/test_audit_mac.py::test_truncation_is_detected_by_an_anchor_without_the_key"
+      - "tests/test_audit_mac.py::test_truncating_to_the_unkeyed_prefix_is_detected"
       - "docs/known-limits.md"
+  - id: audit-mac
+    text: "With an audit key, `aeon audit verify --key-file` detects a chain rebuilt without the key, stripped MACs, a downgrade to version 1 records and a record sealed with a retired key."
+    status: "implemented"
+    last_checked: "2026-12-09"
+    evidence:
+      - "tests/test_audit_mac.py::test_chain_rebuilt_with_another_key_is_detected"
+      - "tests/test_audit_mac.py::test_chain_rebuilt_reusing_the_kid_is_detected"
+      - "tests/test_audit_mac.py::test_stripped_macs_are_detected"
+      - "tests/test_audit_mac.py::test_downgrade_to_version_1_is_detected_without_the_key"
+      - "tests/test_audit_mac.py::test_retired_key_cannot_seal_records_after_the_rotation"
+      - "tests/test_audit_mac.py::test_property_any_change_to_a_keyed_chain_is_detected"
+      - "docs/concepts/audit-chain.md"
+      - "docs/known-limits.md"
+  - id: audit-anchor-rebuild
+    text: "An anchor kept outside the log detects a rebuilt chain without the audit key."
+    status: "implemented"
+    last_checked: "2026-12-09"
+    evidence:
+      - "tests/test_audit_mac.py::test_rebuilt_chain_is_detected_by_an_anchor_without_the_key"
+      - "tests/test_audit_mac.py::test_forged_anchor_mac_is_detected"
+      - "tests/test_audit_mac.py::test_anchor_only_after_a_successful_append"
+      - "docs/concepts/audit-chain.md"
   - id: audit-off-path
     text: "Audit writing happens on a background thread; a storage outage does not change decisions and is itself recorded once storage recovers."
     status: "implemented"
