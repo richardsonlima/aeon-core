@@ -72,6 +72,7 @@ plugins:
             Gate and observation path: Gate e caminho de observação
             Autonomy levels: Níveis de autonomia
             Safe State: Safe State (estado seguro)
+            Delegated scope: Escopo delegado
             Budget and deviation: Orçamento e desvio
             Fault catalog: Catálogo de falhas
             Audit chain: Cadeia de auditoria
@@ -142,7 +143,11 @@ markdown_extensions:
   - pymdownx.highlight:
       anchor_linenums: false
   - pymdownx.inlinehilite
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.snippets:
       base_path: ["."]
       check_paths: true
@@ -160,6 +165,7 @@ nav:
       - Gate and observation path: concepts/gate.md
       - Autonomy levels: concepts/autonomy-levels.md
       - Safe State: concepts/safe-state.md
+      - Delegated scope: concepts/delegated-scope.md
       - Budget and deviation: concepts/budget.md
       - Fault catalog: concepts/faults.md
       - Audit chain: concepts/audit-chain.md

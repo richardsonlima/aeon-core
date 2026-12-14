@@ -20,6 +20,7 @@ from aeon.axioms._gate import (
     registry,
     set_default_gate,
 )
+from aeon.axioms._scope import Envelope, Scope, current_envelope, delegated
 from aeon.axioms._types import (
     ALERT,
     BLOCK,
@@ -49,6 +50,7 @@ __all__ = [
     "AxiomRegistry",
     "AxiomSpec",
     "Decision",
+    "Envelope",
     "Finding",
     "Gate",
     "KillSwitch",
@@ -56,11 +58,14 @@ __all__ = [
     "Mode",
     "SafeState",
     "SafeStateActive",
+    "Scope",
     "Violation",
     "axiom",
     "builtin",
     "capture",
+    "current_envelope",
     "default_gate",
+    "delegated",
     "enforce",
     "registry",
     "set_default_gate",

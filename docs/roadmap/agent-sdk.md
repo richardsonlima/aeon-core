@@ -89,7 +89,7 @@ The next releases put the same gate on every boundary an action can cross. The [
 | Audit log v2: keyed MAC per record, key rotation, exportable checkpoints (anchors) | **next** (0.8.0) | in `main`: `aeon audit keygen`, `anchor`, `verify --key-file/--anchors`; old logs stay verifiable |
 | Audit log v2: agent, originator, delegation chain, boundary type | **planned** (0.8.0) | schema confirmed before code |
 | `aeon audit` command that rebuilds a delegation chain from an event | **planned** (0.8.0) | |
-| Delegated scope that can only keep or narrow, BLOCK outside it | **planned** (0.8.0) | property tests that try to break the invariant |
+| Delegated scope that can only keep or narrow, BLOCK outside it | **next** (0.8.0), in main | `Scope`, `delegated()`, `Team(scope=, scopes=)`; property tests that try to break the invariant; [Delegated scope](../concepts/delegated-scope.md) |
 | MCP client wrapper and proxy, provenance of external content, pinned tool descriptions | **planned** (0.9.0) | optional extra, shadow by default |
 | Real-model rates with confidence intervals, gate latency per boundary, sector scenarios on simulators | **planned** (0.10.0) | |
 | Optional A2A adapter, gated in and out | **planned** (0.10.0) | records the identity the transport verified |
