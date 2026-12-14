@@ -2,13 +2,15 @@
 
 Each member becomes a tool of the coordinator (``delegate_to_<name>``), so delegation is
 itself a gated, audited tool call: an axiom can deny delegating to a member, and the
-kill-switch of the team's gate stops new delegations. Members keep their own tools and
-gates: the kill-switch reaches a member's tool calls only when the member checks the
-same gate (pass the team's gate to the member, or give no gate to the team and its members).
+kill-switch of the team's gate stops new delegations and every tool call a member makes,
+whatever gate the member uses. Members keep their own tools and gates. A ``scope`` or
+``scopes`` limits what the members may do: it is checked by every gate the member's calls
+go through, and it can only narrow what the team itself may do.
 """
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
@@ -16,7 +18,7 @@ from typing import Any
 from aeon.adapters.plain import ToolBox
 from aeon.agents.loop import Agent, RunOutput
 from aeon.agents.models import Model
-from aeon.axioms import Gate
+from aeon.axioms import Gate, Scope, _scope
 
 __all__ = ["Team"]
 
@@ -36,12 +38,19 @@ class Team:
         name: The team's name (the coordinator's agent name in the gate).
         instructions: How the coordinator should work, for example "hear both sides,
             then synthesize a recommendation".
-        gate: The gate for delegation calls. It is not passed to the members.
+        gate: The gate for delegation calls. It is not passed to the members, but its
+            kill-switch stops their tool calls too.
+        scope: A ceiling for every member: what a member does is checked against it as well
+            as against its own gate. It does not apply to the coordinator, so the delegate
+            tools stay callable.
+        scopes: Per-member scopes by member name, narrowed with ``scope``. With either
+            set, the team gate's mode is also the least strict mode for the members.
         **agent_options: Passed to the coordinator :class:`Agent` (``client``, ``db``,
             ``session_id``, ``max_steps``, ``request``, ``debug``...).
 
     Raises:
-        ValueError: No members, or two members with the same name.
+        ValueError: No members, two members with the same name, or ``scopes`` names an
+            agent that is not a member.
     """
 
     def __init__(
@@ -52,6 +61,8 @@ class Team:
         name: str = "team",
         instructions: str | Sequence[str] | None = None,
         gate: Gate | None = None,
+        scope: Scope | None = None,
+        scopes: Mapping[str, Scope] | None = None,
         **agent_options: Any,
     ) -> None:
         if not members:
@@ -59,9 +70,10 @@ class Team:
         self.members = {_slug(m.name): m for m in members}
         if len(self.members) != len(members):
             raise ValueError("team members need distinct names")
+        self._scopes = self._member_scopes(scope, scopes)
         box = ToolBox(gate=gate, agent=name)
         for slug, member in self.members.items():
-            box.add(f"delegate_to_{slug}", self._delegate(member))
+            box.add(f"delegate_to_{slug}", self._delegate(slug, member))
         roster = "\n".join(
             f"- {m.name}: {m.role or 'no role given'} (tool delegate_to_{s})"
             for s, m in self.members.items()
@@ -80,7 +92,34 @@ class Team:
     def __repr__(self) -> str:
         return f"Team({self.name!r}, members={list(self.members)})"
 
-    def _delegate(self, member: Agent) -> Callable[[str], str]:
+    def _member_scopes(
+        self, scope: Scope | None, scopes: Mapping[str, Scope] | None
+    ) -> dict[str, Scope]:
+        """The scope of each member that has one: the team ceiling narrowed by its own."""
+        by_slug = {_slug(key): own for key, own in (scopes or {}).items()}
+        unknown = sorted(key for key in (scopes or {}) if _slug(key) not in self.members)
+        if unknown:
+            raise ValueError(f"scopes names agents that are not members: {', '.join(unknown)}")
+        result: dict[str, Scope] = {}
+        for slug in self.members:
+            own = by_slug.get(slug)
+            if scope is not None:
+                result[slug] = scope if own is None else scope.narrow(own)
+            elif own is not None:
+                result[slug] = own
+        return result
+
+    def _frame(self, slug: str, member: Agent) -> contextlib.AbstractContextManager[Any]:
+        """Open the member level: the team gate kill-switch always, scope and mode if set."""
+        own = self._scopes.get(slug)
+        return _scope._open(
+            own if own is not None else Scope(),
+            member.name,
+            self.coordinator.gate,
+            own is not None,
+        )
+
+    def _delegate(self, slug: str, member: Agent) -> Callable[[str], str]:
         def report(out: RunOutput) -> str:
             self.member_runs.append(out)
             if out.status == "completed":
@@ -88,10 +127,14 @@ class Team:
             return f"[{member.name} stopped: {out.stop_reason}]"
 
         def delegate(task: str) -> str:
-            return report(member.run(task))
+            with self._frame(slug, member):
+                out = member.run(task)
+            return report(out)
 
         async def adelegate(task: str) -> str:
-            return report(await member.arun(task))
+            with self._frame(slug, member):
+                out = await member.arun(task)
+            return report(out)
 
         delegate.__doc__ = f"Hand a task to {member.name}. {member.role or ''}".strip()
         # under arun() the member runs with arun() on the caller's event loop, so an

@@ -328,6 +328,46 @@ CLAIMS = [
         tests=["tests/test_mcp.py::test_tools_list_names_and_schemas"],
     ),
     Claim(
+        "delegated-scope-narrows",
+        "A delegated scope can only keep or narrow what its delegator may do: narrowing is the "
+        "intersection, an action is allowed only when every level of the stack allows it, a deny "
+        "at any level blocks whatever the approval, and going past max_depth or max_calls is a "
+        "BLOCK (property tests and a stack state machine, 60 generated cases each).",
+        tests=[
+            "tests/test_delegated_scope.py::test_p1_narrow_is_the_intersection",
+            "tests/test_delegated_scope.py::test_p2_narrow_never_widens",
+            "tests/test_delegated_scope.py::test_p3_a_level_never_lowers_the_verdict",
+            "tests/test_delegated_scope.py::test_allowed_in_enforce_implies_allowed_without_the_extra_level",
+            "tests/test_delegated_scope.py::test_p4_a_deny_at_any_level_blocks_whatever_the_approval",
+            "tests/test_delegated_scope.py::test_p5_beyond_max_depth_everything_is_blocked",
+            "tests/test_delegated_scope.py::test_p6_decisions_never_exceed_max_calls_at_any_level",
+            "tests/test_delegated_scope.py::test_p7_is_within_is_a_partial_order",
+            "tests/test_delegated_scope.py::test_stack_state_machine_agrees_with_the_model",
+        ],
+        docs=["docs/concepts/delegated-scope.md"],
+    ),
+    Claim(
+        "delegated-scope-reaches-members",
+        "A team member with its own enforcing gate is blocked outside the scope given to it, "
+        "with the axiom name scope and the tool not run, while the team's own gate is in shadow "
+        "(sync and async); approving a delegation does not approve what the member does.",
+        tests=[
+            "tests/test_team_workflow.py::test_scope_blocks_a_member_with_its_own_enforcing_gate_under_a_shadow_team",
+            "tests/test_team_workflow.py::test_approving_a_delegation_does_not_approve_what_the_member_does",
+            "tests/test_team_workflow.py::test_a_team_without_a_scope_records_exactly_what_it_did_before",
+        ],
+        docs=["docs/concepts/delegated-scope.md", "docs/known-limits.md"],
+    ),
+    Claim(
+        "team-kill-switch-reaches-members",
+        "The kill-switch of a team's gate stops the tool calls of its members, whatever gate "
+        "the members use.",
+        tests=[
+            "tests/test_team_workflow.py::test_team_kill_switch_reaches_members_whatever_gate_they_use",
+            "tests/test_team_workflow.py::test_the_team_kill_switch_stops_a_member_whose_own_gate_is_in_shadow",
+        ],
+    ),
+    Claim(
         "audit-signing",
         "Roadmap: signed audit records and an external anchor for the chain head. Not implemented.",
         docs=["docs/known-limits.md"],

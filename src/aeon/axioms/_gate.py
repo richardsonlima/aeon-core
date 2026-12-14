@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast, overload
 
 from aeon._util import new_id, utc_now_iso
+from aeon.axioms import _scope
 from aeon.axioms._types import (
     Action,
     ActionBlocked,
@@ -252,6 +253,7 @@ class Gate:
         t0 = time.perf_counter_ns()
         mode = self.mode
         try:
+            mode = _scope.effective_mode(mode, _scope.active_frames())
             decision = self._decide(action, mode, t0)
         except Exception as exc:  # the gate itself failed: fail closed when enforcing
             decision = self._failed_decision(action, mode, t0, exc)
@@ -270,7 +272,7 @@ class Gate:
         """BLOCK decision for an internal gate error; enforced when enforcing or killed."""
         self._count("gate_errors")
         logger.warning("gate error while deciding %r: %r", action.tool, exc, exc_info=True)
-        enforce = mode is Mode.ENFORCE or self.kill_switch.engaged
+        enforce = mode is Mode.ENFORCE or self.kill_switch.engaged or _scope.stack_killed()
         findings = [Finding("gate", Level.BLOCK, f"gate error: {exc!r}")]
         decision_id = new_id()
         if enforce:
@@ -317,7 +319,7 @@ class Gate:
                 findings.append(budget_finding)
 
         verdict = max((f.level for f in findings), default=Level.GO)
-        killed = self.kill_switch.engaged
+        killed = self.kill_switch.engaged or _scope.stack_killed()
         enforced = mode is Mode.ENFORCE or killed
         allowed = True
         entered_safe = False
@@ -352,14 +354,21 @@ class Gate:
         )
 
     def _preflight(self, action: Action, mode: Mode, findings: list[Finding]) -> None:
-        """Append kill-switch and Safe State blocks to ``findings`` before axioms run."""
+        """Append kill-switch, Safe State and delegated-scope blocks before axioms run.
+
+        ``mode`` is the effective mode: the strictest of the gate and the open scopes.
+        """
+        frames = _scope.active_frames()
         if self.kill_switch.engaged:
             findings.append(Finding("kill-switch", Level.BLOCK, self.kill_switch.reason or ""))
+        for ks in _scope.engaged_kill_switches(self.kill_switch, frames):
+            findings.append(Finding("kill-switch", Level.BLOCK, ks.reason or ""))
         held = self._safe.get(action.agent)
         if held is not None and mode is Mode.ENFORCE:
             findings.append(
                 Finding("safe-state", Level.BLOCK, f"agent in Safe State: {held.reason}")
             )
+        findings.extend(_scope.scope_findings(action, frames))
 
     def _enter_safe_state(
         self, action: Action, findings: list[Finding], decision_id: str
