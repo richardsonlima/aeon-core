@@ -28,7 +28,7 @@ Todo registro `decision` também diz de onde a ação veio. Os campos são escri
 
 | Campo | Significado |
 |---|---|
-| `boundary` | `local`, `mcp`, `subagent` ou `a2a`. Uma ação decidida dentro de um [escopo delegado](delegated-scope.md) e não marcada de outra forma é registrada como `subagent`. Hoje o código usa `local` e `subagent`; `mcp` e `a2a` são valores aceitos que nada define ainda. |
+| `boundary` | `local`, `mcp`, `subagent` ou `a2a`. Uma ação decidida dentro de um [escopo delegado](delegated-scope.md) e não marcada de outra forma é registrada como `subagent`. O código usa `local` e `subagent`; `mcp` e `a2a` só vêm de quem chama de fora e os declara. |
 | `originator` | O agente na raiz da cadeia. |
 | `principal` | Quem pediu a execução, se quem chama definiu `Origin(principal=...)`. Registrado como `sha256:<digest>`, a menos que o gate use `Gate(include_principal=True)`; `null` quando nenhum foi definido. |
 | `parent_decision_id` | A decisão que abriu este nível, `null` na raiz. |
@@ -37,9 +37,12 @@ Todo registro `decision` também diz de onde a ação veio. Os campos são escri
 | `depth` | Quantos saltos levam até aqui, contando os que saíram de `chain`. |
 | `truncated` | `true` só quando saltos foram descartados de `chain`. |
 | `scope_sha256` | Digest dos escopos delegados abertos na decisão, `null` fora de um. |
+| `chain_declared` | `true` só quando quem chama de fora enviou a cadeia (veja abaixo). Ela não é conferida. |
 | `remote` | Sempre `null`. Reservado para MCP e A2A. |
 
 A cadeia vem do contexto: enquanto uma ferramenta roda depois de uma decisão permitida (por `enforce`, um `ToolBox` ou o loop do agente), toda ação decidida dentro dela, por qualquer gate, aponta para essa decisão. Dois gates que decidem o mesmo agente e a mesma ferramenta em sequência não somam um salto. Uma ação bloqueada nunca vira pai, porque a ferramenta dela não roda.
+
+Quem chama de fora pode declarar uma cadeia própria: `POST /v1/actions/evaluate` e a ferramenta MCP `aeon_check_action` aceitam `boundary` e `origin` (veja [Runtime](../guides/runtime.md#declarar-uma-cadeia-de-delegacao)). O registro então leva esses valores e `chain_declared: true`, e também as ações decididas depois, no mesmo processo, sob essa decisão. O gate registra a cadeia como foi enviada e nunca a confere: quem chama pode mentir, e um `decision_id` não conferido pode apontar para uma decisão que nunca existiu.
 
 Um registro `result` leva o `decision_id` a que pertence. Um `Team` também grava registros `delegation.start` e `delegation.end` pelo seu gate, com `agent`, `by`, `parent_decision_id` e `chain_id`; o de fim soma `status`, que é `error` quando o membro levantou uma exceção.
 
@@ -115,6 +118,7 @@ aeon audit keygen --out /etc/aeon/audit.key   # 32 bytes aleatórios em hex, mod
 path = ".aeon/audit.jsonl"
 key_file = "/etc/aeon/audit.key"   # ou AEON_AUDIT_KEY_FILE
 require_key = true                 # recusa iniciar sem a chave
+protect_key = true                 # bloqueia chamadas de ferramenta que citam o arquivo da chave
 ```
 
 No código: `AuditLog(caminho, key=load_key(caminho_da_chave))`. Com chave:
@@ -124,6 +128,10 @@ No código: `AuditLog(caminho, key=load_key(caminho_da_chave))`. Com chave:
 - se um log selado com chave é reaberto sem ela, o log grava um registro `audit.key_missing` e registra um erro. A verificação estrita falha nesse registro, então o período sem chave aparece.
 
 O MAC é calculado na thread de escrita, fora do caminho de decisão.
+
+Para impedir que uma chamada de ferramenta cite o arquivo da chave, acrescente `protect_key = true` em `[aeon.audit]` (padrão `false`, exige `key_file`; sem ele a configuração é rejeitada). O gate montado a partir da configuração ganha então a regra `protect_audit_key` (`protect_paths`, nível `BLOCK`), que bloqueia toda ação cujos argumentos de texto resolvem para o arquivo da chave ou contêm o nome dele, como `cat .aeon/audit.key` num comando de shell. A aprovação não a levanta, e ela funciona mesmo com o log de auditoria desligado. É sintática: uma ferramenta que monta o caminho por conta própria, ou um comando que escreve o nome de outro jeito, não é pega, e código no processo do agente ainda pode ler o arquivo ([limite conhecido 37](../known-limits.md)).
+
+O `aeon doctor` avisa quando o arquivo da chave pode ser lido pelo grupo ou por outros usuários (POSIX) e sugere `chmod 600 <caminho>`. Se o `aeon audit keygen` não consegue gravar a chave, ele remove o arquivo, então nenhuma chave vazia fica para trás.
 
 ## Âncoras
 

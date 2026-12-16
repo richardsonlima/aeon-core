@@ -19,6 +19,9 @@ include_args = false             # true records raw tool arguments in the audit 
 [aeon.audit]
 path = ".aeon/audit.jsonl"       # or "sqlite:.aeon/audit.db", "memory", or "off"
 fsync = false                    # true makes each batch durable before the writer continues
+# key_file = "/etc/aeon/audit.key"   # seals records with an HMAC key (AEON_AUDIT_KEY_FILE)
+# require_key = true             # refuse to start without the key
+# protect_key = true             # block tool calls that name the key file; needs key_file
 
 [aeon.budget]                    # every key of Budget, see below
 baseline_n = 50

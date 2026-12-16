@@ -19,6 +19,9 @@ include_args = false             # true grava os argumentos brutos das ferrament
 [aeon.audit]
 path = ".aeon/audit.jsonl"       # ou "sqlite:.aeon/audit.db", "memory" ou "off"
 fsync = false                    # true torna cada lote durável antes de a escrita continuar
+# key_file = "/etc/aeon/audit.key"   # sela os registros com uma chave HMAC (AEON_AUDIT_KEY_FILE)
+# require_key = true             # recusa iniciar sem a chave
+# protect_key = true             # bloqueia chamadas de ferramenta que citam o arquivo da chave; exige key_file
 
 [aeon.budget]                    # toda chave de Budget, veja abaixo
 baseline_n = 50

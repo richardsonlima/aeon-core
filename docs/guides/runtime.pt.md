@@ -31,6 +31,23 @@ curl -s -X POST localhost:8787/v1/actions/evaluate \
 
 Em shadow o veredito é `BLOCK` e `allowed` continua `true`. Seu agente roda a ferramenta e depois informa como foi com `POST /v1/actions/result`, para a baseline ver. Em enforce o seu cliente precisa respeitar `allowed: false`. A lista completa está na [referência da API HTTP](../reference/http-api.md).
 
+## Declarar uma cadeia de delegação
+
+> Ainda não lançado: está na `main`, não no PyPI.
+
+Se quem chama é um subagente, ele pode dizer quem o enviou. `POST /v1/actions/evaluate` aceita mais dois campos opcionais: `boundary` (`local`, `mcp`, `subagent` ou `a2a`; padrão `local`) e `origin`.
+
+```json
+{"tool": "send_email", "agent": "mailer", "boundary": "subagent",
+ "origin": {"originator": "planner",
+            "chain": [{"agent": "planner", "decision_id": "e9525a0d870f41f1975e69510c6127af", "tool": "delegate_to_mailer"}],
+            "principal": "user-42"}}
+```
+
+`origin` é um objeto com `originator`, `chain` (uma lista de `{agent, decision_id, tool}`, no máximo 16 saltos), `chain_id`, `principal` e `depth`. Toda chave é opcional e toda string tem de 1 a 256 caracteres. Qualquer outra coisa, inclusive uma chave desconhecida ou um `boundary` desconhecido, recebe 422. Um `decision_id` de uma resposta anterior do evaluate serve como salto: liga as chamadas de um subagente à decisão que o iniciou.
+
+O registro da decisão no log de auditoria leva esses valores e `chain_declared: true`. O gate registra a cadeia como foi enviada e nunca a confere, então quem chama pode mentir; veja o [limite conhecido 33](../known-limits.md). A resposta mantém o formato. Quem chama sem `origin` é registrado como raiz. A ferramenta MCP `aeon_check_action` aceita os mesmos dois campos.
+
 ## MCP
 
 `aeon runtime mcp` serve o gate por MCP em stdio, com as ferramentas `aeon_check_action`, `aeon_status`, `aeon_audit_verify` e `aeon_run_campaign` ([referência](../reference/mcp.md)). `aeon docs mcp` serve esta documentação a um agente de código.

@@ -35,6 +35,7 @@ class Config:
     fsync: bool = False
     audit_key_file: str | None = None
     audit_require_key: bool = False
+    audit_protect_key: bool = False
     include_args: bool = False
     axioms: list[str] = field(default_factory=list)
     budget: dict[str, Any] = field(default_factory=dict)
@@ -75,6 +76,7 @@ class Config:
             "fsync": self.fsync,
             "audit_key_file": self.audit_key_file,
             "audit_require_key": self.audit_require_key,
+            "audit_protect_key": self.audit_protect_key,
             "include_args": self.include_args,
             "axioms": list(self.axioms),
             "budget": dict(self.budget),
@@ -170,6 +172,7 @@ def _apply_audit(cfg: Config, audit: Any) -> None:
         if audit.get("key_file"):
             cfg.audit_key_file = str(audit["key_file"])
         cfg.audit_require_key = bool(audit.get("require_key", cfg.audit_require_key))
+        cfg.audit_protect_key = bool(audit.get("protect_key", cfg.audit_protect_key))
 
 
 def _apply(cfg: Config, section: Mapping[str, Any], src: str) -> None:
@@ -218,6 +221,16 @@ def load_axiom_file(path: str | os.PathLike[str]) -> list[AxiomSpec]:
     return list(reg.snapshot())
 
 
+def _protect_key(cfg: Config, registry: AxiomRegistry) -> None:
+    """Add the rule that blocks any action naming the audit key file."""
+    from aeon.axioms.builtin import protect_paths
+
+    key_path = cfg.audit_key_path()
+    if key_path is None:
+        raise ConfigError("[aeon.audit] protect_key = true needs a key_file to protect")
+    registry.add(protect_paths([key_path], name="protect_audit_key"))
+
+
 def build_gate(cfg: Config, *, axioms: AxiomRegistry | None = None) -> Gate:
     """Build a Gate from config: mode, audit log, budget monitor and axiom files."""
     from aeon.audit import AuditLog, load_key
@@ -243,6 +256,8 @@ def build_gate(cfg: Config, *, axioms: AxiomRegistry | None = None) -> Gate:
             cfg.audit_location(), fsync=cfg.fsync, key=key, require_key=cfg.audit_require_key
         )
         atexit.register(audit.close)
+    if cfg.audit_protect_key:
+        _protect_key(cfg, registry)
     monitor = Monitor(Budget.from_mapping(cfg.budget)) if cfg.budget else Monitor()
     return Gate(
         registry, mode=cfg.mode, audit=audit, monitor=monitor, include_args=cfg.include_args

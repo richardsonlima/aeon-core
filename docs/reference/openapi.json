@@ -828,6 +828,24 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Context"
+          },
+          "boundary": {
+            "type": "string",
+            "maxLength": 16,
+            "title": "Boundary",
+            "default": "local"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
           }
         },
         "type": "object",

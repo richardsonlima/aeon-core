@@ -40,6 +40,7 @@ from aeon.runtime._common import (
     InvalidRequest,
     action_from,
     build_campaign,
+    declared_origin,
     readable_audit,
     status_doc,
 )
@@ -295,6 +296,8 @@ class EvaluateIn(BaseModel):
     agent: str = Field(default="default", min_length=1, max_length=256)
     approved: bool = False
     context: dict[str, Any] = Field(default_factory=dict)
+    boundary: str = Field(default="local", max_length=16)
+    origin: dict[str, Any] | None = None
 
 
 class ResultIn(BaseModel):
@@ -471,7 +474,18 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
 
     @api.post("/actions/evaluate")
     def evaluate(body: EvaluateIn) -> dict[str, Any]:
-        action = action_from(body.tool, body.args, body.agent, body.approved, body.context)
+        try:
+            action = action_from(
+                body.tool,
+                body.args,
+                body.agent,
+                body.approved,
+                body.context,
+                boundary=body.boundary,
+                origin=declared_origin(body.origin, body.agent),
+            )
+        except InvalidRequest as exc:
+            raise bad(exc) from None
         return g.decide(action).to_record(include_args=g.include_args)
 
     @api.post("/actions/result")

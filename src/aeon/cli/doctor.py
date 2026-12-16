@@ -139,8 +139,18 @@ def _check_audit_key(cfg: Any) -> list[Check]:
         return [_c("audit key", "warn", "no audit key: records are hash-chained only", hint)]
     try:
         kid = key_id(load_key(path))
+        loose = os.name == "posix" and path.stat().st_mode & 0o077
     except (OSError, ValueError) as exc:
         return [_c("audit key", "fail", f"cannot load {path}: {exc}", "check key_file")]
+    if loose:
+        return [
+            _c(
+                "audit key",
+                "warn",
+                f"{path} (kid {kid}) can be read by other users",
+                f"chmod 600 {path}",
+            )
+        ]
     return [_c("audit key", "ok", f"{path} (kid {kid})")]
 
 

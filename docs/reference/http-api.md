@@ -10,7 +10,7 @@ The local runtime (`aeon runtime start`, alias `aeon serve`) serves this API. It
 |---|---|---|---|---|
 | GET | `/health` | Liveness. Always `{"status": "ok"}`. | none |  |
 | GET | `/version` | Runtime version. | none |  |
-| POST | `/v1/actions/evaluate` | Ask the gate to decide an action. Returns the decision record. The action is not executed. | Bearer | `tool`: string, `args`?: object, `agent`?: string, `approved`?: boolean, `context`?: object |
+| POST | `/v1/actions/evaluate` | Ask the gate to decide an action. Returns the decision record. The action is not executed. | Bearer | `tool`: string, `args`?: object, `agent`?: string, `approved`?: boolean, `context`?: object, `boundary`?: string, `origin`?: object/null |
 | POST | `/v1/actions/result` | Report the outcome of an action that ran (latency, ok, tokens, cost) so the baseline and the audit log see it. | Bearer | `action_id`?: string/null, `tool`: string, `agent`?: string, `latency_ms`: number, `ok`?: boolean, `tokens`?: integer/null, `cost`?: number/null |
 | GET | `/v1/status` | Mode, axioms, kill-switch, Safe States, counters, budget and audit health. | Bearer |  |
 | GET | `/v1/policies` | List axioms and whether each is enabled. | Bearer |  |

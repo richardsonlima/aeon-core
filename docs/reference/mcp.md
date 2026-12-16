@@ -12,7 +12,7 @@ Builds a gate from your config and exposes four tools. Add it to an MCP client:
 
 | Tool | Arguments | What it does |
 |---|---|---|
-| `aeon_check_action` | `tool` (required), `args` (object), `agent`, `approved` | Asks the gate whether the action may run. Returns the decision record. **The action is not executed.** |
+| `aeon_check_action` | `tool` (required), `args` (object), `agent`, `approved`, `boundary` (`local`, `mcp`, `subagent` or `a2a`), `origin` (object) | Asks the gate whether the action may run. Returns the decision record. **The action is not executed.** `boundary` and `origin` declare a delegation chain; it is recorded with `chain_declared: true` and never verified (see [Runtime](../guides/runtime.md#declare-a-delegation-chain)). |
 | `aeon_status` | none | Mode, kill-switch, Safe States, counters, budget per agent, and audit health. |
 | `aeon_audit_verify` | `expect_head` (optional hash) | Verifies the hash chain of the audit log. |
 | `aeon_run_campaign` | `target` (required fault name or campaign file name), `runs`, `controls`, `seed`, `blast_radius` | Runs a chaos campaign against the simulated agent and returns the summary, checks and unfavourable results. Capped at 1000 runs and 1000 steps; the blast radius ceiling in your config applies; file paths are not accepted. |
