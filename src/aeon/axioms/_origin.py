@@ -63,6 +63,7 @@ def _child_origin(parent: Action, parent_decision: str) -> Origin:
         chain_id=base.chain_id or parent_decision,
         principal=base.principal,
         depth=(base.depth or 0) + 1,
+        declared=base.declared,
     )
 
 

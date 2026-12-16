@@ -21,6 +21,7 @@ from aeon.runtime._common import (
     action_from,
     build_campaign,
     campaign_summary,
+    declared_origin,
     readable_audit,
     status_doc,
 )
@@ -285,6 +286,15 @@ class McpServer(JsonRpcServer):
                         "args": {"type": obj},
                         "agent": {"type": "string"},
                         "approved": {"type": "boolean"},
+                        "boundary": {
+                            "type": "string",
+                            "enum": ["local", "mcp", "subagent", "a2a"],
+                        },
+                        "origin": {
+                            "type": obj,
+                            "description": "delegation chain declared by the caller; "
+                            "recorded, never verified",
+                        },
                     },
                     "required": ["tool"],
                 },
@@ -329,12 +339,18 @@ class McpServer(JsonRpcServer):
         raw_args = args.get("args", {})
         if not isinstance(raw_args, dict):
             raise ToolError("'args' must be an object")
-        action = action_from(
-            str_arg(args, "tool"),
-            raw_args,
-            str_arg(args, "agent", "default"),
-            bool(args.get("approved", False)),
-        )
+        agent = str_arg(args, "agent", "default")
+        try:
+            action = action_from(
+                str_arg(args, "tool"),
+                raw_args,
+                agent,
+                bool(args.get("approved", False)),
+                boundary=str_arg(args, "boundary", "local"),
+                origin=declared_origin(args.get("origin"), agent),
+            )
+        except InvalidRequest as exc:
+            raise ToolError(str(exc)) from None
         return self.gate.decide(action).to_record(include_args=self.gate.include_args)
 
     def _status(self, _args: dict[str, Any]) -> dict[str, Any]:

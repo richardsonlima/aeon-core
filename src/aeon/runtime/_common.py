@@ -7,7 +7,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from aeon.axioms import Action, Gate
+from aeon.axioms import Action, Gate, Hop, Origin
+from aeon.axioms._origin import MAX_CHAIN
+from aeon.axioms._types import BOUNDARIES
 from aeon.config import Config
 
 MAX_RUNS = 1000
@@ -27,13 +29,83 @@ def action_from(
     agent: str = "default",
     approved: bool = False,
     context: Mapping[str, Any] | None = None,
+    *,
+    boundary: str = "local",
+    origin: Origin | None = None,
 ) -> Action:
+    if boundary not in BOUNDARIES:
+        raise InvalidRequest(f"unknown boundary {boundary!r}; expected one of {sorted(BOUNDARIES)}")
     return Action(
         tool=tool,
         args=dict(args or {}),
         agent=agent,
         approved=approved,
         context=dict(context or {}),
+        boundary=boundary,
+        origin=origin,
+    )
+
+
+_ORIGIN_KEYS = frozenset({"originator", "chain", "chain_id", "principal", "depth"})
+_MAX_FIELD = 256
+
+
+def _text(raw: Mapping[str, Any], key: str, *, required: bool = False) -> str | None:
+    value = raw.get(key)
+    if value is None and not required:
+        return None
+    if not isinstance(value, str) or not value or len(value) > _MAX_FIELD:
+        raise InvalidRequest(f"origin: {key!r} must be a string of 1 to {_MAX_FIELD} characters")
+    return value
+
+
+def declared_origin(raw: Any, agent: str) -> Origin | None:
+    """The delegation chain a remote caller declares for its action, or ``None``.
+
+    ``raw`` is ``{"originator", "chain": [{"agent", "decision_id", "tool"}], "chain_id",
+    "principal", "depth"}``, every key optional. The result is marked ``declared``: the
+    gate records it as sent and never checks it.
+
+    Raises:
+        InvalidRequest: ``raw`` is not an object, has unknown keys, more than 16 hops or
+            a field of the wrong type or size.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise InvalidRequest("'origin' must be an object")
+    unknown = sorted(str(k) for k in raw if k not in _ORIGIN_KEYS)
+    if unknown:
+        raise InvalidRequest(f"origin: unknown keys {', '.join(unknown)}")
+    chain_raw = raw.get("chain")
+    if chain_raw is None:
+        chain_raw = []
+    if not isinstance(chain_raw, list) or len(chain_raw) > MAX_CHAIN:
+        raise InvalidRequest(f"origin: 'chain' must be a list of at most {MAX_CHAIN} hops")
+    hops: list[Hop] = []
+    for hop in chain_raw:
+        if not isinstance(hop, Mapping) or set(hop) != {"agent", "decision_id", "tool"}:
+            raise InvalidRequest("origin: each hop is {agent, decision_id, tool}")
+        hops.append(
+            Hop(
+                str(_text(hop, "agent", required=True)),
+                str(_text(hop, "decision_id", required=True)),
+                str(_text(hop, "tool", required=True)),
+            )
+        )
+    depth = raw.get("depth")
+    if depth is not None and (
+        not isinstance(depth, int) or isinstance(depth, bool) or not len(hops) <= depth <= 10_000
+    ):
+        raise InvalidRequest("origin: 'depth' must be an integer, at least the number of hops")
+    originator = _text(raw, "originator") or (hops[0].agent if hops else agent)
+    return Origin(
+        originator,
+        tuple(hops),
+        chain_id=_text(raw, "chain_id"),
+        principal=_text(raw, "principal"),
+        depth=depth,
+        declared=True,
     )
 
 

@@ -88,6 +88,8 @@ class Origin:
         principal: Who asked for the run (a user or a session), if the caller says so.
             Recorded as a sha256 digest unless the gate sets ``include_principal``.
         depth: How many hops lead to this action. Defaults to ``len(chain)``.
+        declared: The chain was sent by a remote caller (the runtime endpoint or the MCP
+            server) and not observed by this process. It is recorded, never verified.
     """
 
     originator: str
@@ -95,6 +97,7 @@ class Origin:
     chain_id: str | None = None
     principal: str | None = None
     depth: int | None = None
+    declared: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "chain", tuple(self.chain))
@@ -253,6 +256,8 @@ class Decision:
         }
         if origin.truncated:
             fields["truncated"] = True
+        if origin.declared:
+            fields["chain_declared"] = True
         return fields
 
 
