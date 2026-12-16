@@ -6,11 +6,14 @@ values, never at the meaning of free text (see docs/known-limits.md).
 
 from __future__ import annotations
 
+import os
 import re
 import threading
 import time
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Mapping
+from pathlib import Path
+from typing import Any
 
 from aeon.axioms._gate import AxiomSpec
 from aeon.axioms._types import Action, Level, Violation
@@ -126,4 +129,89 @@ def require_approval(tools: Iterable[str], *, name: str = "require_approval") ->
     return AxiomSpec(name, rule, Level.LIMIT, tools=needed, description="require approval")
 
 
-__all__ = ["allow_tools", "deny_arg_pattern", "deny_tools", "rate_limit", "require_approval"]
+MAX_SCANNED_STRINGS = 1024
+"""How many strings :func:`protect_paths` looks at per action; more is a violation."""
+
+
+def _strings(value: Any, depth: int = 0) -> Iterator[str]:
+    """Strings, paths and bytes in ``value``, with mapping keys, a few levels deep."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, os.PathLike):
+        yield str(os.fspath(value))
+    elif isinstance(value, (bytes, bytearray)):
+        yield bytes(value).decode("utf-8", "surrogateescape")
+    elif depth < 4 and isinstance(value, Mapping):
+        for key, item in value.items():
+            yield from _strings(key, depth + 1)
+            yield from _strings(item, depth + 1)
+    elif depth < 4 and isinstance(value, (list, tuple, set, frozenset)):
+        for item in value:
+            yield from _strings(item, depth + 1)
+
+
+def _fold(path: str) -> str:
+    return os.path.normcase(path).casefold()
+
+
+def _same_file(text: str, targets: list[Path]) -> bool:
+    """Whether ``text``, read as a path, is one of ``targets`` (any case, links resolved)."""
+    if len(text) > 4096 or "\0" in text or not any(c in text for c in "/\\~"):
+        return False
+    try:
+        candidate = Path(text).expanduser().resolve()
+        if any(_fold(str(candidate)) == _fold(str(t)) for t in targets):
+            return True
+        return candidate.exists() and any(
+            t.exists() and os.path.samefile(candidate, t) for t in targets
+        )
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def protect_paths(
+    paths: Iterable[str | os.PathLike[str]],
+    *,
+    level: Level | str = Level.BLOCK,
+    name: str = "protect_paths",
+) -> AxiomSpec:
+    """Object to any action whose arguments name one of ``paths``.
+
+    Arguments are scanned as text: strings, paths and bytes, also inside lists and
+    mappings (keys included) down to four levels. One matches when it contains the
+    file's name in any letter case (names of at least 6 characters, so
+    ``cat .aeon/audit.key`` in a shell command matches), or when it is a path with a
+    separator that resolves to the same file, through links and in any case. An action
+    with more than 1024 strings to scan is a violation. Approval does not lift it.
+
+    It is syntactic: a tool that builds the path itself, a bare name of a link to the
+    file, or a command that spells the name another way is not caught. Paths are
+    resolved when the rule is built, so pass absolute paths if the process changes its
+    working directory. Meant for files the agent must never read, such as the audit key.
+    """
+    targets = [Path(p).expanduser().resolve() for p in paths]
+    names = [t.name.casefold() for t in targets if len(t.name) >= 6]
+
+    def rule(action: Action) -> bool | str:
+        scanned = 0
+        for key, value in action.args.items():
+            for text in _strings(value):
+                scanned += 1
+                if scanned > MAX_SCANNED_STRINGS:
+                    return f"more than {MAX_SCANNED_STRINGS} argument strings to check"
+                folded = text.casefold()
+                if any(n in folded for n in names) or _same_file(text, targets):
+                    return f"argument {str(key)!r} names a protected file"
+        return True
+
+    return AxiomSpec(name, rule, Level.parse(level), description="protect listed files")
+
+
+__all__ = [
+    "allow_tools",
+    "deny_arg_pattern",
+    "deny_tools",
+    "protect_paths",
+    "rate_limit",
+    "require_approval",
+]

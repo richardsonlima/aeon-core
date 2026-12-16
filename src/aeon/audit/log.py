@@ -112,8 +112,13 @@ def write_key(path: str | os.PathLike[str]) -> bytes:
     """
     key = os.urandom(32)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(key.hex() + "\n")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(key.hex() + "\n")
+    except BaseException:
+        with contextlib.suppress(OSError):  # never leave an empty or partial key behind
+            os.unlink(path)
+        raise
     return key
 
 
