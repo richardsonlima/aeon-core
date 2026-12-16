@@ -51,6 +51,7 @@ from aeon.axioms.builtin import (
     allow_tools,
     deny_arg_pattern,
     deny_tools,
+    protect_paths,
     rate_limit,
     require_approval,
 )
@@ -59,10 +60,13 @@ no_delete = deny_tools(["delete_file"], unless_approved=True)  # BLOCK
 only_these = allow_tools(["read_file", "search_docs"])  # BLOCK para qualquer outra ferramenta
 no_secrets = deny_arg_pattern(r"AKIA[0-9A-Z]{16}", level="BLOCK")  # regex sobre args de texto
 deploys = require_approval(["deploy"])  # LIMIT sem aprovação
+keep_out = protect_paths([".aeon/audit.key"])  # BLOCK, a aprovação não levanta
 slow_down = rate_limit(30, 60, tools=["send_email"])  # LIMIT após 30 chamadas em 60 s
 ```
 
 `rate_limit` usa tempo de relógio e conta decisões, então uma chamada negada também conta. É inadequado para um agente simulado rápido: as campanhas o deixam de fora de propósito.
+
+`protect_paths` (ainda não lançada: está na `main`, não no PyPI) bloqueia toda ação cujos argumentos (strings, caminhos e bytes, também dentro de listas e mapeamentos, chaves incluídas, até quatro níveis) contêm o nome de um arquivo listado em qualquer caixa, ou são um caminho que resolve para o arquivo, seguindo links. Nomes com menos de 6 caracteres só casam como caminho. `cat .aeon/audit.key` num comando de shell casa. Uma ação com mais de 1024 strings para checar é bloqueada. A aprovação não a levanta. É sintática: uma ferramenta que monta o caminho por conta própria, ou um comando que escreve o nome de outro jeito, não é pega. `[aeon.audit] protect_key = true` a adiciona para a chave de auditoria.
 
 ## Carregar de um arquivo
 

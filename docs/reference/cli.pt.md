@@ -207,6 +207,20 @@ usage: aeon audit anchor [-h] [--json] [--file FILE] [--key-file KEY_FILE] [--un
 | `--unkeyed-prefix` |  |  |
 | `-o`, `--output` |  | also append the anchor to this file |
 
+### `aeon audit chain`
+
+show the delegation path to a decision
+
+```text
+usage: aeon audit chain [-h] [--json] [--file FILE] ref
+```
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `--json` |  | print JSON |
+| `ref` |  | a decision_id or action_id |
+| `--file` |  | audit log (default: from config) |
+
 ### `aeon audit tail`
 
 show the last records

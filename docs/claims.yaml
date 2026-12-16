@@ -78,6 +78,14 @@ claims:
       - "tests/test_audit_mac.py::test_forged_anchor_mac_is_detected"
       - "tests/test_audit_mac.py::test_anchor_only_after_a_successful_append"
       - "docs/concepts/audit-chain.md"
+  - id: audit-key-protected-from-tools
+    text: "With `protect_key = true`, a tool call whose arguments name the audit key file is blocked, approved or not."
+    status: "implemented"
+    last_checked: "2026-12-16"
+    evidence:
+      - "tests/test_declared_chain.py::test_protect_key_in_config_guards_the_key_file"
+      - "tests/test_declared_chain.py::test_protect_paths_blocks_any_argument_that_names_the_file"
+      - "docs/concepts/audit-chain.md"
   - id: audit-off-path
     text: "Audit writing happens on a background thread; a storage outage does not change decisions and is itself recorded once storage recovers."
     status: "implemented"

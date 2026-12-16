@@ -12,7 +12,7 @@ Monta um gate a partir da sua configuração e expõe quatro ferramentas. Adicio
 
 | Ferramenta | Argumentos | O que faz |
 |---|---|---|
-| `aeon_check_action` | `tool` (obrigatório), `args` (objeto), `agent`, `approved` | Pergunta ao gate se a ação pode rodar. Devolve o registro da decisão. **A ação não é executada.** |
+| `aeon_check_action` | `tool` (obrigatório), `args` (objeto), `agent`, `approved`, `boundary` (`local`, `mcp`, `subagent` ou `a2a`), `origin` (objeto) | Pergunta ao gate se a ação pode rodar. Devolve o registro da decisão. **A ação não é executada.** `boundary` e `origin` declaram uma cadeia de delegação; ela é registrada com `chain_declared: true` e nunca conferida (veja [Runtime](../guides/runtime.md#declarar-uma-cadeia-de-delegacao)). |
 | `aeon_status` | nenhum | Modo, kill-switch, Safe States, contadores, orçamento por agente e saúde da auditoria. |
 | `aeon_audit_verify` | `expect_head` (hash opcional) | Verifica a cadeia de hashes do log de auditoria. |
 | `aeon_run_campaign` | `target` (obrigatório, nome de falha ou de arquivo de campanha), `runs`, `controls`, `seed`, `blast_radius` | Roda uma campanha de caos contra o agente simulado e devolve resumo, verificações e resultados desfavoráveis. Limitada a 1000 execuções e 1000 passos; o teto de raio de impacto da sua configuração vale; caminhos de arquivo não são aceitos. |

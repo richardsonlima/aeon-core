@@ -28,7 +28,7 @@ Every `decision` record also says where the action came from. The fields are wri
 
 | Field | Meaning |
 |---|---|
-| `boundary` | `local`, `mcp`, `subagent` or `a2a`. An action decided inside a [delegated scope](delegated-scope.md) and not marked otherwise is recorded as `subagent`. Today the code sets `local` and `subagent`; `mcp` and `a2a` are accepted values that nothing sets yet. |
+| `boundary` | `local`, `mcp`, `subagent` or `a2a`. An action decided inside a [delegated scope](delegated-scope.md) and not marked otherwise is recorded as `subagent`. The code sets `local` and `subagent`; `mcp` and `a2a` come only from a remote caller that declares them. |
 | `originator` | The agent at the root of the chain. |
 | `principal` | Who asked for the run, if the caller set `Origin(principal=...)`. Recorded as `sha256:<digest>` unless the gate was built with `Gate(include_principal=True)`; `null` when none was set. |
 | `parent_decision_id` | The decision that opened this level, `null` at the root. |
@@ -37,9 +37,12 @@ Every `decision` record also says where the action came from. The fields are wri
 | `depth` | How many hops lead here, counting the ones dropped from `chain`. |
 | `truncated` | `true` only when hops were dropped from `chain`. |
 | `scope_sha256` | Digest of the delegated scopes open at the decision, `null` outside one. |
+| `chain_declared` | `true` only when a remote caller sent the chain (see below). It is not checked. |
 | `remote` | Always `null`. Reserved for MCP and A2A. |
 
 The chain is built from the context: while a tool runs after an allowed decision (through `enforce`, a `ToolBox` or an agent loop), any action decided inside it, by any gate, points to that decision. Two gates that decide the same agent and tool in a row add no hop. A blocked action never becomes a parent, because its tool does not run.
+
+A remote caller can declare a chain of its own: `POST /v1/actions/evaluate` and the MCP tool `aeon_check_action` take `boundary` and `origin` (see [Runtime](../guides/runtime.md#declare-a-delegation-chain)). The record then carries those values and `chain_declared: true`, and so do the actions decided later in the same process under that decision. The gate records the chain as sent and never checks it: the caller can lie, and an unchecked `decision_id` can point at a decision that never happened.
 
 A `result` record carries the `decision_id` it belongs to. A `Team` also writes `delegation.start` and `delegation.end` records through its gate, with `agent`, `by`, `parent_decision_id` and `chain_id`; the end record adds `status`, which is `error` when the member raised.
 
@@ -115,6 +118,7 @@ aeon audit keygen --out /etc/aeon/audit.key   # 32 random bytes as hex, mode 060
 path = ".aeon/audit.jsonl"
 key_file = "/etc/aeon/audit.key"   # or AEON_AUDIT_KEY_FILE
 require_key = true                 # refuse to start without the key
+protect_key = true                 # block tool calls that name the key file
 ```
 
 In code: `AuditLog(path, key=load_key(path_to_key))`. With a key:
@@ -124,6 +128,10 @@ In code: `AuditLog(path, key=load_key(path_to_key))`. With a key:
 - if a log that was sealed with a key is reopened without one, the log writes an `audit.key_missing` record and logs an error. Strict verification fails at that record, so the period without the key shows up.
 
 The MAC is computed on the writer thread, off the decision path.
+
+To keep a tool call from naming the key file, add `protect_key = true` to `[aeon.audit]` (default `false`, needs `key_file`; without it the config is rejected). The gate built from the config then gets the rule `protect_audit_key` (`protect_paths`, level `BLOCK`), which blocks any action whose string arguments resolve to the key file or contain its name, such as `cat .aeon/audit.key` in a shell command. Approval does not lift it, and it works even when the audit log is off. It is syntactic: a tool that builds the path itself, or a command that spells the name another way, is not caught, and code in the agent's process can still read the file ([known limit 37](../known-limits.md)).
+
+`aeon doctor` warns when the key file can be read by group or others (POSIX) and suggests `chmod 600 <path>`. If `aeon audit keygen` cannot write the key, it removes the file, so no empty key is left behind.
 
 ## Anchors
 

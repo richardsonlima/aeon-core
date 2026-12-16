@@ -232,6 +232,16 @@ CLAIMS = [
         docs=["docs/concepts/audit-chain.md"],
     ),
     Claim(
+        "audit-key-protected-from-tools",
+        "With `protect_key = true`, a tool call whose arguments name the audit key file is "
+        "blocked, approved or not.",
+        tests=[
+            "tests/test_declared_chain.py::test_protect_key_in_config_guards_the_key_file",
+            "tests/test_declared_chain.py::test_protect_paths_blocks_any_argument_that_names_the_file",
+        ],
+        docs=["docs/concepts/audit-chain.md"],
+    ),
+    Claim(
         "audit-off-path",
         "Audit writing happens on a background thread; a storage outage "
         "does not change decisions and is itself recorded once storage recovers.",
