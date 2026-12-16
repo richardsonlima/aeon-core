@@ -68,6 +68,10 @@ with delegated(scope, agent=member.name, gate=team_gate):
 
 Without the block the resumed call is limited only by the member's own gate. The scope ignores approval, so an approved call outside the scope is still blocked.
 
+## In the audit log
+
+A delegation shows up in the log. Decisions a member takes inside a scope are recorded with `boundary: "subagent"` and a `scope_sha256` digest of the open scopes, and a `Team` writes `delegation.start` and `delegation.end` records around each member run. Each decision names its parent, so `aeon audit chain` rebuilds the path from a member's call back to the coordinator's decision. See [Delegation chain](audit-chain.md#delegation-chain).
+
 ## Limits
 
 The scope lives in the process and in the context that opened it. [Known limits](../known-limits.md) lists what it does not cover: calls that cross HTTP or MCP, threads a tool starts itself, a `SHADOW` gate that only records, the Safe State a BLOCK causes, and how a `Workflow` step sees it.

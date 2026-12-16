@@ -185,6 +185,16 @@ claims:
       - "tests/test_delegated_scope.py::test_p7_is_within_is_a_partial_order"
       - "tests/test_delegated_scope.py::test_stack_state_machine_agrees_with_the_model"
       - "docs/concepts/delegated-scope.md"
+  - id: audit-delegation-chain
+    text: "Every decision record names the decision that led to it and its root; `aeon audit chain` rebuilds the path from any decision to its root, and reports links that are not in the log."
+    status: "implemented"
+    last_checked: "2026-12-16"
+    evidence:
+      - "tests/test_delegation_chain.py::test_two_levels_of_delegation_trace_back_to_the_root"
+      - "tests/test_delegation_chain.py::test_a_team_records_the_chain_and_the_delegation_events"
+      - "tests/test_delegation_chain.py::test_trace_falls_back_to_the_hops_when_a_link_is_missing"
+      - "tests/test_delegation_chain.py::test_threads_lose_the_chain_unless_propagated"
+      - "docs/concepts/audit-chain.md"
   - id: delegated-scope-reaches-members
     text: "A team member with its own enforcing gate is blocked outside the scope given to it, with the axiom name scope and the tool not run, while the team's own gate is in shadow (sync and async); approving a delegation does not approve what the member does."
     status: "implemented"

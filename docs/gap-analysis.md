@@ -16,8 +16,8 @@ This page compares that goal with what the code does today. It is a diagnosis, n
 | Delegated scope that only narrows | None | No scope object, no monotonicity invariant, no property test | 0.8.0 |
 | Caller's limits apply down the chain | Partly: members and coordinator share a gate only when none of them is given one (all fall back to the process default gate). A gate passed to `Team` covers delegation calls only | The budget and envelope are keyed by agent name; a member's limits are its own, not a subset of its caller's | 0.8.0 |
 | Gate on A2A in and out | None | No adapter, no identity recording | 0.10.0 |
-| Identity and delegation chain in the log | Partly: each decision records `agent`, `verdict`, findings with the `axiom`, and the record's `prev` hash | No originator, no delegation chain, no boundary type, no schema version | 0.8.0 |
-| Reconstruct a delegation chain from the CLI | None | `aeon audit` has `verify`, `tail` and `export` only | 0.8.0 |
+| Identity and delegation chain in the log | Partly: each decision records `agent`, `verdict`, findings with the `axiom`, and the record's `prev` hash | No originator, no delegation chain, no boundary type, no schema version. *Update 2026-12-16: the delegation fields are in Unreleased (`main`), see [Audit chain](concepts/audit-chain.md#delegation-chain); the schema version is not.* | 0.8.0 |
+| Reconstruct a delegation chain from the CLI | None | `aeon audit` has `verify`, `tail` and `export` only. *Update 2026-12-16: `aeon audit chain` is in Unreleased (`main`).* | 0.8.0 |
 | Log that resists a full rewrite | Partly: a sha256 chain, plus `--expect-head` for truncation | A writer with file access can recompute every hash (known limit 9). No keyed MAC, no exportable checkpoint | 0.8.0 |
 | Shadow first | **Shipped.** `Gate` defaults to shadow; `aeon init` scaffolds shadow; guide `shadow-rollout` | No report that reads a shadow log and counts what would have been blocked per axiom, agent and boundary | 0.10.0 |
 | Threat model | `docs/security.md` covers Æon itself (assets, trust boundaries, six attackers); `docs/known-limits.md` | No rows for MCP, delegation, A2A, drift or the gate as a target; no planned-mitigation column | 0.10.0 |
@@ -47,7 +47,7 @@ Missing:
 
 Missing:
 
-- **Linking.** When a member runs, its own tool calls are decided as actions of the member's agent name. Nothing in those records says they happened inside a delegation, or which coordinator decision started it.
+- **Linking.** When a member runs, its own tool calls are decided as actions of the member's agent name. Nothing in those records says they happened inside a delegation, or which coordinator decision started it. *Update 2026-12-16: this is now recorded in Unreleased (`main`); see [Audit chain](concepts/audit-chain.md#delegation-chain).*
 - **Scope.** There is no object that says what a member may do, and so no rule that a delegation can only keep or narrow it. The acceptance test: a member that attempts an action outside its delegated scope gets BLOCK, even when its own baseline would rate the action normal.
 - **Depth.** A member can hold a tool that runs another team. There is no depth count and no limit.
 

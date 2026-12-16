@@ -16,8 +16,8 @@ Esta página compara essa meta com o que o código faz hoje. É um diagnóstico,
 | Escopo delegado que só estreita | Nenhum | Sem objeto de escopo, sem invariante de monotonicidade, sem teste de propriedade | 0.8.0 |
 | Limites de quem chama valem ao longo da cadeia | Em parte: membros e coordenador compartilham um gate só quando nenhum deles recebe um (todos usam o gate padrão do processo). Um gate passado ao `Team` cobre só as chamadas de delegação | O orçamento e o envelope são indexados pelo nome do agente; os limites de um membro são os dele, não um subconjunto dos de quem o chamou | 0.8.0 |
 | Gate em A2A, entrada e saída | Nenhum | Sem adaptador, sem registro de identidade | 0.10.0 |
-| Identidade e cadeia de delegação no log | Em parte: cada decisão registra `agent`, `verdict`, os achados com o `axiom` e o hash `prev` do registro | Sem originador, sem cadeia de delegação, sem tipo de fronteira, sem versão de esquema | 0.8.0 |
-| Reconstruir uma cadeia de delegação pela CLI | Nenhum | `aeon audit` tem apenas `verify`, `tail` e `export` | 0.8.0 |
+| Identidade e cadeia de delegação no log | Em parte: cada decisão registra `agent`, `verdict`, os achados com o `axiom` e o hash `prev` do registro | Sem originador, sem cadeia de delegação, sem tipo de fronteira, sem versão de esquema. *Atualização 2026-12-16: os campos de delegação estão no Unreleased (`main`), veja [Cadeia de auditoria](concepts/audit-chain.md#cadeia-de-delegacao); a versão de esquema não.* | 0.8.0 |
+| Reconstruir uma cadeia de delegação pela CLI | Nenhum | `aeon audit` tem apenas `verify`, `tail` e `export`. *Atualização 2026-12-16: `aeon audit chain` está no Unreleased (`main`).* | 0.8.0 |
 | Log que resiste a uma reescrita completa | Em parte: uma cadeia sha256, mais `--expect-head` contra truncamento | Quem tem acesso de escrita ao arquivo pode recalcular todos os hashes (limite conhecido 9). Sem MAC com chave, sem checkpoint exportável | 0.8.0 |
 | Shadow primeiro | **Entregue.** `Gate` usa shadow por padrão; `aeon init` gera shadow; guia `shadow-rollout` | Sem relatório que leia um log shadow e conte o que teria sido bloqueado por axioma, agente e fronteira | 0.10.0 |
 | Modelo de ameaças | `docs/security.md` cobre o próprio Æon (ativos, fronteiras de confiança, seis atacantes); `docs/known-limits.md` | Sem linhas para MCP, delegação, A2A, deriva ou o gate como alvo; sem coluna de mitigação planejada | 0.10.0 |
@@ -47,7 +47,7 @@ O que falta:
 
 O que falta:
 
-- **Vínculo.** Quando um membro roda, as chamadas de ferramenta dele são decididas como ações do nome de agente do membro. Nada nesses registros diz que aconteceram dentro de uma delegação, nem qual decisão do coordenador a iniciou.
+- **Vínculo.** Quando um membro roda, as chamadas de ferramenta dele são decididas como ações do nome de agente do membro. Nada nesses registros diz que aconteceram dentro de uma delegação, nem qual decisão do coordenador a iniciou. *Atualização 2026-12-16: isso agora é registrado no Unreleased (`main`); veja [Cadeia de auditoria](concepts/audit-chain.md#cadeia-de-delegacao).*
 - **Escopo.** Não há objeto que diga o que um membro pode fazer, e portanto nenhuma regra de que uma delegação só pode manter ou estreitar esse escopo. O teste de aceitação: um membro que tenta uma ação fora do escopo delegado recebe BLOCK, mesmo que a baseline dele classifique a ação como normal.
 - **Profundidade.** Um membro pode ter uma ferramenta que roda outro time. Não há contagem de profundidade nem limite.
 

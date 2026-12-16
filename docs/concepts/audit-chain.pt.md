@@ -22,6 +22,74 @@ Um log com chave (veja abaixo) grava registros da versão 2. Eles acrescentam tr
 
 Por padrão só um digest dos argumentos (`args_sha256`) e os nomes dos argumentos são gravados. Use `include_args = true` para gravar os argumentos brutos, pensando no que isso coloca em disco.
 
+## Cadeia de delegação
+
+Todo registro `decision` também diz de onde a ação veio. Os campos são escritos pelo gate, não pelo agente:
+
+| Campo | Significado |
+|---|---|
+| `boundary` | `local`, `mcp`, `subagent` ou `a2a`. Uma ação decidida dentro de um [escopo delegado](delegated-scope.md) e não marcada de outra forma é registrada como `subagent`. Hoje o código usa `local` e `subagent`; `mcp` e `a2a` são valores aceitos que nada define ainda. |
+| `originator` | O agente na raiz da cadeia. |
+| `principal` | Quem pediu a execução, se quem chama definiu `Origin(principal=...)`. Registrado como `sha256:<digest>`, a menos que o gate use `Gate(include_principal=True)`; `null` quando nenhum foi definido. |
+| `parent_decision_id` | A decisão que abriu este nível, `null` na raiz. |
+| `chain_id` | O id da decisão na raiz da cadeia. Uma decisão raiz leva o próprio id. |
+| `chain` | Os saltos a partir da raiz, do mais antigo ao mais novo, cada um `{agent, decision_id, tool}`. No máximo 16 são mantidos. |
+| `depth` | Quantos saltos levam até aqui, contando os que saíram de `chain`. |
+| `truncated` | `true` só quando saltos foram descartados de `chain`. |
+| `scope_sha256` | Digest dos escopos delegados abertos na decisão, `null` fora de um. |
+| `remote` | Sempre `null`. Reservado para MCP e A2A. |
+
+A cadeia vem do contexto: enquanto uma ferramenta roda depois de uma decisão permitida (por `enforce`, um `ToolBox` ou o loop do agente), toda ação decidida dentro dela, por qualquer gate, aponta para essa decisão. Dois gates que decidem o mesmo agente e a mesma ferramenta em sequência não somam um salto. Uma ação bloqueada nunca vira pai, porque a ferramenta dela não roda.
+
+Um registro `result` leva o `decision_id` a que pertence. Um `Team` também grava registros `delegation.start` e `delegation.end` pelo seu gate, com `agent`, `by`, `parent_decision_id` e `chain_id`; o de fim soma `status`, que é `error` quando o membro levantou uma exceção.
+
+Um trecho de uma decisão dois níveis abaixo (um coordenador `boss` delegou a `m`, que chamou `file_it`, que chamou `stamp`):
+
+```json
+{"agent": "clerk", "tool": "stamp", "verdict": "GO", "boundary": "subagent", "originator": "boss",
+ "principal": null, "parent_decision_id": "b01250beca8a4f91bc8c10654babc69f",
+ "chain_id": "e9525a0d870f41f1975e69510c6127af",
+ "chain": [{"agent": "boss", "decision_id": "e9525a0d870f41f1975e69510c6127af", "tool": "delegate_to_m"},
+           {"agent": "m", "decision_id": "b01250beca8a4f91bc8c10654babc69f", "tool": "file_it"}],
+ "depth": 2, "scope_sha256": "844e7620...", "remote": null}
+```
+
+Reconstrua o caminho de qualquer decisão até a raiz com `aeon audit chain`, que aceita um id de decisão ou de ação:
+
+```bash
+aeon audit chain e0309241d5d24fd1a252262699a245c2 --file audit.jsonl   # --json para scripts
+```
+
+```text
+chain e9525a0d870f41f1975e69510c6127af (3 step(s), complete)
+       0 GO    boss/delegate_to_m  allowed [local]  e9525a0d870f41f1975e69510c6127af
+       2 GO      m/file_it  allowed [subagent]  b01250beca8a4f91bc8c10654babc69f
+       3 GO        clerk/stamp  allowed [subagent]  e0309241d5d24fd1a252262699a245c2
+```
+
+Se um elo não está no log (outro arquivo, uma lacuna), o comando recorre aos saltos que o registro carrega e avisa. Aqui o registro de `file_it` foi removido:
+
+```text
+chain e9525a0d870f41f1975e69510c6127af (3 step(s), incomplete)
+       0 GO    boss/delegate_to_m  allowed [local]  e9525a0d870f41f1975e69510c6127af
+       - ?       m/file_it  not in this log  b01250beca8a4f91bc8c10654babc69f
+       3 GO        clerk/stamp  allowed [subagent]  e0309241d5d24fd1a252262699a245c2
+warning: decision b01250beca8a4f91bc8c10654babc69f is not in this log
+```
+
+Em Python, `aeon.audit.trace(records, ref)` devolve o mesmo caminho como dict (`None` se nenhuma decisão corresponde). Registros escritos antes desses campos são lidos como raízes.
+
+A cadeia segue o contexto. Uma thread, um pool de executores ou um framework que não copia o contexto registra a ação como raiz. Envolva a função com `aeon.axioms.propagate` para levar a cadeia e os escopos junto:
+
+```python
+from aeon.axioms import propagate
+
+pool.submit(propagate(work))
+loop.run_in_executor(None, propagate(work))
+```
+
+Os ids da cadeia e do pai são escritos pelo processo que decide, então merecem a mesma confiança que o resto do registro. Veja os [Limites conhecidos](../known-limits.md) 32 a 36 para o que eles não cobrem.
+
 ## Verificando
 
 ```bash
