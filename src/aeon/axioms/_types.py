@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import enum
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from aeon._util import digest, new_id, utc_now_iso
@@ -57,12 +57,71 @@ class Mode(str, enum.Enum):
             raise ValueError(f"unknown mode {value!r}; expected 'shadow' or 'enforce'") from None
 
 
+BOUNDARIES = frozenset({"local", "mcp", "subagent", "a2a"})
+
+
+@dataclass(frozen=True)
+class Hop:
+    """One step of a delegation chain: the decision that let ``agent`` call ``tool``."""
+
+    agent: str
+    decision_id: str
+    tool: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"agent": self.agent, "decision_id": self.decision_id, "tool": self.tool}
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Where an action comes from: the root agent and the decisions that led to it.
+
+    The gate fills it in when an action arrives without one, from the action that is
+    running in the current context (see :func:`aeon.axioms.enforce`).
+
+    Args:
+        originator: The agent at the root of the chain.
+        chain: The hops from the originator to the agent that called this one, oldest
+            first. At most the last 16 are kept; ``depth`` counts them all.
+        chain_id: The decision id at the root of the chain. ``None`` for a root action:
+            its own decision id is the chain id.
+        principal: Who asked for the run (a user or a session), if the caller says so.
+            Recorded as a sha256 digest unless the gate sets ``include_principal``.
+        depth: How many hops lead to this action. Defaults to ``len(chain)``.
+    """
+
+    originator: str
+    chain: tuple[Hop, ...] = ()
+    chain_id: str | None = None
+    principal: str | None = None
+    depth: int | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "chain", tuple(self.chain))
+        if self.depth is None:
+            object.__setattr__(self, "depth", len(self.chain))
+        elif self.depth < len(self.chain):
+            raise ValueError("depth cannot be smaller than the number of hops in chain")
+
+    @property
+    def parent_decision_id(self) -> str | None:
+        """The decision that opened this level, or ``None`` at the root."""
+        return self.chain[-1].decision_id if self.chain else None
+
+    @property
+    def truncated(self) -> bool:
+        """Whether older hops were dropped from ``chain``."""
+        return (self.depth or 0) > len(self.chain)
+
+
 @dataclass(frozen=True)
 class Action:
     """One action an agent is about to take: a tool name plus its arguments.
 
     ``approved`` is set by a human or an approval hook. ``context`` carries anything an
-    axiom may need (the user's request, the step number, the environment).
+    axiom may need (the user's request, the step number, the environment). ``boundary``
+    names the trust boundary the action crosses (``local``, ``mcp``, ``subagent`` or
+    ``a2a``). ``origin`` is filled in by the gate when left ``None``.
     """
 
     tool: str
@@ -71,12 +130,19 @@ class Action:
     approved: bool = False
     context: Mapping[str, Any] = field(default_factory=dict)
     id: str = field(default_factory=new_id)
+    boundary: str = "local"
+    origin: Origin | None = None
+
+    def __post_init__(self) -> None:
+        if self.boundary not in BOUNDARIES:
+            known = ", ".join(sorted(BOUNDARIES))
+            raise ValueError(f"unknown boundary {self.boundary!r}; expected one of {known}")
 
     def args_digest(self) -> str:
         return digest(dict(self.args))
 
     def with_approval(self, approved: bool = True) -> Action:
-        return Action(self.tool, self.args, self.agent, approved, self.context, self.id)
+        return replace(self, approved=approved)
 
 
 @dataclass(frozen=True)
@@ -118,13 +184,31 @@ class Decision:
     decided_ns: int = 0
     ts: str = field(default_factory=utc_now_iso)
     id: str = field(default_factory=new_id)
+    scope_sha256: str | None = None
 
     @property
     def reasons(self) -> list[str]:
         return [f.reason for f in self.findings]
 
-    def to_record(self, *, include_args: bool = False) -> dict[str, Any]:
-        """The audit form. Arguments are digested unless ``include_args`` is set."""
+    @property
+    def chain_id(self) -> str:
+        """The decision id at the root of this action's delegation chain."""
+        origin = self.action.origin
+        return (origin.chain_id if origin is not None else None) or self.id
+
+    def to_record(
+        self,
+        *,
+        include_args: bool = False,
+        include_origin: bool = False,
+        include_principal: bool = False,
+    ) -> dict[str, Any]:
+        """The audit form. Arguments are digested unless ``include_args`` is set.
+
+        ``include_origin`` adds the delegation fields the audit log records (boundary,
+        originator, principal, parent decision, chain id, chain, depth, scope digest).
+        The principal is a sha256 digest unless ``include_principal`` is set.
+        """
         rec: dict[str, Any] = {
             "decision_id": self.id,
             "action_id": self.action.id,
@@ -146,7 +230,30 @@ class Decision:
             rec["args"] = dict(self.action.args)
         if self.gate_error:
             rec["gate_error"] = self.gate_error
+        if include_origin:
+            rec.update(self._origin_fields(include_principal))
         return rec
+
+    def _origin_fields(self, include_principal: bool) -> dict[str, Any]:
+        action = self.action
+        origin = action.origin or Origin(action.agent)
+        principal = origin.principal
+        if principal is not None and not include_principal:
+            principal = "sha256:" + digest(principal)
+        fields: dict[str, Any] = {
+            "boundary": action.boundary,
+            "originator": origin.originator,
+            "principal": principal,
+            "parent_decision_id": origin.parent_decision_id,
+            "chain_id": self.chain_id,
+            "chain": [hop.to_dict() for hop in origin.chain],
+            "depth": origin.depth,
+            "scope_sha256": self.scope_sha256,
+            "remote": None,
+        }
+        if origin.truncated:
+            fields["truncated"] = True
+        return fields
 
 
 class AeonError(Exception):

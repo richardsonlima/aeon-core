@@ -87,8 +87,8 @@ The next releases put the same gate on every boundary an action can cross. The [
 | Gate on local tool calls | **shipped** | `enforce`, `ToolBox`, the agent loop and the adapters |
 | Delegation as a gated tool call | **shipped** (0.5.1) | `Team` members are tools of the coordinator |
 | Audit log v2: keyed MAC per record, key rotation, exportable checkpoints (anchors) | **next** (0.8.0) | in `main`: `aeon audit keygen`, `anchor`, `verify --key-file/--anchors`; old logs stay verifiable |
-| Audit log v2: agent, originator, delegation chain, boundary type | **planned** (0.8.0) | schema confirmed before code |
-| `aeon audit` command that rebuilds a delegation chain from an event | **planned** (0.8.0) | |
+| Audit log v2: agent, originator, delegation chain, boundary type | **next** (0.8.0), in main | slice 2 of log v2: `boundary`, `originator`, `parent_decision_id`, `chain_id`, `chain`, `depth`, `scope_sha256` in every decision record, `delegation.start` and `delegation.end` from `Team`; `remote` stays null until MCP and A2A are recorded; [Audit chain](../concepts/audit-chain.md#delegation-chain) |
+| `aeon audit` command that rebuilds a delegation chain from an event | **next** (0.8.0), in main | `aeon audit chain <decision_id>` |
 | Delegated scope that can only keep or narrow, BLOCK outside it | **next** (0.8.0), in main | `Scope`, `delegated()`, `Team(scope=, scopes=)`; property tests that try to break the invariant; [Delegated scope](../concepts/delegated-scope.md) |
 | MCP client wrapper and proxy, provenance of external content, pinned tool descriptions | **planned** (0.9.0) | optional extra, shadow by default |
 | Real-model rates with confidence intervals, gate latency per boundary, sector scenarios on simulators | **planned** (0.10.0) | |

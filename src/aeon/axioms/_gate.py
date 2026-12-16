@@ -8,6 +8,7 @@ non-blocking queue.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import functools
 import inspect
 import logging
@@ -17,8 +18,8 @@ from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast, overload
 
-from aeon._util import new_id, utc_now_iso
-from aeon.axioms import _scope
+from aeon._util import digest, new_id, utc_now_iso
+from aeon.axioms import _origin, _scope
 from aeon.axioms._types import (
     Action,
     ActionBlocked,
@@ -177,6 +178,7 @@ class Gate:
         monitor: Monitor | None = None,
         approver: Approver | None = None,
         include_args: bool = False,
+        include_principal: bool = False,
     ) -> None:
         if isinstance(axioms, AxiomRegistry):
             self.axioms = axioms
@@ -187,6 +189,7 @@ class Gate:
         self.monitor = monitor
         self.approver = approver
         self.include_args = include_args
+        self.include_principal = include_principal
         self.kill_switch = KillSwitch()
         self._lock = threading.Lock()
         self._safe: dict[str, SafeState] = {}
@@ -249,12 +252,22 @@ class Gate:
     # -- decision path -----------------------------------------------------------------
 
     def decide(self, action: Action) -> Decision:
-        """Decide whether ``action`` may run. Never raises."""
+        """Decide whether ``action`` may run. Never raises.
+
+        An action without an ``origin`` gets one from the action running in the current
+        context, so the decision records where it comes from (``Decision.action`` is the
+        action with its origin).
+        """
         t0 = time.perf_counter_ns()
         mode = self.mode
         try:
-            mode = _scope.effective_mode(mode, _scope.active_frames())
+            action = _origin.resolve(action)
+            frames = _scope.active_frames()
+            mode = _scope.effective_mode(mode, frames)
             decision = self._decide(action, mode, t0)
+            if frames:
+                scopes = [frame.scope.to_dict() for frame in frames]
+                decision = dataclasses.replace(decision, scope_sha256=digest(scopes))
         except Exception as exc:  # the gate itself failed: fail closed when enforcing
             decision = self._failed_decision(action, mode, t0, exc)
         entered: SafeState | None = getattr(self._pending_safe, "entered", None)
@@ -405,7 +418,12 @@ class Gate:
         with self._lock:
             self.counters["decisions"] += 1
             self.counters["allowed" if decision.allowed else "denied"] += 1
-        self._emit("decision", decision.to_record(include_args=self.include_args))
+        record = decision.to_record(
+            include_args=self.include_args,
+            include_origin=True,
+            include_principal=self.include_principal,
+        )
+        self._emit("decision", record)
         for cb in tuple(self._subscribers):
             try:
                 cb(decision)
@@ -447,8 +465,13 @@ class Gate:
         error: BaseException | None = None,
         tokens: int | None = None,
         cost: float | None = None,
+        decision_id: str | None = None,
     ) -> None:
-        """Record the outcome of an action that ran. Feeds the baseline and the audit log."""
+        """Record the outcome of an action that ran. Feeds the baseline and the audit log.
+
+        ``decision_id`` names the decision that allowed the action, so the result record
+        joins it by id as well as by ``action_id``.
+        """
         if self.monitor is not None:
             self.monitor.record(
                 action, latency_ms=latency_ms, error=error is not None, tokens=tokens, cost=cost
@@ -460,6 +483,8 @@ class Gate:
             "latency_ms": round(latency_ms, 4),
             "ok": error is None,
         }
+        if decision_id is not None:
+            data["decision_id"] = decision_id
         if error is not None:
             data["error"] = type(error).__name__
         if tokens is not None:
@@ -638,6 +663,11 @@ def _action_builder(
     return from_function
 
 
+def _observe(g: Gate, d: Decision, t0: float, exc: BaseException | None = None) -> None:
+    """Record the outcome of an executor call allowed by ``d``."""
+    g.observe(d.action, latency_ms=(time.perf_counter() - t0) * 1e3, error=exc, decision_id=d.id)
+
+
 def _deny(decision: Decision) -> ActionBlocked:
     findings = {f.axiom for f in decision.findings}
     if decision.verdict is Level.LIMIT:
@@ -695,27 +725,27 @@ def enforce(
         def gate_for_call() -> Gate:
             return gate if gate is not None else default_gate()
 
-        def admit(a: tuple[Any, ...], kw: dict[str, Any]) -> tuple[Gate, Action]:
+        def admit(a: tuple[Any, ...], kw: dict[str, Any]) -> tuple[Gate, Decision]:
             g = gate_for_call()
-            action = build(a, kw)
-            decision = g.decide(action)
+            decision = g.decide(build(a, kw))
             if not decision.allowed:
                 raise _deny(decision)
-            return g, action
+            return g, decision
 
         if inspect.iscoroutinefunction(fn):
             async_fn = cast(Callable[..., Awaitable[Any]], fn)
 
             @functools.wraps(fn)
             async def async_wrapper(*a: Any, **kw: Any) -> Any:
-                g, action = admit(a, kw)
+                g, decision = admit(a, kw)
                 t0 = time.perf_counter()
                 try:
-                    result = await async_fn(*a, **kw)
+                    with _origin.running_as(decision.action, decision.id):
+                        result = await async_fn(*a, **kw)
                 except BaseException as exc:
-                    g.observe(action, latency_ms=(time.perf_counter() - t0) * 1e3, error=exc)
+                    _observe(g, decision, t0, exc)
                     raise
-                g.observe(action, latency_ms=(time.perf_counter() - t0) * 1e3)
+                _observe(g, decision, t0)
                 return result
 
             async_wrapper.__aeon_enforced__ = True  # type: ignore[attr-defined]
@@ -723,14 +753,15 @@ def enforce(
 
         @functools.wraps(fn)
         def wrapper(*a: Any, **kw: Any) -> Any:
-            g, action = admit(a, kw)
+            g, decision = admit(a, kw)
             t0 = time.perf_counter()
             try:
-                result = fn(*a, **kw)
+                with _origin.running_as(decision.action, decision.id):
+                    result = fn(*a, **kw)
             except BaseException as exc:
-                g.observe(action, latency_ms=(time.perf_counter() - t0) * 1e3, error=exc)
+                _observe(g, decision, t0, exc)
                 raise
-            g.observe(action, latency_ms=(time.perf_counter() - t0) * 1e3)
+            _observe(g, decision, t0)
             return result
 
         wrapper.__aeon_enforced__ = True  # type: ignore[attr-defined]

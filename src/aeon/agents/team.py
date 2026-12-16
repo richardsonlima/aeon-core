@@ -18,7 +18,7 @@ from typing import Any
 from aeon.adapters.plain import ToolBox
 from aeon.agents.loop import Agent, RunOutput
 from aeon.agents.models import Model
-from aeon.axioms import Gate, Scope, _scope
+from aeon.axioms import Gate, Scope, _origin, _scope
 
 __all__ = ["Team"]
 
@@ -128,6 +128,20 @@ class Team:
             self._counters.get(slug),
         )
 
+    def _delegation_event(self, kind: str, member: Agent, **extra: Any) -> None:
+        """Write ``delegation.start`` or ``delegation.end`` to the team gate's audit log."""
+        current = _origin.running()
+        parent = current[1] if current is not None else None
+        origin = current[0].origin if current is not None else None
+        data: dict[str, Any] = {
+            "agent": member.name,
+            "by": self.name,
+            "parent_decision_id": parent,
+            "chain_id": (origin.chain_id if origin is not None else None) or parent,
+            **extra,
+        }
+        self.coordinator.gate.emit(kind, data)
+
     def _delegate(self, slug: str, member: Agent) -> Callable[[str], str]:
         def report(out: RunOutput) -> str:
             self.member_runs.append(out)
@@ -136,13 +150,25 @@ class Team:
             return f"[{member.name} stopped: {out.stop_reason}]"
 
         def delegate(task: str) -> str:
-            with self._frame(slug, member):
-                out = member.run(task)
+            self._delegation_event("delegation.start", member)
+            status = "error"
+            try:
+                with self._frame(slug, member):
+                    out = member.run(task)
+                status = str(out.status)
+            finally:
+                self._delegation_event("delegation.end", member, status=status)
             return report(out)
 
         async def adelegate(task: str) -> str:
-            with self._frame(slug, member):
-                out = await member.arun(task)
+            self._delegation_event("delegation.start", member)
+            status = "error"
+            try:
+                with self._frame(slug, member):
+                    out = await member.arun(task)
+                status = str(out.status)
+            finally:
+                self._delegation_event("delegation.end", member, status=status)
             return report(out)
 
         delegate.__doc__ = f"Hand a task to {member.name}. {member.role or ''}".strip()

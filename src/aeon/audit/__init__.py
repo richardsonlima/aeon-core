@@ -11,6 +11,7 @@ from aeon.audit.chain import (
     seal,
     verify_records,
 )
+from aeon.audit.delegation import trace
 from aeon.audit.log import AuditLog, AuditStats, anchor, load_key, read, verify, write_key
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
     "record_hash",
     "record_mac",
     "seal",
+    "trace",
     "verify",
     "verify_records",
     "write_key",

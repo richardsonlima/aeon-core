@@ -68,6 +68,10 @@ with delegated(scope, agent=member.name, gate=team_gate):
 
 Sem o bloco, a chamada retomada é limitada só pelo gate do próprio membro. O escopo ignora aprovação, então uma chamada aprovada fora do escopo continua bloqueada.
 
+## No log de auditoria
+
+Uma delegação aparece no log. As decisões de um membro dentro de um escopo são registradas com `boundary: "subagent"` e um digest `scope_sha256` dos escopos abertos, e um `Team` grava registros `delegation.start` e `delegation.end` em volta de cada execução de membro. Cada decisão nomeia o pai, então `aeon audit chain` reconstrói o caminho da chamada de um membro até a decisão do coordenador. Veja [Cadeia de delegação](audit-chain.md#cadeia-de-delegacao).
+
 ## Limites
 
 O escopo vive no processo e no contexto que o abriu. Os [limites conhecidos](../known-limits.md) listam o que ele não cobre: chamadas que atravessam HTTP ou MCP, threads que uma ferramenta cria, um gate em `SHADOW` que só registra, o Safe State que um BLOCK causa e como um passo de `Workflow` o enxerga.

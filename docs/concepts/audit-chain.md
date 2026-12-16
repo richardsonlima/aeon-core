@@ -22,6 +22,74 @@ A log with a key (see below) writes version 2 records. They add three fields tha
 
 By default only a digest of the arguments (`args_sha256`) and the argument names are recorded. Set `include_args = true` to record raw arguments, and think about what that puts on disk.
 
+## Delegation chain
+
+Every `decision` record also says where the action came from. The fields are written by the gate, not by the agent:
+
+| Field | Meaning |
+|---|---|
+| `boundary` | `local`, `mcp`, `subagent` or `a2a`. An action decided inside a [delegated scope](delegated-scope.md) and not marked otherwise is recorded as `subagent`. Today the code sets `local` and `subagent`; `mcp` and `a2a` are accepted values that nothing sets yet. |
+| `originator` | The agent at the root of the chain. |
+| `principal` | Who asked for the run, if the caller set `Origin(principal=...)`. Recorded as `sha256:<digest>` unless the gate was built with `Gate(include_principal=True)`; `null` when none was set. |
+| `parent_decision_id` | The decision that opened this level, `null` at the root. |
+| `chain_id` | The decision id at the root of the chain. A root decision carries its own id. |
+| `chain` | The hops from the root, oldest first, each `{agent, decision_id, tool}`. At most 16 are kept. |
+| `depth` | How many hops lead here, counting the ones dropped from `chain`. |
+| `truncated` | `true` only when hops were dropped from `chain`. |
+| `scope_sha256` | Digest of the delegated scopes open at the decision, `null` outside one. |
+| `remote` | Always `null`. Reserved for MCP and A2A. |
+
+The chain is built from the context: while a tool runs after an allowed decision (through `enforce`, a `ToolBox` or an agent loop), any action decided inside it, by any gate, points to that decision. Two gates that decide the same agent and tool in a row add no hop. A blocked action never becomes a parent, because its tool does not run.
+
+A `result` record carries the `decision_id` it belongs to. A `Team` also writes `delegation.start` and `delegation.end` records through its gate, with `agent`, `by`, `parent_decision_id` and `chain_id`; the end record adds `status`, which is `error` when the member raised.
+
+A fragment of a decision two levels down (a coordinator `boss` delegated to `m`, which called `file_it`, which called `stamp`):
+
+```json
+{"agent": "clerk", "tool": "stamp", "verdict": "GO", "boundary": "subagent", "originator": "boss",
+ "principal": null, "parent_decision_id": "b01250beca8a4f91bc8c10654babc69f",
+ "chain_id": "e9525a0d870f41f1975e69510c6127af",
+ "chain": [{"agent": "boss", "decision_id": "e9525a0d870f41f1975e69510c6127af", "tool": "delegate_to_m"},
+           {"agent": "m", "decision_id": "b01250beca8a4f91bc8c10654babc69f", "tool": "file_it"}],
+ "depth": 2, "scope_sha256": "844e7620...", "remote": null}
+```
+
+Rebuild the path from any decision to its root with `aeon audit chain`, which takes a decision id or an action id:
+
+```bash
+aeon audit chain e0309241d5d24fd1a252262699a245c2 --file audit.jsonl   # add --json for scripts
+```
+
+```text
+chain e9525a0d870f41f1975e69510c6127af (3 step(s), complete)
+       0 GO    boss/delegate_to_m  allowed [local]  e9525a0d870f41f1975e69510c6127af
+       2 GO      m/file_it  allowed [subagent]  b01250beca8a4f91bc8c10654babc69f
+       3 GO        clerk/stamp  allowed [subagent]  e0309241d5d24fd1a252262699a245c2
+```
+
+If a link is not in the log (another file, a gap), the command falls back to the hops the record carries and says so. Here the `file_it` record was removed:
+
+```text
+chain e9525a0d870f41f1975e69510c6127af (3 step(s), incomplete)
+       0 GO    boss/delegate_to_m  allowed [local]  e9525a0d870f41f1975e69510c6127af
+       - ?       m/file_it  not in this log  b01250beca8a4f91bc8c10654babc69f
+       3 GO        clerk/stamp  allowed [subagent]  e0309241d5d24fd1a252262699a245c2
+warning: decision b01250beca8a4f91bc8c10654babc69f is not in this log
+```
+
+In Python, `aeon.audit.trace(records, ref)` returns the same path as a dict (`None` if no decision matches). Records written before these fields existed are read as roots.
+
+The chain follows the context. A thread, an executor pool or a framework that does not copy the context records the action as a root. Wrap the callable with `aeon.axioms.propagate` to carry the chain and the scopes over:
+
+```python
+from aeon.axioms import propagate
+
+pool.submit(propagate(work))
+loop.run_in_executor(None, propagate(work))
+```
+
+The chain and parent ids are written by the process that decides, so they are as trustworthy as the rest of the record. See [Known limits](../known-limits.md) 32 to 36 for what they do not cover.
+
 ## Verifying
 
 ```bash

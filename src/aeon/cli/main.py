@@ -611,6 +611,40 @@ def cmd_audit_tail(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_audit_chain(args: argparse.Namespace) -> int:
+    """``aeon audit chain``: the delegation path from the root to one decision."""
+    from aeon.audit import read
+    from aeon.audit.delegation import trace
+
+    path = trace(read(_audit_spec(args)), args.ref)
+    if path is None:
+        raise CLIError(
+            f"no decision with id {args.ref!r} in the audit log",
+            "pass a decision_id or action_id from `aeon audit tail --type decision --json`",
+        )
+    out(args, path, lambda: _fmt_chain(path))
+    return EXIT_OK
+
+
+def _fmt_chain(path: dict[str, Any]) -> str:
+    steps = path["steps"]
+    state = "complete" if path["complete"] else "incomplete"
+    lines = [f"chain {path['chain_id']} ({len(steps)} step(s), {state})"]
+    for depth, s in enumerate(steps):
+        who = f"{'  ' * depth}{s.get('agent', '?')}/{s.get('tool', '?')}"
+        if not s.get("in_log"):
+            lines.append(f"  {'-':>6} {'?':<5} {who}  not in this log  {s.get('decision_id')}")
+            continue
+        verdict = "allowed" if s.get("allowed") else "DENIED"
+        lines.append(
+            f"  {s.get('seq', '?'):>6} {s.get('verdict', '?'):<5} {who}  {verdict} "
+            f"[{s.get('boundary', 'local')}]  {s.get('decision_id')}"
+        )
+    for missing in path["missing"]:
+        lines.append(f"warning: decision {missing} is not in this log")
+    return "\n".join(lines)
+
+
 def _fmt_record(r: dict[str, Any]) -> str:
     """One line per audit record; tolerant of records with missing fields."""
     raw = r.get("data")
@@ -810,6 +844,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sp.add_argument("--unkeyed-prefix", type=_seq_arg, metavar="SEQ")
     sp.add_argument("-o", "--output", help="also append the anchor to this file")
+    sp = add("chain", cmd_audit_chain, "show the delegation path to a decision", aus)
+    sp.add_argument("ref", help="a decision_id or action_id")
+    sp.add_argument("--file", help="audit log (default: from config)")
     sp = add("tail", cmd_audit_tail, "show the last records", aus)
     sp.add_argument("--file")
     sp.add_argument("-n", type=int, default=20)
