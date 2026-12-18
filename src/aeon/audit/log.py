@@ -192,6 +192,9 @@ class AuditLog:
         self._anchor = anchor
         self._anchor_every = anchor_every
         self._since_anchor = 0
+        self.last_anchor: dict[str, Any] | None = None
+        """The last checkpoint handed to the anchor thread, delivered or not."""
+        self._delivered: dict[str, Any] | None = None
         self._anchor_q: queue.Queue[Any] = queue.Queue(maxsize=64)
         self._anchor_thread: threading.Thread | None = None
         if anchor is not None:
@@ -426,6 +429,7 @@ class AuditLog:
         cp = make_anchor(
             self.log_id, self._seq - 1, self._prev, utc_now_iso(), key=self._key, kid=self._kid
         )
+        self.last_anchor = dict(cp)
         try:
             self._anchor_q.put_nowait(cp)
         except queue.Full:  # the destination is stuck: say so in the chain
@@ -443,6 +447,7 @@ class AuditLog:
                 return
             try:
                 self._anchor(dict(cp))
+                self._delivered = dict(cp)
             except Exception as exc:
                 # only the type: the message of a failed upload can carry a URL or a token
                 logger.warning("audit anchor callback failed: %s", type(exc).__name__)
@@ -538,6 +543,17 @@ class AuditLog:
             with contextlib.suppress(queue.Full):
                 self._anchor_q.put(_STOP, timeout=timeout)
             self._anchor_thread.join(timeout)
+            if self.last_anchor is not None and self._delivered != self.last_anchor:
+                # the destination is stuck or failed: the caller still has last_anchor
+                logger.error(
+                    "audit anchor at seq %s was not delivered before close; "
+                    "read AuditLog.last_anchor to keep it",
+                    self.last_anchor.get("seq"),
+                )
+                with self._lock:
+                    self.stats.last_error = (
+                        self.stats.last_error or "last anchor not delivered before close"
+                    )
         with self._lock:
             if self._unflushed:  # could not be written before shutdown
                 self.stats.dropped += self._unflushed
