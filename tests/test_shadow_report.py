@@ -81,7 +81,7 @@ def test_noise_rules_mark_without_dropping(tmp_path: Path) -> None:
     r = shadow_report(read(str(p)), noise=noise)
     assert r["totals"]["stopped"] == 3 and r["totals"]["noise"] == 2
     marked = {i["decision_id"]: i["noise_reason"] for i in r["items"] if i["noise"]}
-    assert marked == {ids[2]: "nightly cleanup", ids[3]: ""}
+    assert marked == {ids[2]: "nightly cleanup", ids[3]: None}
     rows = {row["name"]: row for row in r["by_axiom"]}
     assert rows["deny_tools"] == {"name": "deny_tools", "stopped": 2, "noise": 1}
 
@@ -96,6 +96,35 @@ def test_noise_axiom_must_be_the_one_that_stops() -> None:
     }
     assert NoiseRule(axiom="b").matches(d)
     assert not NoiseRule(axiom="a").matches(d)
+
+
+def _two_axioms() -> dict[str, Any]:
+    return {
+        "type": "decision",
+        "seq": 1,
+        "data": {
+            "decision_id": "d1",
+            "agent": "a",
+            "tool": "t",
+            "verdict": "BLOCK",
+            "enforced": False,
+            "findings": [
+                {"axiom": "budget", "level": "BLOCK", "reason": ""},
+                {"axiom": "paths", "level": "BLOCK", "reason": ""},
+            ],
+        },
+    }
+
+
+def test_an_axiom_rule_does_not_hide_another_axiom_that_stops() -> None:
+    one = load_noise([{"axiom": "budget", "reason": "noisy"}])
+    r = shadow_report([_two_axioms()], noise=one)
+    assert r["totals"]["noise"] == 0 and not r["items"][0]["noise"]
+    both = load_noise([{"axiom": "budget", "reason": "x"}, {"axiom": "paths", "reason": "y"}])
+    r = shadow_report([_two_axioms()], noise=both)
+    assert r["totals"]["noise"] == 1 and r["items"][0]["noise_reason"] == "x; y"
+    whole = load_noise([{"tool": "t", "reason": "tool reviewed"}])
+    assert shadow_report([_two_axioms()], noise=whole)["totals"]["noise"] == 1
 
 
 @pytest.mark.parametrize(
@@ -139,6 +168,19 @@ def test_markdown_escapes_table_cells() -> None:
     }
     md = render_shadow_markdown(shadow_report([rec]))
     assert "| a\\|b | x y |" in md and "r\\|s" in md
+
+
+def test_markdown_neutralises_html_links_and_code_spans() -> None:
+    rec = _two_axioms()
+    rec["data"]["agent"] = "<img src=x>"
+    rec["data"]["tool"] = "[click](http://x)\r\nnext"
+    rec["data"]["decision_id"] = "a`b"
+    md = render_shadow_markdown(shadow_report([rec]))
+    assert "\\<img src=x\\>" in md and " <img" not in md
+    assert "\\[click\\](http://x) next" in md
+    assert "`a'b`" in md
+    rec["data"]["decision_id"] = None
+    assert "| - |" in render_shadow_markdown(shadow_report([rec]))
 
 
 def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
@@ -193,6 +235,22 @@ def test_cli_fails_on_a_broken_chain(tmp_path: Path, capsys: pytest.CaptureFixtu
     p.write_text("\n".join(lines) + "\n", "utf-8")
     code, out, _ = run(capsys, "audit", "shadow-report", "--file", str(p))
     assert code == 1 and "BROKEN at seq" in out
+
+
+def test_cli_says_when_macs_were_not_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    p = tmp_path / "audit.jsonl"
+    with AuditLog(p, key=bytes(range(32))) as log:
+        Gate([deny_tools(["rm"])], mode="shadow", audit=log).decide(Action("rm", agent="a"))
+    code, out, _ = run(capsys, "audit", "shadow-report", "--file", str(p), "--json")
+    data = json.loads(out)
+    assert code == 0 and data["integrity_ok"] and data["macs_unchecked"] > 0
+    assert "MACs not checked (pass --key-file)" in data["integrity"]
+    key = tmp_path / "k"
+    key.write_text(bytes(range(32)).hex())
+    code, out, _ = run(capsys, "audit", "shadow-report", "--file", str(p), "--key-file", str(key))
+    assert code == 0 and "MACs valid" in out and "not checked" not in out
 
 
 def test_cli_without_a_log(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

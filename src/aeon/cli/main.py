@@ -685,12 +685,18 @@ def cmd_audit_shadow(args: argparse.Namespace) -> int:
             ) from None
     v = verify(spec, keys=_audit_keys(args))
     report = shadow_report(read(spec), noise=noise, max_items=args.max_items)
-    report["integrity"] = (
-        f"chain intact, {v.records} records, head {v.head}"
-        + (f", {v.macs_checked} MACs valid" if v.macs_checked else "")
-        if v.ok
-        else f"BROKEN at seq {v.first_bad_seq}: {v.reason} (counts below may be wrong)"
-    )
+    if v.ok:
+        integrity = f"chain intact, {v.records} records, head {v.head}"
+        if v.macs_checked:
+            integrity += f", {v.macs_checked} MACs valid"
+        if v.macs_unchecked:
+            integrity += f", {v.macs_unchecked} MACs not checked (pass --key-file)"
+    else:
+        integrity = f"BROKEN at seq {v.first_bad_seq}: {v.reason} (counts below may be wrong)"
+    report["integrity"] = integrity
+    report["integrity_ok"] = v.ok
+    report["integrity_warnings"] = list(v.warnings)
+    report["macs_unchecked"] = v.macs_unchecked
     report["source"] = spec
     md = render_shadow_markdown(report, source=spec)
     if args.output:

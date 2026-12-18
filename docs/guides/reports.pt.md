@@ -56,9 +56,9 @@ Ele conta os registros `decision` com `enforced` falso:
 - **Só alertas**: veredicto `ALERT`. Esses rodam nos dois modos.
 - **Decisões aplicadas** no mesmo log (modo enforce, ou kill-switch ligado) são contadas à parte, porque foram paradas de verdade.
 
-As decisões paradas são divididas por axioma (os achados no nível do veredicto), agente, ferramenta e fronteira de confiança, e listadas uma a uma com `seq` e `decision_id`, para que cada linha possa ser achada no log e seguida com `aeon audit chain <decision_id>`. O relatório começa com uma linha de integridade: ele verifica a cadeia de hashes antes (e os MACs, com chave) e sai com código 1 se a cadeia estiver quebrada.
+As decisões paradas são divididas por axioma (os achados no nível do veredicto), agente, ferramenta e fronteira de confiança, e listadas uma a uma com `seq` e `decision_id`, para que cada linha possa ser achada no log e seguida com `aeon audit chain <decision_id>`. O relatório começa com uma linha de integridade: ele verifica a cadeia de hashes antes e sai com código 1 se a cadeia estiver quebrada. Os MACs de um log com chave só são conferidos com `--key-file` (ou com a chave configurada quando `--file` não é passado); sem isso a linha diz quantos não foram conferidos, e a cadeia sozinha pode ser refeita por quem consegue escrever no arquivo.
 
-O arquivo de ruído é um array JSON de decisões que alguém já revisou e julgou falsos positivos. Cada entrada define pelo menos um de `decision_id`, `axiom`, `agent`, `tool` e `boundary`, que precisam bater todos, e um `reason` opcional:
+O arquivo de ruído é um array JSON de decisões que alguém já revisou e julgou falsos positivos. Cada entrada define pelo menos um de `decision_id`, `axiom`, `agent`, `tool` e `boundary`, que precisam bater todos, e um `reason` opcional. Uma entrada com `axiom` cobre só aquele axioma: uma decisão parada por dois axiomas só é marcada quando os dois estão cobertos, para que marcar uma regra ruidosa não esconda outra regra que também teria parado a ação.
 
 ```json
 [
@@ -70,6 +70,7 @@ O arquivo de ruído é um array JSON de decisões que alguém já revisou e julg
 Decisões marcadas continuam nas contagens, sinalizadas como ruído conhecido. O que o relatório não faz:
 
 - Não decide de novo. Mostra os veredictos que o gate deu na hora, com a política que ele tinha então.
+- Conta a menos o que o enforce teria parado depois de um BLOCK. Em enforce, um BLOCK põe o agente em Safe State e as chamadas seguintes dele também são bloqueadas; em shadow elas rodam e só entram na conta se tiveram um veredicto de parada próprio. Uma "pausa" também poderia ter sido aprovada por um hook `approver`.
 - Não marcado não quer dizer verdadeiro positivo: só o que está no arquivo de ruído foi revisado.
 - Não calcula taxa de falso positivo por regra. Isso pede execuções em que se sabe que nada deveria ter sido parado, como as execuções de controle de uma campanha.
 - Lê um log. Decisões de outros processos ou gates que gravam em outro lugar não estão nele.
