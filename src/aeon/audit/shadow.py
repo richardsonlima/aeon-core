@@ -30,7 +30,8 @@ class NoiseRule:
 
     Args:
         decision_id: One decision, by id.
-        axiom: Any finding of this axiom at the decision's verdict level.
+        axiom: A finding of this axiom at the decision's verdict level. When several axioms
+            stopped a decision, it is noise only if every one of them is covered by a rule.
         agent: The agent that asked.
         tool: The tool it asked for.
         boundary: The trust boundary recorded with the decision (``local``, ``mcp``, ...).
@@ -92,6 +93,29 @@ def _stopping_axioms(d: Mapping[str, Any]) -> list[str]:
     return out
 
 
+def _noise_reason(d: Mapping[str, Any], rules: Sequence[NoiseRule]) -> str | None:
+    """The reason a decision is known noise, or ``None`` if it is not.
+
+    A rule without ``axiom`` covers the whole decision. Rules with ``axiom`` cover only that
+    axiom, so a decision stopped by two axioms is noise only when both are covered: marking
+    one noisy rule must not hide another rule that would also have stopped the action.
+    """
+    stopping = set(_stopping_axioms(d))
+    covered: set[str] = set()
+    reasons: list[str] = []
+    for r in rules:
+        if not r.matches(d):
+            continue
+        if r.axiom is None:
+            return r.reason
+        covered.add(r.axiom)
+        if r.reason and r.reason not in reasons:
+            reasons.append(r.reason)
+    if stopping and stopping <= covered:
+        return "; ".join(reasons)
+    return None
+
+
 def _would(d: Mapping[str, Any]) -> str | None:
     """``block``, ``pause`` or ``None``: what enforce mode would have done with this decision."""
     verdict = d.get("verdict")
@@ -151,11 +175,12 @@ def shadow_report(
         would = _would(d)
         if would is None:
             continue
-        rule = next((r for r in noise if r.matches(d)), None)
+        noise_reason = _noise_reason(d, noise)
+        is_noise = noise_reason is not None
         totals[would] += 1
         totals["stopped"] += 1
-        totals["noise"] += rule is not None
-        key = "noise" if rule is not None else "stopped"
+        totals["noise"] += is_noise
+        key = "noise" if is_noise else "stopped"
         axioms = _stopping_axioms(d) or ["(none recorded)"]
         for ax in dict.fromkeys(axioms):
             by_axiom.setdefault(ax, Counter())[key] += 1
@@ -179,8 +204,8 @@ def shadow_report(
                         for f in d.get("findings") or []
                         if isinstance(f, Mapping) and f.get("level") == d.get("verdict")
                     ],
-                    "noise": rule is not None,
-                    "noise_reason": rule.reason if rule is not None else None,
+                    "noise": is_noise,
+                    "noise_reason": noise_reason or None,
                 }
             )
 
@@ -210,9 +235,19 @@ def shadow_report(
     }
 
 
+_MD_ESCAPE = str.maketrans({c: "\\" + c for c in "\\|`*_[]<>"})
+
+
 def _md(s: Any) -> str:
-    """Escape a value for a Markdown table cell."""
-    return str(s).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ")
+    """Escape a value for a Markdown table cell: one line, no markup, no HTML."""
+    return " ".join(str(s).split()).translate(_MD_ESCAPE)
+
+
+def _code(s: Any) -> str:
+    """A value in a code span, or ``-`` when it is missing."""
+    if s is None or s == "":
+        return "-"
+    return "`" + " ".join(str(s).split()).replace("`", "'") + "`"
 
 
 def render_shadow_markdown(report: Mapping[str, Any], *, source: str | None = None) -> str:
@@ -222,7 +257,7 @@ def render_shadow_markdown(report: Mapping[str, Any], *, source: str | None = No
     lines = [
         "# Shadow report",
         "",
-        *([f"- Audit log: `{_md(source)}`"] if source else []),
+        *([f"- Audit log: {_code(source)}"] if source else []),
         f"- Period: {report['first_ts'] or 'n/a'} to {report['last_ts'] or 'n/a'}",
         f"- Integrity: {_md(report.get('integrity', 'not checked'))}",
         "",
@@ -270,10 +305,10 @@ def render_shadow_markdown(report: Mapping[str, Any], *, source: str | None = No
             if it["noise"]:
                 noise = f"yes: {it['noise_reason']}" if it["noise_reason"] else "yes"
             lines.append(
-                f"| {it['seq']} | {_md(it['ts'])} | {_md(it['agent'])} | {_md(it['tool'])} | "
+                f"| {_md(it['seq'])} | {_md(it['ts'])} | {_md(it['agent'])} | {_md(it['tool'])} | "
                 f"{it['would']} | {_md(', '.join(it['axioms']))} | "
                 f"{_md('; '.join(it['reasons'])[:200])} | {_md(noise)} | "
-                f"`{_md(it['decision_id'])}` |"
+                f"{_code(it['decision_id'])} |"
             )
         if report["items_truncated"]:
             lines.append("")

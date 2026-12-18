@@ -56,9 +56,9 @@ It counts the `decision` records with `enforced` false:
 - **Alerts only**: verdict `ALERT`. These run in both modes.
 - **Enforced decisions** in the same log (enforce mode, or an engaged kill-switch) are counted apart, because they were stopped for real.
 
-Stopped decisions are split by axiom (the findings at the verdict's level), agent, tool and trust boundary, and listed one by one with their `seq` and `decision_id`, so each line can be found in the log and followed with `aeon audit chain <decision_id>`. The report starts with an integrity line: it verifies the hash chain first (and the MACs, with a key) and exits 1 if the chain is broken.
+Stopped decisions are split by axiom (the findings at the verdict's level), agent, tool and trust boundary, and listed one by one with their `seq` and `decision_id`, so each line can be found in the log and followed with `aeon audit chain <decision_id>`. The report starts with an integrity line: it verifies the hash chain first and exits 1 if the chain is broken. The MACs of a keyed log are checked only with `--key-file` (or the configured key when `--file` is not given); otherwise the line says how many were not checked, and the chain alone can be rebuilt by anyone who can write the file.
 
-The noise file is a JSON array of decisions someone already reviewed and judged false positives. Each entry sets at least one of `decision_id`, `axiom`, `agent`, `tool` and `boundary`, all of which must match, plus an optional `reason`:
+The noise file is a JSON array of decisions someone already reviewed and judged false positives. Each entry sets at least one of `decision_id`, `axiom`, `agent`, `tool` and `boundary`, all of which must match, plus an optional `reason`. An entry with `axiom` covers only that axiom: a decision stopped by two axioms is marked only when both are covered, so marking one noisy rule does not hide another rule that would also have stopped the action.
 
 ```json
 [
@@ -70,6 +70,7 @@ The noise file is a JSON array of decisions someone already reviewed and judged 
 Marked decisions stay in the counts, flagged as known noise. What the report does not do:
 
 - It does not decide again. It shows the verdicts the gate reached at the time, with the policy it had then.
+- It undercounts what enforce would have stopped after a BLOCK. In enforce, a BLOCK puts the agent in Safe State and its later calls are blocked too; in shadow they run and are counted only if they had a stopping verdict of their own. A "pause" might also have been approved by an `approver` hook.
 - Unmarked does not mean a true positive: only what is in the noise file has been reviewed.
 - It does not compute a false positive rate per rule. That needs runs where you know nothing should have been stopped, as the control runs of a campaign.
 - It reads one log. Decisions of other processes or gates writing elsewhere are not in it.
