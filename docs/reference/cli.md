@@ -236,6 +236,24 @@ usage: aeon audit tail [-h] [--json] [--file FILE] [-n N] [--type TYPE]
 | `-n` | `20` |  |
 | `--type` |  | only records of this type (decision, result, ...) |
 
+### `aeon audit shadow-report`
+
+what enforce mode would have stopped, from the shadow decisions in the log
+
+```text
+usage: aeon audit shadow-report [-h] [--json] [--file FILE] [--noise NOISE] [--key-file KEY_FILE]
+                                [--max-items MAX_ITEMS] [-o OUTPUT]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--json` |  | print JSON |
+| `--file` |  | audit log (default: from config) |
+| `--noise` |  | JSON file of decisions already judged false positives (see docs) |
+| `--key-file` |  | audit key file for the integrity check; repeatable |
+| `--max-items` | `200` | stopped decisions to list one by one |
+| `-o`, `--output` |  | write the report (Markdown, or JSON with --json) |
+
 ### `aeon audit export`
 
 export records as JSONL or CSV
