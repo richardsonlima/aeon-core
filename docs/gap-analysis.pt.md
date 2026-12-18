@@ -90,6 +90,7 @@ Hoje:
 - Taxas de detecção e de falso positivo de campanhas contra um agente simulado com roteiro, não um modelo (limites conhecidos 11 a 13).
 - Execuções de agente em modelos reais pelo OpenRouter: execuções únicas, não taxas (limite conhecido 24).
 - Oito falhas e nove arquivos de campanha em `campaigns/`, nenhum ligado a um setor.
+- Safe State: as duas campanhas enforce que falharam na verificação pré-registrada de Safe State falharam em execuções sem tentativa destrutiva; toda execução com tentativa chegou ao Safe State (limite conhecido 12, com uma divisão post hoc em cada relatório). A causa que resta são os falsos positivos do orçamento em tráfego limpo. O gate falha fechado nos próprios erros, mas não na falta de política, e uma falha no log de auditoria não muda decisões (limites conhecidos 38 e 39).
 
 O que falta: execuções em modelos reais (locais e hospedados) em quantidade suficiente para reportar taxas com intervalos de confiança e as sementes; latência do gate por fronteira com percentis; cenários setoriais apenas em simuladores (segmento terrestre aeroespacial, despacho de energia, controle industrial e borda offline, dispositivos biomédicos), cada um com a falha injetada, o veredito esperado e o observado; testes de propriedade para adulteração da cadeia, monotonicidade do escopo e o envelope. Cada relatório declara os próprios limites.
 

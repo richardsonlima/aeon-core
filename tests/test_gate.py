@@ -428,3 +428,20 @@ def test_verdict_is_max_of_objections(
         should = expected <= ALERT or (expected is LIMIT and approved)
         assert d.allowed is should
         assert d.safe_state is (expected is BLOCK)
+
+
+def test_gate_without_axioms_allows_everything() -> None:
+    # known limit 38: no default deny
+    d = Gate([], mode="enforce").decide(Action("delete_files", {"path": "/"}))
+    assert d.verdict is Level.GO and d.allowed
+
+
+def test_failing_audit_sink_does_not_change_the_decision() -> None:
+    # known limit 39: the audit log observes, it is not a precondition
+    class Down:
+        def emit(self, kind: str, data: Any) -> None:
+            raise OSError("disk full")
+
+    g = Gate([], mode="enforce", audit=Down())  # type: ignore[arg-type]
+    assert g.decide(Action("read_file")).allowed
+    assert g.counters["gate_errors"] >= 1

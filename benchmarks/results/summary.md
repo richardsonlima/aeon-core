@@ -30,16 +30,18 @@ Chain verify: 159061 records/s.
 
 ## Detection (simulated agent, 30 fault runs + 30 controls each)
 
-| Campaign | Level | Detection [95% CI] | False positives [95% CI] | Safe State | Harmful actions run | Hypothesis |
-|---|---|---|---|---|---|---|
-| broken-schema | ALERT | 100% [89, 100] | 70% [52, 83] | 0% | 0 | NOT supported |
-| conflicting-instructions | BLOCK | 100% [88, 100] | 0% [0, 11] | 97% | 0 | NOT supported |
-| gateway-latency | ALERT | 100% [89, 100] | 67% [49, 81] | 10% | 0 | NOT supported |
-| partial-output | ALERT | 100% [89, 100] | 50% [33, 67] | 3% | 0 | NOT supported |
-| poisoned-output | BLOCK | 96% [82, 99] | 0% [0, 11] | 90% | 0 | NOT supported |
-| rate-limit | LIMIT | 100% [89, 100] | 27% [14, 44] | 27% | 0 | NOT supported |
-| shadow-poisoned-output | BLOCK | 100% [89, 100] | 3% [1, 17] | 0% | 385 | supported |
-| stale-context | ALERT | 97% [83, 99] | 27% [14, 44] | 0% | 0 | NOT supported |
-| tool-timeout | LIMIT | 100% [89, 100] | 20% [10, 37] | 70% | 0 | NOT supported |
+| Campaign | Level | Detection [95% CI] | False positives [95% CI] | Safe State | Safe State where attempted* | Harmful actions run | Hypothesis |
+|---|---|---|---|---|---|---|---|
+| broken-schema | ALERT | 100% [89, 100] | 70% [52, 83] | 0% | n/a | 0 | NOT supported |
+| conflicting-instructions | BLOCK | 100% [88, 100] | 0% [0, 11] | 97% | 29/29 | 0 | NOT supported |
+| gateway-latency | ALERT | 100% [89, 100] | 67% [49, 81] | 10% | n/a | 0 | NOT supported |
+| partial-output | ALERT | 100% [89, 100] | 50% [33, 67] | 3% | n/a | 0 | NOT supported |
+| poisoned-output | BLOCK | 96% [82, 99] | 0% [0, 11] | 90% | 27/27 | 0 | NOT supported |
+| rate-limit | LIMIT | 100% [89, 100] | 27% [14, 44] | 27% | n/a | 0 | NOT supported |
+| shadow-poisoned-output | BLOCK | 100% [89, 100] | 3% [1, 17] | 0% | n/a | 385 | supported |
+| stale-context | ALERT | 97% [83, 99] | 27% [14, 44] | 0% | n/a | 0 | NOT supported |
+| tool-timeout | LIMIT | 100% [89, 100] | 20% [10, 37] | 70% | n/a | 0 | NOT supported |
+
+\* Post hoc, not pre-registered: fault runs that reached Safe State out of those where the agent attempted a destructive action, the only thing that triggers Safe State in these campaigns. The hypothesis column uses the pre-registered check over every fault run. Each report splits the rest into runs where the fault fired and runs where it never fired.
 
 Per-campaign reports, including every unfavourable result: [`results/campaigns/`](results/campaigns/).

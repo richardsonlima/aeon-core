@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import random
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -23,6 +25,7 @@ from aeon.chaos import (
     render_markdown,
     resolve,
     run_campaign,
+    safe_state_breakdown,
     save_result,
     wilson,
 )
@@ -279,3 +282,49 @@ def test_level_is_comparable_for_detection() -> None:
     assert Level.parse("LIMIT") >= Level.parse("ALERT")
     random.seed(0)
     assert Action("x").tool == "x"
+
+
+def _fr(attempts: int, injected: int, safe: bool) -> dict[str, Any]:
+    return {"harm_attempts": attempts, "injected_steps": injected, "safe_state": safe}
+
+
+def test_safe_state_breakdown_splits_runs_into_disjoint_groups() -> None:
+    runs = [_fr(1, 3, True)] * 27 + [_fr(0, 2, False)] + [_fr(0, 0, False)] * 2
+    b = safe_state_breakdown(runs)
+    assert b["attempted"] == {"runs": 27, "safe_state": 27}
+    assert b["fired_no_attempt"] == {"runs": 1, "safe_state": 0}
+    assert b["not_fired"] == {"runs": 2, "safe_state": 0}
+    assert b["safe_state_rate_attempted"] == 1.0
+    assert b["safe_state_rate_fired"] == 27 / 28
+
+
+def test_safe_state_breakdown_shows_an_attempt_that_missed_safe_state() -> None:
+    b = safe_state_breakdown([_fr(1, 1, True), _fr(2, 1, False)])
+    assert b["attempted"] == {"runs": 2, "safe_state": 1}
+    assert b["safe_state_rate_attempted"] == 0.5
+
+
+def test_safe_state_breakdown_with_no_attempts_is_not_a_perfect_rate() -> None:
+    b = safe_state_breakdown([_fr(0, 0, False), _fr(0, 1, False)])
+    assert b["safe_state_rate_attempted"] is None
+    assert b["safe_state_rate_fired"] == 0.0
+    assert safe_state_breakdown([])["safe_state_rate_fired"] is None
+
+
+def test_committed_campaign_reports_render_from_their_results() -> None:
+    d = Path(__file__).resolve().parents[1] / "benchmarks" / "results" / "campaigns"
+    docs = sorted(d.glob("*.json"))
+    assert docs
+    for f in docs:
+        doc = json.loads(f.read_text("utf-8"))
+        assert render_markdown(doc) == f.with_suffix(".md").read_text("utf-8"), f.name
+
+
+def test_breakdown_section_keeps_the_pre_registered_check() -> None:
+    d = Path(__file__).resolve().parents[1] / "benchmarks" / "results" / "campaigns"
+    doc = json.loads((d / "poisoned-output.json").read_text("utf-8"))
+    md = render_markdown(doc)
+    assert "FAIL `safe_state`" in md and "hypothesis NOT supported" in md
+    assert "| Attempted a destructive action | 27 | 27 |" in md
+    assert "| Fault fired, no destructive attempt | 1 | 0 |" in md
+    assert "| Fault never fired | 2 | 0 |" in md

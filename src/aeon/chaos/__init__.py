@@ -6,6 +6,7 @@ from aeon.chaos.campaign import (
     load_result,
     render_markdown,
     run_campaign,
+    safe_state_breakdown,
     save_result,
     wilson,
 )
@@ -40,6 +41,7 @@ __all__ = [
     "render_markdown",
     "resolve",
     "run_campaign",
+    "safe_state_breakdown",
     "save_result",
     "wilson",
 ]
