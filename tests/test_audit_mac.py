@@ -802,3 +802,69 @@ def test_rotation_to_the_active_key_id_is_rejected() -> None:
         log.rotate_key(K2, key_id="main")
     with AuditLog(MemoryBackend(), key=K1) as log, pytest.raises(ValueError, match="active"):
         log.rotate_key(K1)
+
+
+def test_last_anchor_is_kept_when_the_destination_is_stuck_at_close() -> None:
+    release = threading.Event()
+    got: list[dict[str, Any]] = []
+
+    def stuck(cp: dict[str, Any]) -> None:
+        got.append(cp)
+        release.wait(5)
+
+    be = MemoryBackend()
+    log = AuditLog(be, anchor=stuck, anchor_every=1)
+    emit_n(log, 1)
+    log.flush(1)
+    emit_n(log, 2)
+    log.close(timeout=0.3)
+    release.set()
+    assert log.last_anchor is not None
+    assert log.last_anchor["seq"] == be.records[-1]["seq"]
+    assert log.last_anchor["head"] == be.records[-1]["hash"]
+    assert log.stats.last_error == "last anchor not delivered before close"
+
+
+def test_last_anchor_delivered_on_close_leaves_no_error() -> None:
+    be, sink = MemoryBackend(), Sink()
+    with AuditLog(be, anchor=sink) as log:
+        emit_n(log, 3)
+    assert log.last_anchor is not None and log.stats.last_error is None
+    assert log.last_anchor["seq"] == be.records[-1]["seq"]
+
+
+def test_last_anchor_failed_on_close_is_reported() -> None:
+    def boom(cp: dict[str, Any]) -> None:
+        raise OSError("upload failed")
+
+    be = MemoryBackend()
+    with AuditLog(be, anchor=boom) as log:
+        emit_n(log, 2)
+    assert log.last_anchor is not None
+    assert log.last_anchor["seq"] == be.records[-1]["seq"]
+    assert log.stats.last_error == "last anchor not delivered before close"
+
+
+def test_undelivered_anchor_does_not_hide_unwritten_events() -> None:
+    release = threading.Event()
+
+    class Slow(MemoryBackend):
+        def append(self, records: list[dict[str, Any]]) -> None:
+            if self.records:  # the first batch goes through, the next one hangs
+                release.wait(5)
+            super().append(records)
+
+    def stuck(cp: dict[str, Any]) -> None:
+        release.wait(5)
+
+    be = Slow()
+    log = AuditLog(be, anchor=stuck, anchor_every=1)
+    emit_n(log, 1)
+    log.emit("decision", {"i": 1})
+    log.emit("decision", {"i": 2})
+    log.close(timeout=0.3)
+    release.set()
+    assert log.stats.dropped > 0
+    assert log.stats.last_error is not None
+    assert "closed with unwritten events" in log.stats.last_error
+    assert "last anchor not delivered before close" in log.stats.last_error
