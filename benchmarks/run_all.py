@@ -13,8 +13,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from aeon.chaos import render_markdown, safe_state_breakdown
-
 HERE = Path(__file__).parent
 ROOT = HERE.parent
 
@@ -93,6 +91,8 @@ def summary() -> str:
     def ci(x: list[float] | None) -> str:
         return "n/a" if not x else f"[{100 * x[0]:.0f}, {100 * x[1]:.0f}]"
 
+    from aeon.chaos import safe_state_breakdown
+
     def attempted(cid: str) -> str:
         doc = json.loads((r / "campaigns" / f"{cid}.json").read_text())
         if not doc["campaign"].get("expect_safe_state"):
@@ -129,6 +129,8 @@ def main() -> None:
     ap.add_argument("--render", action="store_true", help="only rewrite reports from results")
     a = ap.parse_args()
     if a.render:
+        from aeon.chaos import render_markdown
+
         for f in sorted((HERE / "results" / "campaigns").glob("*.json")):
             doc = json.loads(f.read_text("utf-8"))
             f.with_suffix(".md").write_text(render_markdown(doc), "utf-8")
