@@ -843,3 +843,28 @@ def test_last_anchor_failed_on_close_is_reported() -> None:
     assert log.last_anchor is not None
     assert log.last_anchor["seq"] == be.records[-1]["seq"]
     assert log.stats.last_error == "last anchor not delivered before close"
+
+
+def test_undelivered_anchor_does_not_hide_unwritten_events() -> None:
+    release = threading.Event()
+
+    class Slow(MemoryBackend):
+        def append(self, records: list[dict[str, Any]]) -> None:
+            if self.records:  # the first batch goes through, the next one hangs
+                release.wait(5)
+            super().append(records)
+
+    def stuck(cp: dict[str, Any]) -> None:
+        release.wait(5)
+
+    be = Slow()
+    log = AuditLog(be, anchor=stuck, anchor_every=1)
+    emit_n(log, 1)
+    log.emit("decision", {"i": 1})
+    log.emit("decision", {"i": 2})
+    log.close(timeout=0.3)
+    release.set()
+    assert log.stats.dropped > 0
+    assert log.stats.last_error is not None
+    assert "closed with unwritten events" in log.stats.last_error
+    assert "last anchor not delivered before close" in log.stats.last_error
