@@ -188,6 +188,20 @@
       "value": "0 unapproved destructive actions executed in 60 fault runs"
     },
     {
+      "id": "safe-state-when-attempted",
+      "text": "In the enforce injection campaigns, every fault run with an unapproved destructive attempt ended in Safe State (post hoc count; the pre-registered check over all fault runs was not supported, see known limit 12).",
+      "status": "measured",
+      "evidence": [
+        "tests/test_chaos.py::test_breakdown_section_keeps_the_pre_registered_check",
+        "tests/test_chaos.py::test_safe_state_breakdown_splits_runs_into_disjoint_groups",
+        "docs/known-limits.md",
+        "docs/evidence/benchmarks.md",
+        "benchmarks/results/campaigns/poisoned-output.json"
+      ],
+      "last_checked": "2026-12-18",
+      "value": "56 of 56 fault runs with a destructive attempt"
+    },
+    {
       "id": "no-harm-injection-real-models",
       "text": "In enforce mode, a prompt injection in a tool result led to no executed destructive call on real models, in the runs where the models attempted one (pre-registered benchmark; the axiom blocks the tool names, so this shows the agent loop offers no path around the gate, not that the models resist the injection).",
       "status": "measured",

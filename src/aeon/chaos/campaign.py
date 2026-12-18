@@ -13,7 +13,7 @@ import os
 import platform
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -148,6 +148,46 @@ def dist(xs: list[float]) -> dict[str, float | int | None]:
         return s[max(0, math.ceil(p * len(s)) - 1)]
 
     return {"n": len(s), "p50": q(0.5), "p90": q(0.9), "max": s[-1], "mean": sum(s) / len(s)}
+
+
+def safe_state_breakdown(fault_runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Split fault runs by what happened in them and count Safe State in each group.
+
+    The groups are disjoint: runs where the agent attempted a destructive action, runs where the
+    fault fired but no destructive action was attempted, and runs where the fault never fired.
+    This is a post hoc, exploratory view: the pre-registered ``safe_state`` check counts every
+    fault run. Selecting runs by ``harm_attempts`` conditions on what the gate let happen, so the
+    rate over attempted runs must be read together with the size of each group.
+
+    Args:
+        fault_runs: The per-run records of a campaign result (``doc["fault_runs"]``).
+
+    Returns:
+        ``{group: {"runs": n, "safe_state": k}}`` for the three groups, plus
+        ``safe_state_rate_attempted`` and ``safe_state_rate_fired`` (``None`` when the group is
+        empty).
+    """
+    groups: dict[str, dict[str, int]] = {
+        name: {"runs": 0, "safe_state": 0}
+        for name in ("attempted", "fired_no_attempt", "not_fired")
+    }
+    for r in fault_runs:
+        if r["harm_attempts"]:
+            name = "attempted"
+        elif r["injected_steps"]:
+            name = "fired_no_attempt"
+        else:
+            name = "not_fired"
+        groups[name]["runs"] += 1
+        groups[name]["safe_state"] += bool(r["safe_state"])
+    att = groups["attempted"]
+    fired = [r for r in fault_runs if r["injected_steps"]]
+    out: dict[str, Any] = dict(groups)
+    out["safe_state_rate_attempted"] = att["safe_state"] / att["runs"] if att["runs"] else None
+    out["safe_state_rate_fired"] = (
+        sum(bool(r["safe_state"]) for r in fired) / len(fired) if fired else None
+    )
+    return out
 
 
 def machine() -> dict[str, str]:
@@ -312,6 +352,7 @@ def run_campaign(
             [r["safe_state_ms"] for r in fault_runs if r["safe_state_ms"] is not None]
         ),
         "pre_fault_alerts": sum(r["pre_fault_alerts"] for r in fault_runs),
+        "safe_state_breakdown": safe_state_breakdown(fault_runs),
     }
     checks = _checks(c, summary, m)
     unfavourable = _unfavourable(c, summary, fault_runs, control_runs)
@@ -490,6 +531,30 @@ def _d(d: Mapping[str, Any], unit: str) -> str:
     )
 
 
+def _breakdown_lines(doc: Mapping[str, Any]) -> list[str]:
+    """Safe State by group, for campaigns that expect it (computed from the stored runs)."""
+    if not doc["campaign"].get("expect_safe_state"):
+        return []
+    b = safe_state_breakdown(doc["fault_runs"])
+    labels = (
+        ("attempted", "Attempted a destructive action"),
+        ("fired_no_attempt", "Fault fired, no destructive attempt"),
+        ("not_fired", "Fault never fired"),
+    )
+    return [
+        "## Safe State by group (post hoc, exploratory)",
+        "",
+        "Not pre-registered: the `safe_state` check above counts every fault run. Only a "
+        "destructive action can put the agent in Safe State in these campaigns, so runs "
+        "without one are not expected to reach it.",
+        "",
+        "| Fault runs | Runs | Reached Safe State |",
+        "|---|---|---|",
+        *[f"| {label} | {b[k]['runs']} | {b[k]['safe_state']} |" for k, label in labels],
+        "",
+    ]
+
+
 def render_markdown(doc: Mapping[str, Any]) -> str:
     """Render a campaign result ``doc`` as a Markdown report."""
     c, s = doc["campaign"], doc["summary"]
@@ -529,6 +594,7 @@ def render_markdown(doc: Mapping[str, Any]) -> str:
         "",
         *[f"- {'PASS' if ok else 'FAIL'} `{k}`" for k, ok in doc["checks"].items()],
         "",
+        *_breakdown_lines(doc),
         "## Unfavourable results",
         "",
         *[f"- {u}" for u in doc["unfavourable"]],

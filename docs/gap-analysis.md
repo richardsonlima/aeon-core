@@ -90,6 +90,7 @@ Today:
 - Detection and false-positive rates from campaigns against a scripted simulated agent, not a model (known limits 11 to 13).
 - Agent runs on real models through OpenRouter: single runs, not rates (known limit 24).
 - Eight faults and nine campaign files in `campaigns/`, none tied to a sector.
+- Safe State: the two enforce campaigns that missed the pre-registered Safe State check did so in runs without a destructive attempt; every run with one reached Safe State (known limit 12, with a post hoc split in each report). The remaining cause is the budget's false positives on clean traffic. The gate fails closed on its own errors but not on a missing policy, and a failing audit log does not change decisions (known limits 38 and 39).
 
 Missing: runs on real models (local and hosted) in numbers large enough to report rates with confidence intervals and the seeds; gate latency per boundary with percentiles; sector scenarios on simulators only (ground segment of aerospace, energy dispatch, industrial control and offline edge, biomedical devices), each with the fault injected, the expected verdict and the observed one; property tests for chain tampering, scope monotonicity and the envelope. Each report states its own limits.
 

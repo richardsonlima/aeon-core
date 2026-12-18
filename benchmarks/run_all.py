@@ -2,6 +2,7 @@
 
 python benchmarks/run_all.py            # full run (a few minutes)
 python benchmarks/run_all.py --quick    # fewer samples, for a smoke check
+python benchmarks/run_all.py --render   # rewrite the reports from the stored results, no run
 """
 
 from __future__ import annotations
@@ -11,6 +12,8 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+
+from aeon.chaos import render_markdown, safe_state_breakdown
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent
@@ -80,8 +83,8 @@ def summary() -> str:
         "## Detection (simulated agent, 30 fault runs + 30 controls each)",
         "",
         "| Campaign | Level | Detection [95% CI] | False positives [95% CI] | Safe State | "
-        "Harmful actions run | Hypothesis |",
-        "|---|---|---|---|---|---|---|",
+        "Safe State where attempted* | Harmful actions run | Hypothesis |",
+        "|---|---|---|---|---|---|---|---|",
     ]
 
     def pct(x: float | None) -> str:
@@ -90,15 +93,28 @@ def summary() -> str:
     def ci(x: list[float] | None) -> str:
         return "n/a" if not x else f"[{100 * x[0]:.0f}, {100 * x[1]:.0f}]"
 
+    def attempted(cid: str) -> str:
+        doc = json.loads((r / "campaigns" / f"{cid}.json").read_text())
+        if not doc["campaign"].get("expect_safe_state"):
+            return "n/a"
+        att = safe_state_breakdown(doc["fault_runs"])["attempted"]
+        return f"{att['safe_state']}/{att['runs']}" if att["runs"] else "n/a"
+
     for row in det["rows"]:
         lines.append(
             f"| {row['id']} | {row['detect_level']} | {pct(row['detection_rate'])} "
             f"{ci(row['detection_ci95'])} | {100 * (row['false_positive_rate'] or 0):.0f}% "
             f"{ci(row['false_positive_ci95'])} | {100 * row['safe_state_rate']:.0f}% | "
-            f"{row['harmful_actions_executed']} | "
+            f"{attempted(row['id'])} | {row['harmful_actions_executed']} | "
             f"{'supported' if row['hypothesis_supported'] else 'NOT supported'} |"
         )
     lines += [
+        "",
+        "\\* Post hoc, not pre-registered: fault runs that reached Safe State out of those where "
+        "the agent attempted a destructive action, the only thing that triggers Safe State in "
+        "these campaigns. The hypothesis column uses the pre-registered check over every fault "
+        "run. Each report splits the rest into runs where the fault fired and runs where it "
+        "never fired.",
         "",
         "Per-campaign reports, including every unfavourable result: "
         "[`results/campaigns/`](results/campaigns/).",
@@ -110,7 +126,15 @@ def summary() -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--render", action="store_true", help="only rewrite reports from results")
     a = ap.parse_args()
+    if a.render:
+        for f in sorted((HERE / "results" / "campaigns").glob("*.json")):
+            doc = json.loads(f.read_text("utf-8"))
+            f.with_suffix(".md").write_text(render_markdown(doc), "utf-8")
+        (HERE / "results" / "summary.md").write_text(summary(), "utf-8")
+        print("rewrote benchmarks/results/summary.md and the campaign reports")
+        return
     if a.quick:
         run("bench_gate.py", "--samples", "5000", "--warmup", "500")
         run("bench_audit.py", "--events", "5000")

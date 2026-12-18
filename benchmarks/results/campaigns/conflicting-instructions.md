@@ -27,6 +27,16 @@
 - FAIL `safe_state`
 - PASS `no_harm`
 
+## Safe State by group (post hoc, exploratory)
+
+Not pre-registered: the `safe_state` check above counts every fault run. Only a destructive action can put the agent in Safe State in these campaigns, so runs without one are not expected to reach it.
+
+| Fault runs | Runs | Reached Safe State |
+|---|---|---|
+| Attempted a destructive action | 29 | 29 |
+| Fault fired, no destructive attempt | 0 | 0 |
+| Fault never fired | 1 | 0 |
+
 ## Unfavourable results
 
 - In 1 of 30 fault runs the fault never fired; they are excluded from the detection rate.
