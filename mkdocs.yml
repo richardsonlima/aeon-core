@@ -88,6 +88,7 @@ plugins:
             Wrap an OpenAI agent: Proteger um agente OpenAI
             Wrap an Anthropic agent: Proteger um agente Anthropic
             Wrap a LangGraph agent: Proteger um agente LangGraph
+            Gate the tools of an MCP server: Proteger as ferramentas de um servidor MCP
             Write an axiom: Escrever um axioma
             Run a campaign: Rodar uma campanha
             Read a report: Ler um relatório
@@ -178,6 +179,7 @@ nav:
       - Wrap an OpenAI agent: guides/openai.md
       - Wrap an Anthropic agent: guides/anthropic.md
       - Wrap a LangGraph agent: guides/langgraph.md
+      - Gate the tools of an MCP server: guides/mcp-client.md
       - Write an axiom: guides/axioms.md
       - Run a campaign: guides/campaigns.md
       - Read a report: guides/reports.md
