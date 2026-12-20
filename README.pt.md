@@ -10,7 +10,7 @@ Você envolve a função pela qual o agente executa ferramentas. Antes de cada c
 
 ## Status
 
-**Alfa.** Última versão: **0.7.2** (o streaming de tokens cai para o próximo modelo num stream vazio; exemplos de assistente pessoal e de camada de planta). Instale com `pip install aeon-core`; o que mudou em cada versão está no [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
+**Alfa.** Última versão: **0.8.0** (log de auditoria selado com chave e ancorado fora dele, cadeia de delegação em toda decisão com `aeon audit chain` e escopos delegados que só estreitam ao longo de um time). Instale com `pip install aeon-core`; o que mudou em cada versão está no [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
 
 | Implementado e testado | Não construído |
 |---|---|

@@ -107,7 +107,7 @@ Verification recomputes every hash and checks `seq` and `prev`. It stops at the 
 
 ## Sealing records with a key
 
-> Unreleased: in `main`, not on PyPI yet.
+> New in 0.8.0.
 
 ```bash
 aeon audit keygen --out /etc/aeon/audit.key   # 32 random bytes as hex, mode 0600, never overwritten

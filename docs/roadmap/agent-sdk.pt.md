@@ -86,10 +86,10 @@ As próximas versões colocam o mesmo gate em toda fronteira que uma ação pode
 |---|---|---|
 | Gate em chamadas de ferramenta locais | **entregue** | `enforce`, `ToolBox`, o loop do agente e os adaptadores |
 | Delegação como chamada de ferramenta com gate | **entregue** (0.5.1) | membros do `Team` são ferramentas do coordenador |
-| Log de auditoria v2: MAC com chave por registro, rotação de chave, pontos de controle exportáveis (âncoras) | **próximo** (0.8.0) | na `main`: `aeon audit keygen`, `anchor`, `verify --key-file/--anchors`; logs antigos continuam verificáveis |
-| Log de auditoria v2: agente, originador, cadeia de delegação, tipo de fronteira | **próximo** (0.8.0), na main | fatia 2 do log v2: `boundary`, `originator`, `parent_decision_id`, `chain_id`, `chain`, `depth`, `scope_sha256` em todo registro de decisão, `delegation.start` e `delegation.end` do `Team`; `remote` fica nulo até MCP e A2A serem registrados; [Cadeia de auditoria](../concepts/audit-chain.md#cadeia-de-delegacao) |
-| Comando `aeon audit` que reconstrói a cadeia de delegação a partir de um evento | **próximo** (0.8.0), na main | `aeon audit chain <decision_id>` |
-| Escopo delegado que só mantém ou estreita, BLOCK fora dele | **próximo** (0.8.0), na main | `Scope`, `delegated()`, `Team(scope=, scopes=)`; testes de propriedade que tentam quebrar a invariante; [Escopo delegado](../concepts/delegated-scope.md) |
+| Log de auditoria v2: MAC com chave por registro, rotação de chave, pontos de controle exportáveis (âncoras) | **entregue** (0.8.0) | `aeon audit keygen`, `anchor`, `verify --key-file/--anchors`; logs antigos continuam verificáveis |
+| Log de auditoria v2: agente, originador, cadeia de delegação, tipo de fronteira | **entregue** (0.8.0) | fatia 2 do log v2: `boundary`, `originator`, `parent_decision_id`, `chain_id`, `chain`, `depth`, `scope_sha256` em todo registro de decisão, `delegation.start` e `delegation.end` do `Team`; `remote` fica nulo até MCP e A2A serem registrados; [Cadeia de auditoria](../concepts/audit-chain.md#cadeia-de-delegacao) |
+| Comando `aeon audit` que reconstrói a cadeia de delegação a partir de um evento | **entregue** (0.8.0) | `aeon audit chain <decision_id>` |
+| Escopo delegado que só mantém ou estreita, BLOCK fora dele | **entregue** (0.8.0) | `Scope`, `delegated()`, `Team(scope=, scopes=)`; testes de propriedade que tentam quebrar a invariante; [Escopo delegado](../concepts/delegated-scope.md) |
 | Wrapper de cliente MCP e proxy, procedência de conteúdo externo, descrição de ferramenta fixada | **planejado** (0.9.0) | extra opcional, shadow por padrão |
 | Taxas com modelos reais e intervalo de confiança, latência do gate por fronteira, cenários setoriais em simuladores | **planejado** (0.10.0) | |
 | Adaptador A2A opcional, com gate na entrada e na saída | **planejado** (0.10.0) | registra a identidade que o transporte verificou |
