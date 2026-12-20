@@ -10,7 +10,7 @@ You wrap the function through which your agent runs tools. Before each call, a s
 
 ## Status
 
-**Alpha.** Latest release: **0.7.2** (token streaming falls back on an empty stream; personal assistant and plant layer examples). Install with `pip install aeon-core`; what changed in each release is in the [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
+**Alpha.** Latest release: **0.8.0** (audit log sealed with a key and anchored outside it, delegation chain in every decision with `aeon audit chain`, and delegated scopes that can only narrow down a team). Install with `pip install aeon-core`; what changed in each release is in the [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
 
 | Implemented and tested | Not built |
 |---|---|

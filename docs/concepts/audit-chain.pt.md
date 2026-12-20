@@ -107,7 +107,7 @@ A verificação recalcula todos os hashes e confere `seq` e `prev`. Ela para no 
 
 ## Selando registros com uma chave
 
-> Ainda não lançado: está na `main`, não no PyPI.
+> Novo na 0.8.0.
 
 ```bash
 aeon audit keygen --out /etc/aeon/audit.key   # 32 bytes aleatórios em hex, modo 0600, nunca sobrescreve

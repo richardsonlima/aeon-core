@@ -33,7 +33,7 @@ Em shadow o veredito é `BLOCK` e `allowed` continua `true`. Seu agente roda a f
 
 ## Declarar uma cadeia de delegação
 
-> Ainda não lançado: está na `main`, não no PyPI.
+> Novo na 0.8.0.
 
 Se quem chama é um subagente, ele pode dizer quem o enviou. `POST /v1/actions/evaluate` aceita mais dois campos opcionais: `boundary` (`local`, `mcp`, `subagent` ou `a2a`; padrão `local`) e `origin`.
 

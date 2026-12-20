@@ -2,7 +2,7 @@
 
 Um assistente pessoal que lê seus arquivos, roda comandos e navega na web é útil porque age na sua máquina, e arriscado pelo mesmo motivo: uma injeção de prompt numa página ou num documento, uma skill ruim ou um simples erro do modelo vira uma ação com os seus privilégios. O Æon põe um gate determinístico entre o assistente e a máquina. Cada chamada de ferramenta é decidida por regras em Python puro antes de rodar, as chamadas arriscadas esperam por você, e cada decisão vai para um log de auditoria encadeado por hash.
 
-Este guia é um passo a passo completo, para rodar de ponta a ponta. Ele usa o exemplo em [`examples/personal_assistant`](https://github.com/richardsonlima/aeon-core/tree/main/examples/personal_assistant) e funciona com o aeon-core 0.7.1 do PyPI. Há dois jeitos de usar:
+Este guia é um passo a passo completo, para rodar de ponta a ponta. Ele usa o exemplo em [`examples/personal_assistant`](https://github.com/richardsonlima/aeon-core/tree/main/examples/personal_assistant) e funciona com o aeon-core 0.8.0 do PyPI. Há dois jeitos de usar:
 
 | | Æon sozinho | Æon na frente de outro assistente |
 |---|---|---|

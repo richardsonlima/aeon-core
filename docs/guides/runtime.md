@@ -33,7 +33,7 @@ In shadow mode the verdict is `BLOCK` and `allowed` is still `true`. Your agent 
 
 ## Declare a delegation chain
 
-> Unreleased: in `main`, not on PyPI yet.
+> New in 0.8.0.
 
 If the caller is a sub-agent, it can say who sent it. `POST /v1/actions/evaluate` takes two more optional fields: `boundary` (`local`, `mcp`, `subagent` or `a2a`; default `local`) and `origin`.
 
