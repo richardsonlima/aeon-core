@@ -79,6 +79,8 @@ def load_noise(items: Iterable[Mapping[str, Any]]) -> list[NoiseRule]:
         for k, v in item.items():
             if v is not None and not isinstance(v, str):
                 raise ValueError(f"noise entry {i}: {k!r} must be a string")
+            if v == "" and k in _MATCH_KEYS:
+                raise ValueError(f"noise entry {i}: {k!r} is empty and would match nothing")
         rules.append(NoiseRule(**{k: v for k, v in item.items() if v is not None}))
     return rules
 
@@ -289,6 +291,8 @@ def render_shadow_markdown(report: Mapping[str, Any], *, source: str | None = No
             continue
         lines += [f"## {title}", "", "| Name | Would stop | Known noise |", "|---|---|---|"]
         lines += [f"| {_md(r['name'])} | {r['stopped']} | {r['noise']} |" for r in rows]
+        if key == "by_axiom":
+            lines += ["", "A decision stopped by two axioms counts once under each of them."]
         lines.append("")
     if report["items"]:
         lines += [
@@ -310,8 +314,8 @@ def render_shadow_markdown(report: Mapping[str, Any], *, source: str | None = No
                 f"{_md('; '.join(it['reasons'])[:200])} | {_md(noise)} | "
                 f"{_code(it['decision_id'])} |"
             )
-        if report["items_truncated"]:
-            lines.append("")
-            lines.append(f"Only the first {len(report['items'])} are listed; the counts cover all.")
+        lines.append("")
+    if report["items_truncated"]:
+        lines.append(f"Only the first {len(report['items'])} are listed; the counts cover all.")
         lines.append("")
     return "\n".join(lines)

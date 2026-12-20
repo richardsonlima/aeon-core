@@ -663,7 +663,8 @@ def _fmt_record(r: dict[str, Any]) -> str:
 
 def cmd_audit_shadow(args: argparse.Namespace) -> int:
     """``aeon audit shadow-report``: what enforce mode would have stopped, from the log."""
-    from aeon.audit import load_noise, read, render_shadow_markdown, shadow_report, verify
+    from aeon.audit import load_noise, open_backend, render_shadow_markdown, shadow_report
+    from aeon.audit.chain import verify_records
 
     spec = _audit_spec(args)
     target = spec.removeprefix("sqlite:")
@@ -683,8 +684,21 @@ def cmd_audit_shadow(args: argparse.Namespace) -> int:
                 f"cannot read noise file: {exc}",
                 'a JSON array like [{"axiom": "budget", "tool": "search", "reason": "..."}]',
             ) from None
-    v = verify(spec, keys=_audit_keys(args))
-    report = shadow_report(read(spec), noise=noise, max_items=args.max_items)
+    backend = open_backend(spec)
+    try:  # one pass, so the integrity line and the counts cover the same records
+        entries = list(backend.entries())
+    finally:
+        backend.close()
+    v = verify_records(
+        entries,
+        expect_head=args.expect_head,
+        keys=_audit_keys(args),
+        unkeyed_prefix=args.unkeyed_prefix,
+        require_mac=args.require_mac,
+        anchors=_read_anchors(args.anchors) if args.anchors else None,
+    )
+    records = (rec for _, rec in entries if isinstance(rec, dict))
+    report = shadow_report(records, noise=noise, max_items=args.max_items)
     if v.ok:
         integrity = f"chain intact, {v.records} records, head {v.head}"
         if v.macs_checked:
@@ -702,7 +716,10 @@ def cmd_audit_shadow(args: argparse.Namespace) -> int:
     if args.output:
         dest = Path(args.output)
         body = json.dumps(report, indent=2, default=str) + "\n" if args.json else md
-        dest.write_text(body, "utf-8")
+        try:
+            dest.write_text(body, "utf-8")
+        except OSError as exc:
+            raise CLIError(f"cannot write {dest}: {exc}") from None
         print(f"wrote the shadow report to {dest}", file=sys.stderr)
         return EXIT_OK if v.ok else EXIT_FAIL
     out(args, report, md)
@@ -912,6 +929,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument(
         "--key-file", action="append", help="audit key file for the integrity check; repeatable"
     )
+    sp.add_argument(
+        "--unkeyed-prefix",
+        type=_seq_arg,
+        metavar="SEQ",
+        help="records before this seq were written without a key",
+    )
+    sp.add_argument(
+        "--require-mac", action="store_true", help="fail if MACs cannot be checked (for CI)"
+    )
+    sp.add_argument("--expect-head", help="fail unless the chain ends at this hash")
+    sp.add_argument("--anchors", help="file of anchors (one JSON per line) to check against")
     sp.add_argument(
         "--max-items", type=_seq_arg, default=200, help="stopped decisions to list one by one"
     )

@@ -129,7 +129,15 @@ def test_an_axiom_rule_does_not_hide_another_axiom_that_stops() -> None:
 
 @pytest.mark.parametrize(
     "entry",
-    [{}, {"reason": "x"}, {"tool": 3}, {"tool": "a", "extra": "b"}, "delete_files"],
+    [
+        {},
+        {"reason": "x"},
+        {"tool": 3},
+        {"tool": "a", "extra": "b"},
+        "delete_files",
+        {"tool": ""},
+        {"axiom": "", "tool": "t"},
+    ],
 )
 def test_bad_noise_entries_are_rejected(entry: Any) -> None:
     with pytest.raises(ValueError):
@@ -256,3 +264,63 @@ def test_cli_says_when_macs_were_not_checked(
 def test_cli_without_a_log(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, _, err = run(capsys, "audit", "shadow-report", "--file", str(tmp_path / "none.jsonl"))
     assert code != 0 and "no audit log" in err
+
+
+def test_max_items_zero_still_says_the_list_was_cut(tmp_path: Path) -> None:
+    p = tmp_path / "audit.jsonl"
+    _write_log(p)
+    r = shadow_report(read(str(p)), max_items=0)
+    assert r["items"] == [] and r["items_truncated"]
+    md = render_shadow_markdown(r)
+    assert "Only the first 0 are listed" in md
+    assert "Decisions that would have been stopped" not in md
+
+
+def test_markdown_says_axiom_counts_overlap() -> None:
+    md = render_shadow_markdown(shadow_report([_two_axioms()]))
+    assert "counts once under each of them" in md
+
+
+def _shadow_rm(log: AuditLog) -> None:
+    Gate([deny_tools(["rm"])], mode="shadow", audit=log).decide(Action("rm", agent="a"))
+
+
+def test_cli_checks_a_log_that_turned_the_key_on_later(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    p = tmp_path / "audit.jsonl"
+    with AuditLog(p) as log:
+        _shadow_rm(log)
+    prefix = len(p.read_text("utf-8").splitlines())
+    with AuditLog(p, key=bytes(range(32))) as log:
+        _shadow_rm(log)
+    key = tmp_path / "k"
+    key.write_text(bytes(range(32)).hex())
+    base = ["audit", "shadow-report", "--file", str(p), "--key-file", str(key), "--json"]
+    code, out, _ = run(capsys, *base)
+    assert code == 1 and not json.loads(out)["integrity_ok"]
+    code, out, _ = run(capsys, *base, "--unkeyed-prefix", str(prefix))
+    data = json.loads(out)
+    assert code == 0 and data["integrity_ok"] and data["totals"]["stopped"] == 2
+
+
+def test_cli_require_mac_and_expect_head(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    p = tmp_path / "audit.jsonl"
+    with AuditLog(p) as log:
+        _shadow_rm(log)
+    base = ["audit", "shadow-report", "--file", str(p)]
+    assert run(capsys, *base)[0] == 0
+    assert run(capsys, *base, "--require-mac")[0] == 1
+    assert run(capsys, *base, "--expect-head", "0" * 64)[0] == 1
+
+
+def test_cli_reports_an_unwritable_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    p = tmp_path / "audit.jsonl"
+    _write_log(p)
+    dest = tmp_path / "no" / "dir" / "report.md"
+    code, _, err = run(capsys, "audit", "shadow-report", "--file", str(p), "-o", str(dest))
+    assert code != 0 and "cannot write" in err and "Traceback" not in err

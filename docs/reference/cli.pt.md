@@ -242,7 +242,8 @@ what enforce mode would have stopped, from the shadow decisions in the log
 
 ```text
 usage: aeon audit shadow-report [-h] [--json] [--file FILE] [--noise NOISE] [--key-file KEY_FILE]
-                                [--max-items MAX_ITEMS] [-o OUTPUT]
+                                [--unkeyed-prefix SEQ] [--require-mac] [--expect-head EXPECT_HEAD]
+                                [--anchors ANCHORS] [--max-items MAX_ITEMS] [-o OUTPUT]
 ```
 
 | Opção | Padrão | Descrição |
@@ -251,6 +252,10 @@ usage: aeon audit shadow-report [-h] [--json] [--file FILE] [--noise NOISE] [--k
 | `--file` |  | audit log (default: from config) |
 | `--noise` |  | JSON file of decisions already judged false positives (see docs) |
 | `--key-file` |  | audit key file for the integrity check; repeatable |
+| `--unkeyed-prefix` |  | records before this seq were written without a key |
+| `--require-mac` |  | fail if MACs cannot be checked (for CI) |
+| `--expect-head` |  | fail unless the chain ends at this hash |
+| `--anchors` |  | file of anchors (one JSON per line) to check against |
 | `--max-items` | `200` | stopped decisions to list one by one |
 | `-o`, `--output` |  | write the report (Markdown, or JSON with --json) |
 
