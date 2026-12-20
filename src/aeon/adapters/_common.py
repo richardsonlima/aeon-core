@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import inspect
 import json
 import logging
@@ -91,7 +92,14 @@ def parameters_schema(
 
     Parameters named in ``exclude`` are left out (``session_state`` for tools: the agent
     fills it in, the model never sees it).
+
+    A function with a private ``_aeon_schema`` attribute (a dict with ``description`` and
+    ``parameters``) gets a copy of ``parameters`` instead: the tools of an MCP server
+    carry the schema the server declared. No other function is affected.
     """
+    declared = _declared_schema(fn)
+    if declared is not None:
+        return copy.deepcopy(declared["parameters"])
     try:
         hints = typing.get_type_hints(fn)
     except Exception:  # unresolvable forward references: fall back to untyped params
@@ -129,7 +137,26 @@ def takes_session_state(fn: Callable[..., Any]) -> bool:
     return param is not None and param.kind in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY)
 
 
+def _declared_schema(fn: Callable[..., Any]) -> dict[str, Any] | None:
+    """The ``_aeon_schema`` of ``fn`` when it is well formed, else ``None``.
+
+    Internal hook for functions that bring their own model-facing text and schema (the
+    tools of ``aeon.mcp.GatedMcp``). Not public API.
+    """
+    declared = getattr(fn, "_aeon_schema", None)
+    if (
+        isinstance(declared, dict)
+        and isinstance(declared.get("description"), str)
+        and isinstance(declared.get("parameters"), dict)
+    ):
+        return declared
+    return None
+
+
 def description(fn: Callable[..., Any]) -> str:
+    declared = _declared_schema(fn)
+    if declared is not None:
+        return str(declared["description"])  # the full text, not the first line
     doc = inspect.getdoc(fn) or ""
     return doc.strip().splitlines()[0] if doc.strip() else ""
 
