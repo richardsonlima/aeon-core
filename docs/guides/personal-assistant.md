@@ -2,7 +2,7 @@
 
 A personal assistant that can read your files, run commands and browse the web is useful because it acts on your machine, and risky for the same reason: a prompt injection in a web page or a document, a bad skill or plain model error turns into an action with your privileges. Æon puts a deterministic gate between the assistant and the machine. Every tool call is decided by plain Python rules before it runs, risky calls wait for you, and every decision lands in a hash-chained audit log.
 
-This guide is a complete walkthrough you can run end to end. It uses the example in [`examples/personal_assistant`](https://github.com/richardsonlima/aeon-core/tree/main/examples/personal_assistant) and works with aeon-core 0.7.1 from PyPI. There are two ways to use it:
+This guide is a complete walkthrough you can run end to end. It uses the example in [`examples/personal_assistant`](https://github.com/richardsonlima/aeon-core/tree/main/examples/personal_assistant) and works with aeon-core 0.8.0 from PyPI. There are two ways to use it:
 
 | | Æon on its own | Æon in front of another assistant |
 |---|---|---|

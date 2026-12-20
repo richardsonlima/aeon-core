@@ -2,7 +2,7 @@
 
 Equipes que põem agentes de LLM perto de equipamentos normalmente já têm um framework: LangGraph ou LangChain, o SDK da OpenAI ou da Anthropic, Pydantic AI, LlamaIndex ou um loop próprio. O Æon não pede para trocar. O gate fica na frente das ferramentas, onde a decisão do agente vira comando, e as mesmas regras de planta valem seja quem for que conduz a conversa. Se você começa do zero, o Æon também pode ser a pilha inteira: loop do agente, aprovações, Safe State, log de auditoria, campanhas e painel de controle, sem nenhuma dependência de terceiros no núcleo.
 
-Este guia roda as duas formas, de ponta a ponta, numa estação de bombeamento simulada. Ele usa [`examples/plant_layer`](https://github.com/richardsonlima/aeon-core/tree/main/examples/plant_layer) e funciona com o aeon-core 0.7.1 do PyPI.
+Este guia roda as duas formas, de ponta a ponta, numa estação de bombeamento simulada. Ele usa [`examples/plant_layer`](https://github.com/richardsonlima/aeon-core/tree/main/examples/plant_layer) e funciona com o aeon-core 0.8.0 do PyPI.
 
 ## A política da planta
 
