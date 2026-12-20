@@ -18,24 +18,24 @@ import asyncio
 from aeon.axioms import Gate
 from aeon.mcp import GatedMcp, PinStore
 
-pins = PinStore.load("aeon-mcp.lock.json")      # arquivo ausente = repositório vazio
-gate = Gate(mode="shadow")                      # shadow primeiro, como no resto
+pins = PinStore.load("aeon-mcp.lock.json")  # arquivo ausente = repositório vazio
+gate = Gate(mode="shadow")  # shadow primeiro, como no resto
 
 
-async def main(session) -> None:                # qualquer sessão com list_tools / call_tool
+async def main(session) -> None:  # qualquer sessão com list_tools / call_tool
     mcp = GatedMcp(
         session,
-        server="files",                         # [A-Za-z0-9_.-], sem "__", sem terminar em "_"
+        server="files",  # [A-Za-z0-9_.-], sem "__", sem terminar em "_"
         gate=gate,
         pins=pins,
-        pin_policy="record",                    # ou "lock"
-        allow={"read_file", "list_dir"},        # opcional; deny={...} vence allow
+        pin_policy="record",  # ou "lock"
+        allow={"read_file", "list_dir"},  # opcional; deny={...} vence allow
     )
-    for spec in mcp.axioms():                   # sem isto a deriva é registrada, mas nenhum veredito vem
+    for spec in mcp.axioms():  # sem isto a deriva é registrada, mas nenhum veredito vem
         gate.axioms.add(spec)
-    for change in await mcp.refresh():          # lista, calcula o hash, compara, emite eventos
+    for change in await mcp.refresh():  # lista, calcula o hash, compara, emite eventos
         print(change.kind, change.tool, change.changed)
-    pins.save()                                 # guarda o que foi registrado
+    pins.save()  # guarda o que foi registrado
 
     # ferramentas para Agent(...), ou um ToolBox para os adaptadores OpenAI e Anthropic
     agent_tools = mcp.tools()
@@ -44,12 +44,14 @@ async def main(session) -> None:                # qualquer sessão com list_tool
 
 `tools()` e `toolbox()` devolvem funções que funcionam no caminho síncrono (`agent.run`, `box.call`) e no assíncrono (`agent.arun`, `box.acall`). O caminho síncrono roda a chamada ao servidor no event loop onde `refresh()` rodou por último, se esse loop ainda estiver rodando em outra thread, e senão num loop numa thread própria. Uma sessão fica presa ao loop que a abriu, então abra a sessão e chame `refresh()` no loop que você vai usar. `close()` para a thread; não fecha a sua sessão.
 
+As funções decidem sozinhas, então uma chamada feita por um `Agent` ou um `ToolBox` é decidida duas vezes: pelo gate de quem chama e pelo do wrapper (podem ser o mesmo gate). As duas decisões levam `boundary="mcp"`, e a aprovação humana da chamada de fora vale para a de dentro. Espere dois registros de decisão por chamada no log de auditoria.
+
 ## Políticas de pin
 
 | Política | Primeira vez que a ferramenta aparece | O hash difere do pin |
 |---|---|---|
 | `record` (padrão) | Fixada e registrada (`mcp.pin`). Confiança no primeiro uso. | `mcp.pin_drift` e um achado `ALERT` em cada chamada. A ferramenta continua disponível. |
-| `lock` | Não é fixada. Achado em `unpinned_level` (padrão `LIMIT`). | `mcp.pin_drift` e um achado em `drift_level` (padrão `LIMIT`). |
+| `lock` | Não é fixada (`mcp.unpinned`). Achado em `unpinned_level` (padrão `LIMIT`). | `mcp.pin_drift` e um achado em `drift_level` (padrão `LIMIT`). |
 
 No modo `lock`, com o gate em `enforce`, uma ferramenta sem pin ou que mudou também sai de `tools()` e `toolbox()`. Em shadow ela fica e o gate só registra o achado. `LIMIT` põe a chamada no caminho de aprovação e não leva o agente ao Safe State; passe `drift_level=Level.BLOCK` se quiser a reação mais forte.
 
@@ -63,11 +65,11 @@ Para aceitar uma mudança, veja `pins.diff()`, depois `pins.approve("files", ["r
 
 ## Eventos
 
-`GatedMcp` escreve estes no log de auditoria por `Gate.emit`: `mcp.pin`, `mcp.pin_drift`, `mcp.tool_rejected` e `mcp.refresh`. Eles levam o rótulo do servidor, nomes de ferramentas, hashes e contagens. O texto vindo do servidor perde os caracteres de controle e é cortado num tamanho fixo, e os valores dos argumentos nunca são escritos.
+`GatedMcp` escreve estes no log de auditoria por `Gate.emit`: `mcp.pin`, `mcp.unpinned` (ferramenta vista sem fixação em `lock`), `mcp.pin_drift`, `mcp.tool_rejected` e `mcp.refresh`. Eles levam o rótulo do servidor, nomes de ferramentas, hashes e contagens. O texto vindo do servidor perde os caracteres de controle e é cortado num tamanho fixo, e os valores dos argumentos nunca são escritos.
 
 ## Limites do que aceita
 
-Uma ferramenta é pulada, com um evento `mcp.tool_rejected`, quando o nome não é `[A-Za-z0-9_.-]{1,64}`, quando dois nomes ficam iguais após a normalização Unicode (os dois são pulados), quando a descrição passa de 16 384 caracteres, quando a definição tem mais de 32 níveis de aninhamento ou passa de 256 KiB, ou quando tem valores que não são JSON. No máximo 512 ferramentas de um servidor são expostas, em ordem de nome.
+Uma ferramenta é pulada, com um evento `mcp.tool_rejected`, quando o nome não é `[A-Za-z0-9_.-]{1,64}`, quando dois nomes ficam iguais após a normalização Unicode (os dois são pulados), quando a descrição passa de 16 384 caracteres, quando a definição tem mais de 32 níveis de aninhamento ou passa de 256 KiB, ou quando tem valores que não são JSON. No máximo 512 ferramentas de um servidor são expostas, em ordem de nome. O nome qualificado não é conferido contra as regras de nome de ferramenta de cada provedor: alguns aceitam no máximo 64 caracteres de `[A-Za-z0-9_-]`, então use rótulos de servidor curtos e sem ponto quando os nomes das ferramentas do servidor forem longos ou tiverem ponto.
 
 ## O que isto não faz
 

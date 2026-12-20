@@ -802,3 +802,26 @@ def test_digest_changes_with_any_change_of_the_description(text: str, extra: str
     assert (
         tool_digest(v2_tool("t", desc=text))[0] != tool_digest(v2_tool("t", desc=text + extra))[0]
     )
+
+
+def test_agent_and_toolbox_decisions_on_mcp_tools_carry_the_boundary() -> None:
+    sink = ListSink()
+    mcp, _, gate = build(sink=sink)
+    run(mcp.refresh())
+    mcp.toolbox().call("files__read", {"path": "a"})
+    local = ToolBox(gate=gate)
+    local.add("plain", lambda: "x")
+    local.call("plain", {})
+    mcp.close()
+    decisions = sink.of("decision")
+    reads = [d for d in decisions if d["tool"] == "files__read"]
+    assert len(reads) == 2 and all(d["boundary"] == "mcp" for d in reads)
+    assert [d["boundary"] for d in decisions if d["tool"] == "plain"] == ["local"]
+
+
+def test_lock_announces_unpinned_tools_apart_from_drift() -> None:
+    sink = ListSink()
+    mcp, _, _ = build(sink=sink, pin_policy="lock")
+    run(mcp.refresh())
+    assert len(sink.of("mcp.unpinned")) == 2 and not sink.of("mcp.pin_drift")
+    mcp.close()

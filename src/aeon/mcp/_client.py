@@ -428,7 +428,9 @@ class GatedMcp:
         mark = (change.kind, pin.digests)
         if self._announced.get(key) != mark:  # once per distinct state, not once per listing
             self._announced[key] = mark
-            kind = "mcp.pin" if change.kind == "pinned" else "mcp.pin_drift"
+            kind = {"pinned": "mcp.pin", "unpinned": "mcp.unpinned"}.get(
+                change.kind, "mcp.pin_drift"
+            )
             self._emit(kind, {"tool": name, "change": change.kind, **_event_digests(change)})
         return change
 
@@ -456,6 +458,7 @@ class GatedMcp:
         acall.__name__ = acall.__qualname__ = entry.qualified
         call.__doc__ = acall.__doc__ = description
         call.aeon_async = acall  # type: ignore[attr-defined]
+        call._aeon_boundary = "mcp"  # type: ignore[attr-defined]  # read by ToolBox
         # the model reads the server's full description and input schema, not a signature:
         # see parameters_schema and description in aeon.adapters._common
         call._aeon_schema = {  # type: ignore[attr-defined]
