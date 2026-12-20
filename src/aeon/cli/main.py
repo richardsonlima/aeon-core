@@ -661,6 +661,71 @@ def _fmt_record(r: dict[str, Any]) -> str:
     return f"{head} {r.get('type')} {json.dumps(d, default=str)}"
 
 
+def cmd_audit_shadow(args: argparse.Namespace) -> int:
+    """``aeon audit shadow-report``: what enforce mode would have stopped, from the log."""
+    from aeon.audit import load_noise, open_backend, render_shadow_markdown, shadow_report
+    from aeon.audit.chain import verify_records
+
+    spec = _audit_spec(args)
+    target = spec.removeprefix("sqlite:")
+    if not Path(target).exists():
+        raise CLIError(
+            f"no audit log at {target}", "run an agent under the gate first, or pass --file"
+        )
+    noise = []
+    if args.noise:
+        try:
+            raw = json.loads(Path(args.noise).read_text("utf-8"))
+            if not isinstance(raw, list):
+                raise ValueError("expected a JSON array of objects")
+            noise = load_noise(raw)
+        except (OSError, ValueError) as exc:
+            raise CLIError(
+                f"cannot read noise file: {exc}",
+                'a JSON array like [{"axiom": "budget", "tool": "search", "reason": "..."}]',
+            ) from None
+    backend = open_backend(spec)
+    try:  # one pass, so the integrity line and the counts cover the same records
+        entries = list(backend.entries())
+    finally:
+        backend.close()
+    v = verify_records(
+        entries,
+        expect_head=args.expect_head,
+        keys=_audit_keys(args),
+        unkeyed_prefix=args.unkeyed_prefix,
+        require_mac=args.require_mac,
+        anchors=_read_anchors(args.anchors) if args.anchors else None,
+    )
+    records = (rec for _, rec in entries if isinstance(rec, dict))
+    report = shadow_report(records, noise=noise, max_items=args.max_items)
+    if v.ok:
+        integrity = f"chain intact, {v.records} records, head {v.head}"
+        if v.macs_checked:
+            integrity += f", {v.macs_checked} MACs valid"
+        if v.macs_unchecked:
+            integrity += f", {v.macs_unchecked} MACs not checked (pass --key-file)"
+    else:
+        integrity = f"BROKEN at seq {v.first_bad_seq}: {v.reason} (counts below may be wrong)"
+    report["integrity"] = integrity
+    report["integrity_ok"] = v.ok
+    report["integrity_warnings"] = list(v.warnings)
+    report["macs_unchecked"] = v.macs_unchecked
+    report["source"] = spec
+    md = render_shadow_markdown(report, source=spec)
+    if args.output:
+        dest = Path(args.output)
+        body = json.dumps(report, indent=2, default=str) + "\n" if args.json else md
+        try:
+            dest.write_text(body, "utf-8")
+        except OSError as exc:
+            raise CLIError(f"cannot write {dest}: {exc}") from None
+        print(f"wrote the shadow report to {dest}", file=sys.stderr)
+        return EXIT_OK if v.ok else EXIT_FAIL
+    out(args, report, md)
+    return EXIT_OK if v.ok else EXIT_FAIL
+
+
 def cmd_audit_export(args: argparse.Namespace) -> int:
     """``aeon audit export``: write the audit records as JSONL or CSV."""
     import csv
@@ -851,6 +916,34 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--file")
     sp.add_argument("-n", type=int, default=20)
     sp.add_argument("--type", help="only records of this type (decision, result, ...)")
+    sp = add(
+        "shadow-report",
+        cmd_audit_shadow,
+        "what enforce mode would have stopped, from the shadow decisions in the log",
+        aus,
+    )
+    sp.add_argument("--file", help="audit log (default: from config)")
+    sp.add_argument(
+        "--noise", help="JSON file of decisions already judged false positives (see docs)"
+    )
+    sp.add_argument(
+        "--key-file", action="append", help="audit key file for the integrity check; repeatable"
+    )
+    sp.add_argument(
+        "--unkeyed-prefix",
+        type=_seq_arg,
+        metavar="SEQ",
+        help="records before this seq were written without a key",
+    )
+    sp.add_argument(
+        "--require-mac", action="store_true", help="fail if MACs cannot be checked (for CI)"
+    )
+    sp.add_argument("--expect-head", help="fail unless the chain ends at this hash")
+    sp.add_argument("--anchors", help="file of anchors (one JSON per line) to check against")
+    sp.add_argument(
+        "--max-items", type=_seq_arg, default=200, help="stopped decisions to list one by one"
+    )
+    sp.add_argument("-o", "--output", help="write the report (Markdown, or JSON with --json)")
     sp = add("export", cmd_audit_export, "export records as JSONL or CSV", aus, json_flag=False)
     sp.add_argument("--file")
     sp.add_argument("--format", choices=["jsonl", "csv"], default="jsonl")

@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- CLI: `aeon audit shadow-report [--file F] [--noise FILE] [--key-file K] [--max-items N] [-o OUT] [--json]` reads the shadow decisions of an audit log and reports what enforce mode would have stopped (BLOCK, and LIMIT without approval), by axiom, agent, tool and boundary, with each stopped decision listed by `seq` and `decision_id`. A noise file marks decisions already judged false positives without dropping them from the counts. The report starts with the result of verifying the chain (with the `--unkeyed-prefix`, `--require-mac`, `--expect-head` and `--anchors` options of `aeon audit verify`) and exits 1 if it is broken. Also in Python as `aeon.audit.shadow_report`, `render_shadow_markdown`, `load_noise` and `NoiseRule`. See "Shadow report" in the reports guide.
+
 ## [0.8.0] - 2026-12-20
 
 Highlights:
