@@ -400,6 +400,26 @@ CLAIMS = [
         docs=["docs/concepts/audit-chain.md"],
     ),
     Claim(
+        "mcp-pin-drift-detected",
+        "Unreleased: in `main`, not on PyPI yet. `aeon.mcp.GatedMcp` decides every call to a tool "
+        "of an MCP server at the gate (boundary `mcp`) before the upstream tool runs, and compares "
+        "each tool's description and schema with the pin from an earlier listing: a changed word, "
+        "an added space or a look-alike letter is drift, while the order of keys or tools and `1` "
+        "against `1.0` are not. A pin is as good as the first listing it came from (trust on "
+        "first use), a swap between two listings is seen at the next one, and a change in "
+        "behaviour that keeps the description is not seen (known limits 40 to 45).",
+        tests=[
+            "tests/test_gated_mcp.py::test_calls_go_through_the_gate_and_are_audited_with_the_mcp_boundary",
+            "tests/test_gated_mcp.py::test_a_blocking_axiom_stops_the_upstream_call",
+            "tests/test_gated_mcp.py::test_a_changed_definition_is_drift_and_alerts_in_record_mode",
+            "tests/test_gated_mcp.py::test_changes_that_are_not_changes_do_not_drift",
+            "tests/test_gated_mcp.py::test_lock_policy_drift_is_limit_hidden_in_enforce_and_kept_in_shadow",
+            "tests/test_gated_mcp.py::test_a_tampered_entry_counts_as_unpinned",
+            "tests/test_gated_mcp.py::test_digest_is_invariant_to_key_permutation",
+        ],
+        docs=["docs/guides/mcp-client.md", "docs/known-limits.md"],
+    ),
+    Claim(
         "delegated-scope-reaches-members",
         "A team member with its own enforcing gate is blocked outside the scope given to it, "
         "with the axiom name scope and the tool not run, while the team's own gate is in shadow "

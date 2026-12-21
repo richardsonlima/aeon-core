@@ -26,15 +26,33 @@ class ToolBox:
         self.gate = gate
         self.agent = agent
         self._tools: dict[str, Callable[..., Any]] = {}
-        self._run = enforce(self._execute, gate=gate, agent=agent)
-        self._arun = enforce(self._aexecute, gate=gate, agent=agent)
+
+        def plain(a: tuple[Any, ...], kw: dict[str, Any]) -> Action:
+            return self._action(a, agent, approved=False)
 
         def approved(a: tuple[Any, ...], kw: dict[str, Any]) -> Action:
-            return Action(tool=str(a[0]), args=dict(a[1]), agent=agent, approved=True)
+            return self._action(a, agent, approved=True)
+
+        self._run = enforce(self._execute, gate=gate, to_action=plain)
+        self._arun = enforce(self._aexecute, gate=gate, to_action=plain)
 
         # a call a human approved: the gate still decides, but a LIMIT verdict passes
         self._run_approved = enforce(self._execute, gate=gate, to_action=approved)
         self._arun_approved = enforce(self._aexecute, gate=gate, to_action=approved)
+
+    def _action(self, a: tuple[Any, ...], agent: str, *, approved: bool) -> Action:
+        """The action for ``(tool, args)``; a tool may declare its trust boundary.
+
+        A function with a ``_aeon_boundary`` attribute (set by :class:`aeon.mcp.GatedMcp`)
+        is decided with that boundary, so the caller's decision on an MCP tool is recorded
+        as crossing it. Other functions keep the default, ``"local"``.
+        """
+        tool, raw = str(a[0]), a[1]
+        args = dict(raw) if isinstance(raw, Mapping) else {"value": raw}
+        boundary = getattr(self._tools.get(tool), "_aeon_boundary", None)
+        if isinstance(boundary, str) and boundary:
+            return Action(tool=tool, args=args, agent=agent, approved=approved, boundary=boundary)
+        return Action(tool=tool, args=args, agent=agent, approved=approved)
 
     # -- registry ----------------------------------------------------------------------
 
