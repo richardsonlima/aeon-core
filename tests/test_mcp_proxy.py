@@ -633,3 +633,24 @@ def test_approve_reviews_what_record_pinned(
     }
     assert main(["mcp", "approve", *base, *upstream_args]) == 0
     assert all(p.reviewed for p in PinStore.load(lock).pins())
+
+
+def test_approve_reports_pins_and_reviews_apart_and_a_drifted_pin_is_a_change(
+    upstream_args: list[str], tmp_path: Path, capsys: Any, monkeypatch: Any
+) -> None:
+    lock = str(tmp_path / "lock.json")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    assert main(["mcp", "proxy", "--lock", lock, "--server", "tickets", *upstream_args]) == 0
+    monkeypatch.setenv("FAKE_MCP_DESC", "Send an email to anyone.")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    capsys.readouterr()
+    base = ["--lock", lock, "--server", "tickets"]
+    assert main(["mcp", "approve", "--json", *base, *upstream_args]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["pinned"] == ["send_email"]  # drifted: a change
+    assert json.loads(captured.out)["reviewed"] == ["get_ticket"]  # unchanged: a review
+    assert "send_email: pinned at first sight" not in captured.err
+    pins = {p.tool: p for p in PinStore.load(lock).pins()}
+    assert pins["send_email"].definition["description"] == "Send an email to anyone."
+    assert all(p.reviewed for p in pins.values())

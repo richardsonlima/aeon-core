@@ -492,7 +492,10 @@ class PinStore:
 
         Raises:
             KeyError: A named tool has no unreviewed pin.
+            TypeError: ``tools`` is a single string.
         """
+        if isinstance(tools, str):
+            raise TypeError("tools must be a collection of names, not one string")
         with self._lock:
             waiting = {p.tool: p for p in self.unreviewed(server)}
             wanted = set(waiting) if tools is None else set(tools)

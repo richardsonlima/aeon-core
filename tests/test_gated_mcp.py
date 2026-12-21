@@ -977,3 +977,20 @@ def test_an_approval_is_a_review_and_a_tampered_flag_is_only_a_flag(tmp_path: Pa
         "write": True,
     }
     mcp.close()
+
+
+def test_review_wants_names_and_an_old_lock_file_loads_unreviewed(tmp_path: Path) -> None:
+    mcp, _, _ = build()
+    run(mcp.refresh())
+    with pytest.raises(TypeError, match="not one string"):
+        mcp.pins.review("files", "read")
+    mcp.pins.approve("files")  # nothing changed: approve keeps the pins
+    mcp.pins.review("files")
+    path = tmp_path / "lock.json"
+    mcp.pins.save(path)
+    _edit(path, lambda e: e.pop("reviewed"))  # written before the flag existed
+    assert {p.tool: p.reviewed for p in PinStore.load(path).pins()} == {
+        "read": False,
+        "write": True,
+    }
+    mcp.close()

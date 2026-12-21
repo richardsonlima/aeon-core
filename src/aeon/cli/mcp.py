@@ -310,7 +310,7 @@ def _accept(pins: Any, server: str, changes: list[Any], unreviewed: list[Any]) -
 
 
 def _print_unreviewed(pin: Any, out: Any) -> None:
-    print(f"== {pin.tool}: pinned at first sight, not reviewed", file=out)
+    print(f"== {show_text(pin.tool)}: pinned at first sight, not reviewed", file=out)
     for key in _FIELDS:
         if pin.definition.get(key) is not None:
             print(f"{key}: {_field_text(pin.definition.get(key))}", file=out)
@@ -334,15 +334,18 @@ def cmd_mcp_approve(args: argparse.Namespace) -> int:
     pins = _pins(args)
     changes, unreviewed = _approvable(args, pins)
 
-    def done(pinned: list[str], code: int) -> int:
+    def done(pinned: list[str], reviewed: list[str], code: int) -> int:
         if args.json:
-            print(json.dumps({"server": args.server, "lock": str(pins.path), "pinned": pinned}))
+            doc = {"server": args.server, "lock": str(pins.path)}
+            print(json.dumps({**doc, "pinned": pinned, "reviewed": reviewed}))
+        elif pinned or reviewed:
+            print(f"pinned {len(pinned)}, marked {len(reviewed)} reviewed in {pins.path}")
         else:
-            print(f"pinned {len(pinned)} tools in {pins.path}" if pinned else "nothing pinned")
+            print("nothing pinned")
         return code
 
     if not changes and not unreviewed:
-        return done([], 0)
+        return done([], [], 0)
     out = sys.stderr if args.json else sys.stdout  # stdout carries only the JSON
     for c in changes:
         _print_change(c, out)
@@ -350,13 +353,13 @@ def cmd_mcp_approve(args: argparse.Namespace) -> int:
         _print_unreviewed(p, out)
     count = len(changes) + len(unreviewed)
     if not _confirm(f"pin these {count} tools of {args.server!r}? [y/N] "):
-        return done([], 1)
+        return done([], [], 1)
     _accept(pins, args.server, changes, unreviewed)
     try:
         pins.save()
     except OSError as exc:
         raise _error(f"could not write {pins.path}: {exc}") from None
-    return done(sorted({c.tool for c in changes} | {p.tool for p in unreviewed}), 0)
+    return done(sorted(c.tool for c in changes), sorted(p.tool for p in unreviewed), 0)
 
 
 def cmd_mcp_status(args: argparse.Namespace) -> int:
