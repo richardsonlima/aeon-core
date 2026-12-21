@@ -273,21 +273,48 @@ def cmd_mcp_diff(args: argparse.Namespace) -> int:
     return 1 if changes else 0
 
 
-def _approvable(args: argparse.Namespace, pins: Any) -> list[Any]:
-    """The changes ``approve`` will show: all of them, or those of ``--tool``."""
+def _approvable(args: argparse.Namespace, pins: Any) -> tuple[list[Any], list[Any]]:
+    """What ``approve`` will show: the changes, and the pins nobody reviewed yet.
+
+    An unreviewed pin counts only while the server still lists the same definition.
+    ``--tool`` keeps only the named tools.
+    """
     conn, mcp = _connect(args, pins)
     try:
         changes = [c for c in _changes(mcp) if not args.tools or c.tool in args.tools]
+        listed = {r["tool"] for r in _status_rows(mcp) if r["status"] == "ok"}
     finally:
         mcp.close()
         conn.close()
-    missing = sorted(set(args.tools or ()) - {c.tool for c in changes})
+    unreviewed = [
+        p
+        for p in pins.unreviewed(args.server)
+        if p.tool in listed and (not args.tools or p.tool in args.tools)
+    ]
+    found = {c.tool for c in changes} | {p.tool for p in unreviewed}
+    missing = sorted(set(args.tools or ()) - found)
     if missing:
         raise _error(
             f"no change to approve for: {', '.join(missing)}",
             "run aeon mcp diff to see which tools differ from the lock file",
         )
-    return changes
+    return changes, unreviewed
+
+
+def _accept(pins: Any, server: str, changes: list[Any], unreviewed: list[Any]) -> None:
+    """Pin the shown changes and mark the shown first-sight pins as reviewed."""
+    if changes:
+        pins.approve(server, [c.tool for c in changes])
+    if unreviewed:
+        pins.review(server, [p.tool for p in unreviewed])
+
+
+def _print_unreviewed(pin: Any, out: Any) -> None:
+    print(f"== {pin.tool}: pinned at first sight, not reviewed", file=out)
+    for key in _FIELDS:
+        if pin.definition.get(key) is not None:
+            print(f"{key}: {_field_text(pin.definition.get(key))}", file=out)
+    print(file=out)
 
 
 def _confirm(prompt: str) -> bool:
@@ -305,7 +332,7 @@ def cmd_mcp_approve(args: argparse.Namespace) -> int:
             "an approval is an operator action and is never taken from a pipe or a script",
         )
     pins = _pins(args)
-    changes = _approvable(args, pins)
+    changes, unreviewed = _approvable(args, pins)
 
     def done(pinned: list[str], code: int) -> int:
         if args.json:
@@ -314,19 +341,22 @@ def cmd_mcp_approve(args: argparse.Namespace) -> int:
             print(f"pinned {len(pinned)} tools in {pins.path}" if pinned else "nothing pinned")
         return code
 
-    if not changes:
+    if not changes and not unreviewed:
         return done([], 0)
     out = sys.stderr if args.json else sys.stdout  # stdout carries only the JSON
     for c in changes:
         _print_change(c, out)
-    if not _confirm(f"pin these {len(changes)} tools of {args.server!r}? [y/N] "):
+    for p in unreviewed:
+        _print_unreviewed(p, out)
+    count = len(changes) + len(unreviewed)
+    if not _confirm(f"pin these {count} tools of {args.server!r}? [y/N] "):
         return done([], 1)
-    pins.approve(args.server, [c.tool for c in changes])
+    _accept(pins, args.server, changes, unreviewed)
     try:
         pins.save()
     except OSError as exc:
         raise _error(f"could not write {pins.path}: {exc}") from None
-    return done([c.tool for c in changes], 0)
+    return done(sorted({c.tool for c in changes} | {p.tool for p in unreviewed}), 0)
 
 
 def cmd_mcp_status(args: argparse.Namespace) -> int:
@@ -338,6 +368,7 @@ def cmd_mcp_status(args: argparse.Namespace) -> int:
             "tool": p.tool,
             "desc_sha256": p.desc_sha256,
             "schema_sha256": p.schema_sha256,
+            "reviewed": p.reviewed,
         }
         for p in pins.pins()
     ]
@@ -346,10 +377,16 @@ def cmd_mcp_status(args: argparse.Namespace) -> int:
         print(json.dumps({"lock": str(pins.path), "pins": rows, "invalid": invalid}, indent=2))
     else:
         for r in rows:
-            print(f"{r['server']}/{r['tool']}  {r['desc_sha256'][:12]} {r['schema_sha256'][:12]}")
+            note = "" if r["reviewed"] else "  not reviewed (pinned at first sight)"
+            digests = f"{r['desc_sha256'][:12]} {r['schema_sha256'][:12]}"
+            print(f"{r['server']}/{r['tool']}  {digests}{note}")
         for i in invalid:
             print(f"{i['server']}/{i['tool']}  INVALID (digests do not match the definition)")
-        print(f"{len(rows)} pins, {len(invalid)} invalid in {pins.path}", file=sys.stderr)
+        waiting = sum(1 for r in rows if not r["reviewed"])
+        print(
+            f"{len(rows)} pins ({waiting} not reviewed), {len(invalid)} invalid in {pins.path}",
+            file=sys.stderr,
+        )
     return 1 if invalid else 0
 
 

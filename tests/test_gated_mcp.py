@@ -947,3 +947,33 @@ def test_a_closed_bridge_loop_does_not_leak_the_coroutine() -> None:
     with pytest.raises(RuntimeError):
         bridge.run(coro)
     assert coro.cr_frame is None  # closed, so no "never awaited" warning
+
+
+def test_first_sight_pins_are_unreviewed_until_a_person_says_so(tmp_path: Path) -> None:
+    mcp, _, _ = build()  # record: pins at first sight
+    run(mcp.refresh())
+    assert [p.tool for p in mcp.pins.unreviewed("files")] == ["read", "write"]
+    assert [p.tool for p in mcp.pins.review("files", ["read"])] == ["read"]
+    assert [p.tool for p in mcp.pins.unreviewed()] == ["write"]
+    with pytest.raises(KeyError, match="nothing to review for files: read"):
+        mcp.pins.review("files", ["read"])
+    path = tmp_path / "lock.json"
+    mcp.pins.save(path)
+    loaded = PinStore.load(path)
+    assert {p.tool: p.reviewed for p in loaded.pins()} == {"read": True, "write": False}
+    mcp.close()
+
+
+def test_an_approval_is_a_review_and_a_tampered_flag_is_only_a_flag(tmp_path: Path) -> None:
+    mcp, _, _ = build(pin_policy="lock")
+    run(mcp.refresh())
+    mcp.pins.approve("files")
+    assert mcp.pins.unreviewed() == []
+    path = tmp_path / "lock.json"
+    mcp.pins.save(path)
+    _edit(path, lambda e: e.update(reviewed="yes"))  # not the JSON true: not reviewed
+    assert {p.tool: p.reviewed for p in PinStore.load(path).pins()} == {
+        "read": False,
+        "write": True,
+    }
+    mcp.close()

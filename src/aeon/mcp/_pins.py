@@ -18,7 +18,7 @@ import re
 import tempfile
 import threading
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -218,13 +218,19 @@ def tool_digest(tool: Any) -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class ToolPin:
-    """The digests and the full definition of one tool of one server, as approved."""
+    """The digests and the full definition of one tool of one server, as approved.
+
+    ``reviewed`` is true when a person approved it (:meth:`PinStore.approve` or
+    :meth:`PinStore.review`) and false when it was pinned at first sight by
+    ``pin_policy="record"`` (trust on first use).
+    """
 
     server: str
     tool: str
     desc_sha256: str
     schema_sha256: str
     definition: dict[str, Any] = field(compare=False, hash=False, repr=False)
+    reviewed: bool = field(default=False, compare=False)
 
     @property
     def digests(self) -> tuple[str, str]:
@@ -246,6 +252,7 @@ class ToolPin:
             "desc_sha256": self.desc_sha256,
             "schema_sha256": self.schema_sha256,
             "definition": self.definition,
+            "reviewed": self.reviewed,
         }
 
 
@@ -307,7 +314,7 @@ def _valid_entry(server: str, tool: str, entry: Any) -> ToolPin | None:
         return None
     if (pin.desc_sha256, pin.schema_sha256) != (desc, schema):
         return None
-    return pin
+    return replace(pin, reviewed=entry.get("reviewed") is True)
 
 
 class PinStore:
@@ -465,5 +472,34 @@ class PinStore:
             approved = [c for c in self.diff() if c.server == server and c.tool in pending]
             approved = [c for c in approved if wanted is None or c.tool in wanted]
             for change in approved:
-                self.pin(change.new)
+                self.pin(replace(change.new, reviewed=True))
             return approved
+
+    def unreviewed(self, server: str | None = None) -> list[ToolPin]:
+        """Pins taken at first sight that no person has reviewed, by server and tool."""
+        with self._lock:
+            return [
+                p
+                for (s, _), p in sorted(self._pins.items())
+                if not p.reviewed and (server is None or s == server)
+            ]
+
+    def review(self, server: str, tools: Iterable[str] | None = None) -> list[ToolPin]:
+        """Mark unreviewed pins of ``server`` (all, or ``tools``) as reviewed by a person.
+
+        The definitions do not change. Call :meth:`save` to keep it. This is an operator
+        action, like :meth:`approve`.
+
+        Raises:
+            KeyError: A named tool has no unreviewed pin.
+        """
+        with self._lock:
+            waiting = {p.tool: p for p in self.unreviewed(server)}
+            wanted = set(waiting) if tools is None else set(tools)
+            if wanted - waiting.keys():
+                missing = ", ".join(sorted(wanted - waiting.keys()))
+                raise KeyError(f"nothing to review for {server}: {missing}")
+            done = [replace(waiting[t], reviewed=True) for t in sorted(wanted)]
+            for pin in done:
+                self._pins[(pin.server, pin.tool)] = pin
+            return done
