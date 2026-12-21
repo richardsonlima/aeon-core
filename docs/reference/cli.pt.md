@@ -383,6 +383,100 @@ usage: aeon agent run [-h] [--json] --tools TOOLS [--model MODEL]
 | `--max-tokens` |  | output token cap per model call |
 | `--mode` {shadow,enforce} |  | override the configured mode |
 
+## `aeon mcp`
+
+gate the tools of a third-party MCP server (extra: mcp)
+
+```text
+usage: aeon mcp [-h] <subcommand> ...
+```
+
+### `aeon mcp proxy`
+
+serve the server's tools over stdio, every call gated (--json: ready line on stderr)
+
+```text
+usage: aeon mcp proxy [-h] [--json] [--policy {record,lock}] [--mode {shadow,enforce}]
+                      [--allow TOOL] [--deny TOOL] [--timeout SECONDS] [--lock LOCK] --server
+                      SERVER [--env NAME]
+                      ...
+```
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `--json` |  | print JSON |
+| `--policy` {record,lock} | `record` | pin policy |
+| `--mode` {shadow,enforce} |  | override the configured mode |
+| `--allow` |  | expose only these tools |
+| `--deny` |  | never expose these tools |
+| `--timeout` | `30.0` | limit for starting the server and for each tool call (default: 30) |
+| `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
+| `--server` |  | a label for the server, e.g. files |
+| `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
+| `upstream` |  | -- command [args...] |
+
+### `aeon mcp list`
+
+list the server's tools and compare them with the lock file
+
+```text
+usage: aeon mcp list [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] ...
+```
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `--json` |  | print JSON |
+| `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
+| `--server` |  | a label for the server, e.g. files |
+| `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
+| `upstream` |  | -- command [args...] |
+
+### `aeon mcp diff`
+
+show what changed since the tools were pinned
+
+```text
+usage: aeon mcp diff [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] ...
+```
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `--json` |  | print JSON |
+| `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
+| `--server` |  | a label for the server, e.g. files |
+| `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
+| `upstream` |  | -- command [args...] |
+
+### `aeon mcp approve`
+
+review changes in a terminal and pin them
+
+```text
+usage: aeon mcp approve [-h] [--json] [--tool TOOL] [--lock LOCK] --server SERVER [--env NAME] ...
+```
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `--json` |  | print JSON |
+| `--tool` |  | only this tool |
+| `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
+| `--server` |  | a label for the server, e.g. files |
+| `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
+| `upstream` |  | -- command [args...] |
+
+### `aeon mcp status`
+
+show the pins in the lock file
+
+```text
+usage: aeon mcp status [-h] [--json] [--lock LOCK]
+```
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `--json` |  | print JSON |
+| `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
+
 ## `aeon version`
 
 print version information
