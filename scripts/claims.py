@@ -442,7 +442,8 @@ CLAIMS = [
     Claim(
         "mcp-proxy-gates-calls",
         "Unreleased: in `main`, not on PyPI yet. `aeon mcp proxy` starts one MCP server over "
-        "stdio and serves its tools to the client under their own names; every `tools/call` is "
+        "stdio (or reaches one over streamable HTTP) and serves its tools to the client under "
+        "their own names; every `tools/call` is "
         "decided by the gate before it reaches the server, and a `BLOCK` or an unapproved `LIMIT` "
         "in enforce mode returns an `isError` result without calling the server. Under "
         "`--policy lock` in enforce mode a tool whose description changed is left out of "
@@ -456,6 +457,7 @@ CLAIMS = [
             "tests/test_mcp_proxy.py::test_under_lock_a_changed_tool_leaves_the_list_in_enforce",
             "tests/test_mcp_proxy.py::test_list_diff_and_approve_against_a_real_server",
             "tests/test_mcp_proxy.py::test_the_upstream_gets_only_safe_and_named_variables",
+            "tests/test_mcp_proxy.py::test_the_proxy_gates_a_server_over_http",
         ],
         docs=["docs/guides/mcp-proxy.md", "docs/known-limits.md"],
     ),

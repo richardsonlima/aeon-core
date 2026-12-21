@@ -52,6 +52,24 @@ O proxy usa um só nome de agente para todas as chamadas. Um `BLOCK` põe esse a
 - Ele recebe só algumas variáveis de ambiente seguras (`PATH`, `HOME`, `LANG`, o diretório temporário e, no Windows, as do sistema) mais as nomeadas com `--env`. Deixe as credenciais do servidor no ambiente do proxy e nomeie-as, para que a configuração do cliente não as guarde.
 - O comando do servidor vem só da linha de comando, que está na configuração do cliente. Ele nunca é lido do `aeon.toml`.
 
+## Um servidor por HTTP
+
+Para um servidor acessado pelo transporte HTTP do MCP (streamable HTTP), passe `--url` no lugar de um comando:
+
+```bash
+export FILES_MCP_AUTH="Bearer ..."   # no ambiente do proxy, não na configuração do cliente
+aeon mcp proxy --server files --url https://mcp.example.com/mcp \
+  --header Authorization=FILES_MCP_AUTH
+```
+
+- A URL tem que ser `https`, ou `http` para exatamente `localhost`, `127.0.0.1` ou `::1`, e não pode levar usuário nem senha. `localhost` vale pelo nome, então mantenha-o apontando para a interface de loopback.
+- `--header NOME=VARIAVEL` envia o cabeçalho `NOME` com o valor da variável de ambiente `VARIAVEL`. O valor nunca aparece na linha de comando, nos logs nem no log de auditoria.
+- Um erro ao chegar ao servidor é informado só pelo tipo, porque o texto pode conter a URL.
+
+## Quem o servidor diz que é
+
+Ao iniciar, o proxy grava no log de auditoria um evento `mcp.upstream`: o transporte, o nome do programa e o número de argumentos (stdio) ou o `esquema://host:porta` da URL (HTTP), e o nome, a versão e a versão de protocolo que o servidor declarou. A declaração do servidor é registrada como veio e não é verificada. Argumentos, caminhos, query strings e cabeçalhos nunca são gravados.
+
 ## Revisar e aprovar ferramentas
 
 ```bash
@@ -65,4 +83,4 @@ aeon mcp status                                  # os pins do arquivo de lock, s
 
 ## O que isso não faz
 
-Veja os limites conhecidos 50 a 53: o cliente, ou qualquer outra coisa na máquina, ainda pode iniciar o servidor direto; há um servidor por proxy e só por stdio; a procedência não é rastreada no proxy; e um `BLOCK` para o proxy inteiro. Os limites do [`GatedMcp`](mcp-client.md) (40 a 45) também valem.
+Veja os limites conhecidos 50 a 53: o cliente, ou qualquer outra coisa na máquina, ainda pode iniciar o servidor direto; há um servidor por proxy, e os clientes chegam ao proxy só por stdio; a procedência não é rastreada no proxy; e um `BLOCK` para o proxy inteiro. Os limites do [`GatedMcp`](mcp-client.md) (40 a 45) também valem.
