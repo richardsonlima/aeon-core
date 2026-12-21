@@ -22,6 +22,7 @@ from aeon.mcp._pins import (
     ToolPin,
     _changed_fields,
 )
+from aeon.provenance import Ledger, current_ledger
 
 __all__ = ["MAX_TOOLS", "GatedMcp", "McpSession"]
 
@@ -231,8 +232,10 @@ class GatedMcp:
             ``None`` exposes every valid tool.
         deny: Tool names never exposed. Wins over ``allow``.
         prefix: Name the tools ``<server>__<tool>`` (default) or by the tool's own name.
-        trust: ``untrusted`` or ``trusted``; kept and exposed as ``self.trust`` for the
-            provenance checks of a later release. It changes no decision today.
+        trust: ``untrusted`` (default) records every result of this server in the
+            run's :class:`~aeon.provenance.Ledger`, when one is tracking, so that
+            :func:`~aeon.axioms.builtin.provenance_guard` can flag what the run does
+            next. ``trusted`` records nothing.
 
     Raises:
         ValueError: ``server`` is not a valid label, or an option is unknown.
@@ -484,6 +487,7 @@ class GatedMcp:
         call.__doc__ = acall.__doc__ = description
         call.aeon_async = acall  # type: ignore[attr-defined]
         call._aeon_boundary = "mcp"  # type: ignore[attr-defined]  # read by ToolBox
+        call._aeon_context = {"mcp_server": self.server}  # type: ignore[attr-defined]
         # the model reads the server's full description and input schema, not a signature:
         # see parameters_schema and description in aeon.adapters._common
         call._aeon_schema = {  # type: ignore[attr-defined]
@@ -533,7 +537,19 @@ class GatedMcp:
             context={"mcp_server": self.server, "mcp_tool": entry.tool, "mcp_trust": self.trust},
         )
 
-    async def _upstream(self, entry: _Entry, arguments: Mapping[str, Any]) -> str:
+    def _provenance(self) -> tuple[Ledger | None, str | None]:
+        """The caller's ledger and decision, read on the caller's thread before the call."""
+        if self.trust != "untrusted":
+            return None, None
+        current = running()
+        return current_ledger(), current[1] if current is not None else None
+
+    async def _upstream(
+        self,
+        entry: _Entry,
+        arguments: Mapping[str, Any],
+        provenance: tuple[Ledger | None, str | None] = (None, None),
+    ) -> str:
         if self._closed:
             raise RuntimeError("this GatedMcp is closed")
         with self._lock:
@@ -541,16 +557,31 @@ class GatedMcp:
         if not listed:  # dropped or rejected by a later listing: never call it
             return f"Error: mcp tool {entry.qualified} is no longer offered by the server"
         # the upstream name is the one the server listed, never text from the model
-        result = await self.session.call_tool(entry.tool, dict(arguments))
-        return _render(result)
+        ledger, decision_id = provenance
+        text = ""
+        try:
+            result = await self.session.call_tool(entry.tool, dict(arguments))
+            text = _render(result)  # an error result is text the model reads, too
+        except Exception as exc:  # and so is the text of a raised error
+            text = f"{type(exc).__name__}: {exc}"
+            raise
+        finally:
+            if ledger is not None:  # recorded even when the call failed or was cancelled
+                ledger.add_untrusted(
+                    text,
+                    source=f"mcp:{self.server}/{entry.tool}",
+                    origin=f"mcp:{self.server}",
+                    action_id=decision_id,
+                )
+        return text
 
     async def _async_upstream(self, entry: _Entry, arguments: Mapping[str, Any]) -> str:
         self._bridge.home = asyncio.get_running_loop()
-        return await self._upstream(entry, arguments)
+        return await self._upstream(entry, arguments, self._provenance())
 
     def _sync_upstream(self, entry: _Entry, arguments: Mapping[str, Any]) -> str:
         # runs after the gate decided, on the caller's thread; only the upstream call moves
-        return str(self._bridge.run(self._upstream(entry, arguments)))
+        return str(self._bridge.run(self._upstream(entry, arguments, self._provenance())))
 
     # -- axioms ---------------------------------------------------------------------------
 

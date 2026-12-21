@@ -212,6 +212,75 @@ __all__ = [
     "deny_arg_pattern",
     "deny_tools",
     "protect_paths",
+    "provenance_guard",
     "rate_limit",
     "require_approval",
 ]
+
+
+def _short_sources(sources: tuple[str, ...]) -> str:
+    """Source labels for a finding: a safe alphabet only, so no free text gets through."""
+    shown = ", ".join(re.sub(r"[^A-Za-z0-9_.:/()-]", "?", s[:80]) for s in sources[:3])
+    return shown + (f" and {len(sources) - 3} more" if len(sources) > 3 else "")
+
+
+def provenance_guard(
+    sensitive: Iterable[str] = (),
+    *,
+    on_context: Level | str = Level.ALERT,
+    on_sensitive: Level | str = Level.LIMIT,
+    same_origin_ok: bool = True,
+    name: str = "provenance_guard",
+) -> AxiomSpec:
+    """Object to an action taken after untrusted content entered the run.
+
+    Reads the :class:`~aeon.provenance.Ledger` of the run (see :mod:`aeon.provenance`).
+    With no ledger in the context, or nothing untrusted in it, the rule passes.
+
+    Args:
+        sensitive: Tools that act on the world or send data out (``send_email``,
+            ``http_post``). A call to one of them after untrusted content gets
+            ``on_sensitive`` (``LIMIT`` by default: it waits for a human). An approved
+            call gets ``on_context`` instead, unless ``on_sensitive`` is ``BLOCK``.
+        on_context: The level for every other action of a tainted run (``ALERT``).
+        on_sensitive: The level for a sensitive tool.
+        same_origin_ok: A call to a tool of the MCP server that produced all of the
+            untrusted content is not flagged (for example a page cursor sent back). A
+            sensitive tool is flagged even then.
+        name: The axiom's name in findings.
+    """
+    from aeon.provenance import current_ledger
+
+    sens = frozenset(sensitive)
+    ctx_level, sens_level = Level.parse(on_context), Level.parse(on_sensitive)
+    if Level.GO in (ctx_level, sens_level):
+        raise ValueError("levels must be ALERT, LIMIT or BLOCK")
+
+    def rule(action: Action) -> bool | Violation:
+        ledger = current_ledger()
+        if ledger is None:
+            return True
+        sensitive_call = action.tool in sens
+        origin = None
+        server = action.context.get("mcp_server")
+        if same_origin_ok and not sensitive_call and action.boundary == "mcp":
+            origin = f"mcp:{server}" if isinstance(server, str) else None
+        taint = ledger.taint(except_origin=origin)
+        if not taint.context:
+            return True
+        level = ctx_level
+        if sensitive_call:  # an approval answers a LIMIT, never a BLOCK
+            approved = action.approved and sens_level is Level.LIMIT
+            level = ctx_level if approved else sens_level
+        return Violation(
+            f"untrusted content from {_short_sources(taint.sources)} entered this run "
+            "before this call",
+            level,
+        )
+
+    return AxiomSpec(
+        name,
+        rule,
+        ctx_level,
+        description="flag actions taken after untrusted content entered the run",
+    )

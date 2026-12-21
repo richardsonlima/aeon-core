@@ -45,13 +45,24 @@ class ToolBox:
 
         A function with a ``_aeon_boundary`` attribute (set by :class:`aeon.mcp.GatedMcp`)
         is decided with that boundary, so the caller's decision on an MCP tool is recorded
-        as crossing it. Other functions keep the default, ``"local"``.
+        as crossing it, with the context in its ``_aeon_context`` (the server's label).
+        Other functions keep the default, ``"local"``.
         """
         tool, raw = str(a[0]), a[1]
         args = dict(raw) if isinstance(raw, Mapping) else {"value": raw}
-        boundary = getattr(self._tools.get(tool), "_aeon_boundary", None)
+        fn = self._tools.get(tool)
+        boundary = getattr(fn, "_aeon_boundary", None)
         if isinstance(boundary, str) and boundary:
-            return Action(tool=tool, args=args, agent=agent, approved=approved, boundary=boundary)
+            extra = getattr(fn, "_aeon_context", None)
+            context = {str(k): v for k, v in extra.items()} if isinstance(extra, dict) else {}
+            return Action(
+                tool=tool,
+                args=args,
+                agent=agent,
+                approved=approved,
+                boundary=boundary,
+                context=context,
+            )
         return Action(tool=tool, args=args, agent=agent, approved=approved)
 
     # -- registry ----------------------------------------------------------------------
