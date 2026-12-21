@@ -42,7 +42,7 @@ async def main(session) -> None:  # any session with list_tools / call_tool
     box = mcp.toolbox()
 ```
 
-Both `tools()` and `toolbox()` return functions that work on the sync path (`agent.run`, `box.call`) and the async path (`agent.arun`, `box.acall`). The sync path runs the upstream call on the event loop where `refresh()` last ran, if that loop is still running in another thread, and otherwise on a loop in a thread of its own. A session is tied to the loop that opened it, so open it and call `refresh()` on the loop you will use. `close()` stops the thread; it does not close your session.
+Both `tools()` and `toolbox()` return functions that work on the sync path (`agent.run`, `box.call`) and the async path (`agent.arun`, `box.acall`). The sync path runs the upstream call on the event loop where `refresh()` last ran, if that loop is still running in another thread, and otherwise on a loop in a thread of its own. A session is tied to the loop that opened it, so open it and call `refresh()` on the loop you will use. `close()` stops the thread; it does not close your session. The wrapper sets no timeout on an upstream call: a server that never answers keeps the caller waiting, so give the session a read timeout.
 
 The functions decide on their own, so a call made through an `Agent` or a `ToolBox` is decided twice: once by the caller's gate and once by the wrapper's (they can be the same gate). Both decisions carry `boundary="mcp"`, and a human approval of the outer call carries over to the inner one only when the outer action is for the same tool at the `mcp` boundary with the same arguments. Expect two decision records per call in the audit log.
 
@@ -55,7 +55,7 @@ A function handed out before a later `refresh()` dropped its tool (removed by th
 | `record` (default) | Pinned and recorded (`mcp.pin`). Trust on first use. | `mcp.pin_drift`, and an `ALERT` finding on each call. The tool stays available. |
 | `lock` | Not pinned (`mcp.unpinned`). Finding at `unpinned_level` (default `LIMIT`). | `mcp.pin_drift`, and a finding at `drift_level` (default `LIMIT`). |
 
-In `lock` mode with the gate in `enforce`, a tool that is unpinned or has drifted is also left out of `tools()` and `toolbox()`. In shadow it stays and the gate only records the finding. `LIMIT` puts the call on the approval path and does not move the agent to Safe State; pass `drift_level=Level.BLOCK` if you want the stronger reaction.
+`record` detects a change and never stops the call: the model reads the new description and the call goes ahead with an `ALERT`. In `lock` mode with the gate in `enforce`, a tool that is unpinned or has drifted is also left out of `tools()` and `toolbox()`. In shadow it stays and the gate only records the finding. `LIMIT` puts the call on the approval path and does not move the agent to Safe State; pass `drift_level=Level.BLOCK` if you want the stronger reaction.
 
 A pin is the pair `desc_sha256` (name, title, description, annotations) and `schema_sha256` (input and output schema), each the SHA-256 of canonical JSON. The order of keys, the order of the tools in a listing and `1` against `1.0` do not change a digest; any other change in the text does, including an added space or a look-alike letter. The `_meta`, `icons` and cache fields are not read. Annotations are recorded in the pin and never loosen a decision.
 

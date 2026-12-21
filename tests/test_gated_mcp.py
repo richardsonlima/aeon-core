@@ -121,7 +121,7 @@ def build(
 
 
 def _action(tool: str) -> Action:
-    return Action(tool)
+    return Action(tool, boundary="mcp")
 
 
 def run(coro: Any) -> Any:
@@ -913,3 +913,37 @@ def test_a_huge_result_is_cut_for_the_model() -> None:
     out = mcp.toolbox().call("files__read", {"path": "a"})
     assert len(out) < 201_000 and "[cut: the result had 300000 characters]" in out
     mcp.close()
+
+
+def test_the_pin_axiom_only_judges_its_own_server_at_the_mcp_boundary() -> None:
+    mcp, _, gate = build(pin_policy="lock", prefix=False)
+    run(mcp.refresh())  # nothing approved: every tool of this server is unpinned
+    other = GatedMcp(FakeSession([v2_tool("read")]), server="other", gate=gate, prefix=False)
+    for spec in other.axioms():
+        gate.axioms.add(spec)
+    run(other.refresh())
+    other.pins.approve("other")
+    local = gate.decide(Action("read"))  # a local tool that shares the name
+    assert local.verdict is Level.GO
+    theirs = gate.decide(Action("read", boundary="mcp", context={"mcp_server": "other"}))
+    assert theirs.verdict is Level.GO
+    ours = gate.decide(Action("read", boundary="mcp", context={"mcp_server": "files"}))
+    assert ours.verdict is Level.LIMIT
+    mcp.close()
+    other.close()
+
+
+def test_a_closed_bridge_loop_does_not_leak_the_coroutine() -> None:
+    from aeon.mcp._client import _Bridge
+
+    async def work() -> str:
+        return "x"
+
+    bridge = _Bridge()
+    loop = asyncio.new_event_loop()
+    loop.close()
+    bridge._target = lambda: loop  # type: ignore[method-assign]
+    coro = work()
+    with pytest.raises(RuntimeError):
+        bridge.run(coro)
+    assert coro.cr_frame is None  # closed, so no "never awaited" warning

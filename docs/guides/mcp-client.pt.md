@@ -42,7 +42,7 @@ async def main(session) -> None:  # qualquer sessão com list_tools / call_tool
     box = mcp.toolbox()
 ```
 
-`tools()` e `toolbox()` devolvem funções que funcionam no caminho síncrono (`agent.run`, `box.call`) e no assíncrono (`agent.arun`, `box.acall`). O caminho síncrono roda a chamada ao servidor no event loop onde `refresh()` rodou por último, se esse loop ainda estiver rodando em outra thread, e senão num loop numa thread própria. Uma sessão fica presa ao loop que a abriu, então abra a sessão e chame `refresh()` no loop que você vai usar. `close()` para a thread; não fecha a sua sessão.
+`tools()` e `toolbox()` devolvem funções que funcionam no caminho síncrono (`agent.run`, `box.call`) e no assíncrono (`agent.arun`, `box.acall`). O caminho síncrono roda a chamada ao servidor no event loop onde `refresh()` rodou por último, se esse loop ainda estiver rodando em outra thread, e senão num loop numa thread própria. Uma sessão fica presa ao loop que a abriu, então abra a sessão e chame `refresh()` no loop que você vai usar. `close()` para a thread; não fecha a sua sessão. O wrapper não põe tempo limite na chamada ao servidor: um servidor que nunca responde deixa quem chamou esperando, então dê à sessão um tempo limite de leitura.
 
 As funções decidem sozinhas, então uma chamada feita por um `Agent` ou um `ToolBox` é decidida duas vezes: pelo gate de quem chama e pelo do wrapper (podem ser o mesmo gate). As duas decisões levam `boundary="mcp"`, e a aprovação humana da chamada de fora vale para a de dentro só quando a ação de fora é da mesma ferramenta, na fronteira `mcp`, com os mesmos argumentos. Espere dois registros de decisão por chamada no log de auditoria.
 
@@ -55,7 +55,7 @@ Uma função entregue antes de um `refresh()` que tirou a ferramenta dela (remov
 | `record` (padrão) | Fixada e registrada (`mcp.pin`). Confiança no primeiro uso. | `mcp.pin_drift` e um achado `ALERT` em cada chamada. A ferramenta continua disponível. |
 | `lock` | Não é fixada (`mcp.unpinned`). Achado em `unpinned_level` (padrão `LIMIT`). | `mcp.pin_drift` e um achado em `drift_level` (padrão `LIMIT`). |
 
-No modo `lock`, com o gate em `enforce`, uma ferramenta sem pin ou que mudou também sai de `tools()` e `toolbox()`. Em shadow ela fica e o gate só registra o achado. `LIMIT` põe a chamada no caminho de aprovação e não leva o agente ao Safe State; passe `drift_level=Level.BLOCK` se quiser a reação mais forte.
+`record` detecta a mudança e nunca impede a chamada: o modelo lê a descrição nova e a chamada segue com um `ALERT`. No modo `lock`, com o gate em `enforce`, uma ferramenta sem pin ou que mudou também sai de `tools()` e `toolbox()`. Em shadow ela fica e o gate só registra o achado. `LIMIT` põe a chamada no caminho de aprovação e não leva o agente ao Safe State; passe `drift_level=Level.BLOCK` se quiser a reação mais forte.
 
 Um pin é o par `desc_sha256` (nome, título, descrição, anotações) e `schema_sha256` (schema de entrada e de saída), cada um o SHA-256 de um JSON canônico. A ordem das chaves, a ordem das ferramentas numa listagem e `1` contra `1.0` não mudam o hash; qualquer outra mudança no texto muda, inclusive um espaço a mais ou uma letra parecida. Os campos `_meta`, `icons` e de cache não são lidos. As anotações ficam registradas no pin e nunca afrouxam uma decisão.
 

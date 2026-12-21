@@ -133,7 +133,11 @@ class _Bridge:
         except BaseException:
             coro.close()
             raise
-        future = asyncio.run_coroutine_threadsafe(coro, loop)
+        try:
+            future = asyncio.run_coroutine_threadsafe(coro, loop)
+        except BaseException:  # the loop closed in between
+            coro.close()
+            raise
         try:
             return future.result()
         except BaseException:
@@ -221,7 +225,8 @@ class GatedMcp:
         pins: Where the pins live. Default: a new in-memory store (``self.pins``).
         pin_policy: ``record`` pins a tool at first sight and flags a later change with an
             ALERT; ``lock`` pins nothing: a tool without a pin, or whose digest differs,
-            gets a finding at the level given to :meth:`axioms`.
+            gets a finding at the level given to :meth:`axioms`. ``record`` detects a
+            change and never stops the call; use ``lock`` with an enforcing gate for that.
         allow: Tool names to expose (the server's name for each, or the qualified name).
             ``None`` exposes every valid tool.
         deny: Tool names never exposed. Wins over ``allow``.
@@ -426,7 +431,7 @@ class GatedMcp:
         key = (self.server, name)
         current = self.pins.get(self.server, name)
         change: PinChange | None = None
-        invalid = key in set(self.pins.invalid)
+        invalid = key in self.pins.invalid
         if current is None:
             if self.pin_policy == "record" and not invalid:
                 self.pins.pin(pin)
@@ -567,6 +572,10 @@ class GatedMcp:
         record = self.pin_policy == "record"
 
         def check(action: Action) -> Violation | None:
+            if action.boundary != "mcp" or action.context.get("mcp_server", self.server) != (
+                self.server
+            ):
+                return None  # a local tool, or another server's tool with the same name
             with self._lock:
                 entry = self._by_name.get(action.tool)
                 stale = entry is None and action.tool in self._handed
