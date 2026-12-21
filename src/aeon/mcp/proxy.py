@@ -19,13 +19,15 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import importlib
 import json
 import os
 import sys
 import threading
 import time
+import urllib.parse
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import IO, Any
 
 from aeon._version import __version__
@@ -81,19 +83,66 @@ def upstream_env(
 
 @dataclass(frozen=True)
 class Upstream:
-    """How to start the upstream server: a program and its arguments, never a shell line.
+    """How to reach the upstream server: a program to start, or a URL.
+
+    A program is started with its arguments, never through a shell. A URL is reached
+    over the MCP streamable HTTP transport; it must be ``https``, or ``http`` on the
+    loopback interface (exactly ``localhost``, ``127.0.0.1`` or ``::1``), so headers are
+    not sent in clear over a network.
 
     Attributes:
         command: The program. It is not expanded (no ``~``, no ``$VAR``).
         args: Its arguments, passed as they are.
         env: The whole environment of the process (see :func:`upstream_env`).
         cwd: The working directory, or the proxy's own.
+        url: The server's MCP endpoint, instead of ``command``.
+        headers: HTTP headers sent with every request to ``url`` (an ``Authorization``
+            header, for example).
+
+    Raises:
+        ValueError: Neither or both of ``command`` and ``url``, or a URL that is not
+            ``https`` and not on the loopback interface.
     """
 
-    command: str
+    command: str = ""
     args: tuple[str, ...] = ()
     env: Mapping[str, str] | None = None
     cwd: str | None = None
+    url: str | None = None
+    headers: Mapping[str, str] | None = field(default=None, repr=False)
+
+    def __post_init__(self) -> None:
+        if bool(self.command) == bool(self.url):
+            raise ValueError("give the upstream either a command or a url")
+        if self.url is not None:
+            _check_url(self.url)
+
+    def origin(self) -> str:
+        """``scheme://host[:port]`` of the URL, without credentials, path or query."""
+        if self.url is None:
+            return ""
+        parts = urllib.parse.urlsplit(self.url)
+        host = parts.hostname or ""
+        if ":" in host:
+            host = f"[{host}]"
+        return f"{parts.scheme}://{host}" + (f":{parts.port}" if parts.port else "")
+
+
+_LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+
+def _check_url(url: str) -> None:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("https", "http") or not parts.hostname:
+        raise ValueError("the upstream url must be http(s)://host/...")
+    if parts.username or parts.password:
+        raise ValueError("put credentials in a header, not in the url")
+    try:
+        parts.port  # noqa: B018 - raises on a port out of range
+    except ValueError:
+        raise ValueError("the upstream url has an invalid port") from None
+    if parts.scheme == "http" and parts.hostname not in _LOOPBACK:
+        raise ValueError("an http upstream must be on the loopback interface; use https")
 
 
 class UpstreamConnection:
@@ -137,18 +186,49 @@ class UpstreamConnection:
             ) from None
         up = self.upstream
         assert up is not None
-        params = StdioServerParameters(
-            command=up.command,
-            args=list(up.args),
-            env=dict(up.env) if up.env is not None else upstream_env(),
-            cwd=up.cwd,
-        )
+        target: Any
+        if up.url is not None:
+            # looked up by name: the module does not re-export the factory for type checkers
+            transport: Any = importlib.import_module("mcp.client.streamable_http")
+            http = transport.create_mcp_http_client(headers=dict(up.headers or {}))
+            target = transport.streamable_http_client(up.url, http_client=http)
+        else:
+            target = StdioServerParameters(
+                command=up.command,
+                args=list(up.args),
+                env=dict(up.env) if up.env is not None else upstream_env(),
+                cwd=up.cwd,
+            )
 
         async def handler(message: Any) -> None:
             if self._on_message is not None:
                 self._on_message(message)
 
-        return Client(params, message_handler=handler, read_timeout_seconds=self.timeout)
+        return Client(target, message_handler=handler, read_timeout_seconds=self.timeout)
+
+    def describe(self) -> dict[str, Any]:
+        """Who the upstream is: how it was reached, and what it says about itself.
+
+        ``server_name``, ``server_version`` and ``protocol`` are declared by the server
+        and not verified. No arguments, headers or URL paths are included.
+        """
+        up = self.upstream
+        info: dict[str, Any] = {}
+        if up is not None and up.url is not None:
+            info.update(transport="http", origin=up.origin())
+        elif up is not None:
+            info.update(transport="stdio", command=os.path.basename(up.command), argc=len(up.args))
+        server_info = getattr(self.session, "server_info", None)
+        name, version = get(server_info, "name"), get(server_info, "version")
+        protocol = getattr(self.session, "protocol_version", None)
+        for key, value in (
+            ("server_name", name),
+            ("server_version", version),
+            ("protocol", protocol),
+        ):
+            if isinstance(value, str) and value:
+                info[key] = value[:128]
+        return info
 
     def open(self) -> Any:
         """Start the thread and open the session; raise what opening it raised."""
@@ -441,6 +521,7 @@ def serve_proxy(
     )
     for spec in mcp.axioms():
         mcp._gate().axioms.add(spec)
+    mcp._emit("mcp.upstream", conn.describe())  # declared identity, not verified
     proxy = McpProxy(mcp, conn, name=f"aeon-proxy:{server}")
     try:
         conn.run(mcp.refresh())

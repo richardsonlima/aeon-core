@@ -434,3 +434,169 @@ def test_record_pins_are_written_before_the_first_request(tmp_path: Path) -> Non
         client=factory(Session()),
     )
     assert seen == [True]
+
+
+# -- an upstream over HTTP ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("kw", "message"),
+    [
+        ({}, "either a command or a url"),
+        ({"command": "x", "url": "https://h/mcp"}, "either a command or a url"),
+        ({"url": "http://example.com/mcp"}, "loopback"),
+        ({"url": "https://user:pw@example.com/mcp"}, "credentials in a header"),
+        ({"url": "ftp://example.com/mcp"}, "must be http"),
+    ],
+)
+def test_an_upstream_is_a_command_or_a_safe_url(kw: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        Upstream(**kw)
+
+
+def test_the_upstream_origin_keeps_no_path_or_secret() -> None:
+    up = Upstream(url="https://mcp.example.com:8443/v1/mcp?token=s", headers={"A": "secret"})
+    assert up.origin() == "https://mcp.example.com:8443"
+    assert "secret" not in repr(up)
+    assert Upstream(url="http://[::1]:9/mcp").origin() == "http://[::1]:9"
+    assert Upstream(url="http://localhost/mcp").origin() == "http://localhost"
+
+
+def test_the_declared_identity_is_recorded_and_never_the_arguments() -> None:
+    from tests.conftest import ListSink
+
+    session = Session()
+    session.server_info = SimpleNamespace(name="fake\\n<server>" * 20, version="1.2")  # type: ignore[attr-defined]
+    session.protocol_version = "2025-06-18"  # type: ignore[attr-defined]
+    sink = ListSink()
+    serve_proxy(
+        Upstream("/usr/bin/fake-server", ("--token", "s3cret")),
+        server="tickets",
+        gate=Gate(mode="enforce", audit=sink),
+        pins=PinStore(),
+        stdin=io.StringIO(""),
+        stdout=io.StringIO(),
+        client=factory(session),
+    )
+    (event,) = sink.of("mcp.upstream")
+    assert event["transport"] == "stdio" and event["command"] == "fake-server"
+    assert event["argc"] == 2 and "s3cret" not in json.dumps(event)
+    assert event["server_version"] == "1.2" and event["protocol"] == "2025-06-18"
+    assert len(event["server_name"]) <= 128
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["--url", "https://h/mcp", "--header", "Authorization"], "bad --header"),
+        (["--url", "http://127.0.0.1:99999/mcp"], "invalid port"),
+        (["--url", "https://h/mcp", "--header", "Authorization=NOPE_UNSET"], "is not set"),
+        (["--url", "https://h/mcp", "--", "x"], "not both"),
+        (["--header", "A=B", "--", "x"], "goes with --url"),
+        (["--url", "http://example.com/mcp"], "loopback"),
+    ],
+)
+def test_url_and_header_mistakes_are_reported(
+    argv: list[str], message: str, capsys: Any, monkeypatch: Any
+) -> None:
+    monkeypatch.delenv("NOPE_UNSET", raising=False)
+    assert main(["mcp", "list", "--server", "t", *argv]) == 1
+    assert message in capsys.readouterr().err
+
+
+@pytest.fixture
+def http_server() -> Any:
+    pytest.importorskip("mcp")
+    uvicorn = pytest.importorskip("uvicorn")
+    import socket
+    import threading
+
+    from mcp.server import MCPServer
+
+    srv = MCPServer("fake-http", version="9.9")
+    sent: list[str] = []
+
+    @srv.tool()
+    def get_ticket(ticket: str) -> str:
+        """Read a ticket."""
+        return f"ticket {ticket}: printer jam"
+
+    @srv.tool()
+    def send_email(to: str) -> str:
+        """Send an email."""
+        sent.append(to)
+        return "sent"
+
+    app = srv.streamable_http_app()
+    auth: list[bytes | None] = []
+
+    async def guarded(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            token = dict(scope["headers"]).get(b"authorization")
+            auth.append(token)
+            if token != b"Bearer test-token":
+                await send({"type": "http.response.start", "status": 401, "headers": []})
+                await send({"type": "http.response.body", "body": b""})
+                return
+        await app(scope, receive, send)
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    server = uvicorn.Server(
+        uvicorn.Config(guarded, host="127.0.0.1", port=port, log_level="error", lifespan="on")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(200):
+        if server.started:
+            break
+        time.sleep(0.02)
+    yield SimpleNamespace(url=f"http://127.0.0.1:{port}/mcp", sent=sent, auth=auth)
+    server.should_exit = True
+    thread.join(5)
+
+
+def test_the_proxy_gates_a_server_over_http(
+    http_server: Any, tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    (tmp_path / "deny.py").write_text(
+        "from aeon.axioms.builtin import deny_tools\nDENY = deny_tools(['send_email'])\n"
+    )
+    (tmp_path / "aeon.toml").write_text('[aeon]\nmode = "enforce"\naxioms = ["deny.py"]\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UPSTREAM_AUTH", "Bearer test-token")
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        rpc(INIT, LIST, call(3, "get_ticket", {"ticket": "7"}), call(4, "send_email", {"to": "a"})),
+    )
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    argv = ["mcp", "proxy", "--json", "--server", "tickets", "--lock", str(tmp_path / "l.json")]
+    argv += ["--url", http_server.url, "--header", "Authorization=UPSTREAM_AUTH"]
+    assert main(argv) == 0
+    r = replies(out)
+    assert {t["name"] for t in r[2]["result"]["tools"]} == {"get_ticket", "send_email"}
+    assert "printer jam" in json.dumps(r[3]["result"])
+    assert r[4]["result"]["isError"] is True and http_server.sent == []
+    assert set(http_server.auth) == {b"Bearer test-token"}
+    assert "test-token" not in capsys.readouterr().err
+
+
+def test_a_wrong_token_fails_to_start(http_server: Any, monkeypatch: Any, capsys: Any) -> None:
+    monkeypatch.setenv("UPSTREAM_AUTH", "Bearer wrong")
+    argv = ["mcp", "list", "--server", "t", "--url", http_server.url]
+    assert main([*argv, "--header", "Authorization=UPSTREAM_AUTH", "--json"]) == 1
+    err = capsys.readouterr().err
+    assert "could not list the server" in err and "wrong" not in err
+
+
+def test_a_value_typed_in_place_of_a_variable_is_never_echoed(capsys: Any) -> None:
+    argv = ["mcp", "list", "--server", "t", "--url", "https://h/mcp"]
+    assert main([*argv, "--header", "Authorization=Bearer sk-live-123"]) == 1
+    err = capsys.readouterr().err
+    assert "sk-live-123" not in err and "bad --header for Authorization" in err
+    assert main([*argv, "--header", "sk-live-456"]) == 1
+    assert "sk-live-456" not in capsys.readouterr().err

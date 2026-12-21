@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
 import unicodedata
 from collections.abc import Callable
@@ -51,16 +53,57 @@ def _command(args: argparse.Namespace) -> list[str]:
         raise _error(
             "no upstream server command",
             "put the server's command after --, e.g. aeon mcp proxy --server files -- "
-            "npx -y @modelcontextprotocol/server-filesystem /tmp",
+            "npx -y @modelcontextprotocol/server-filesystem /tmp, or give --url",
         )
     return cmd
+
+
+_VAR = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_HEADER = re.compile(r"[A-Za-z0-9-]{1,64}")
+
+
+def _headers(specs: list[str] | None) -> dict[str, str]:
+    """``NAME=VARIABLE`` pairs: each header's value is read from the environment.
+
+    Errors name the header at most, never the rest of the text: a value typed by
+    mistake in place of a variable name must not end up in a terminal or a CI log.
+    """
+    headers: dict[str, str] = {}
+    for spec in specs or ():
+        name, sep, var = spec.partition("=")
+        name, var = name.strip(), var.strip()
+        if not sep or not _HEADER.fullmatch(name) or not _VAR.fullmatch(var):
+            shown = name if sep and _HEADER.fullmatch(name) else "?"  # no '=': maybe a value
+            raise _error(
+                f"bad --header for {shown}: expected NAME=ENV_VARIABLE",
+                "the part after = is the name of an environment variable, not the value",
+            )
+        value = os.environ.get(var)
+        if value is None:
+            raise _error(
+                f"environment variable {var} for header {name} is not set",
+                "a header's value always comes from the environment, never the command line",
+            )
+        headers[name] = value
+    return headers
 
 
 def _upstream(args: argparse.Namespace) -> Any:
     from aeon.mcp.proxy import Upstream, upstream_env
 
-    cmd = _command(args)
-    return Upstream(cmd[0], tuple(cmd[1:]), env=upstream_env(args.env or ()))
+    url = getattr(args, "url", None)
+    rest = [a for a in (args.upstream or []) if a != "--"]
+    try:
+        if url:
+            if rest:
+                raise _error("give either --url or a command after --, not both")
+            return Upstream(url=url, headers=_headers(args.header))
+        if args.header:
+            raise _error("--header goes with --url")
+        cmd = _command(args)
+        return Upstream(cmd[0], tuple(cmd[1:]), env=upstream_env(args.env or ()))
+    except ValueError as exc:
+        raise _error(str(exc)) from None
 
 
 def _pins(args: argparse.Namespace, *, must_exist: bool = False) -> Any:
@@ -75,22 +118,38 @@ def _pins(args: argparse.Namespace, *, must_exist: bool = False) -> Any:
         raise _error(str(exc), "fix or remove the lock file") from None
 
 
+def _leaf(exc: BaseException) -> BaseException:
+    """The first error inside an exception group (anyio wraps transport errors in one)."""
+    while isinstance(getattr(exc, "exceptions", None), tuple) and exc.exceptions:  # type: ignore[attr-defined]
+        exc = exc.exceptions[0]  # type: ignore[attr-defined]
+    return exc
+
+
+def _why(exc: BaseException, upstream: Any) -> str:
+    """What went wrong, without the text of an HTTP error (it may hold the URL's query)."""
+    leaf = _leaf(exc)
+    if upstream.url is not None:
+        return type(leaf).__name__
+    return f"{type(leaf).__name__}: {leaf}"
+
+
 def _connect(args: argparse.Namespace, pins: Any) -> tuple[Any, Any]:
     """Open the upstream and list it under ``lock``: nothing is pinned by looking."""
     from aeon.axioms import Gate
     from aeon.mcp import GatedMcp
     from aeon.mcp.proxy import UpstreamConnection
 
-    conn = UpstreamConnection(_upstream(args))
+    upstream = _upstream(args)
+    conn = UpstreamConnection(upstream)
     try:
         session = conn.open()
         mcp = GatedMcp(
             session, server=args.server, gate=Gate(mode="shadow"), pins=pins, pin_policy="lock"
         )
         conn.run(mcp.refresh())
-    except (ValueError, OSError, RuntimeError, TimeoutError) as exc:
+    except Exception as exc:
         conn.close()
-        raise _error(f"could not list the server: {type(exc).__name__}: {exc}") from None
+        raise _error(f"could not list the server: {_why(exc, upstream)}") from None
     return conn, mcp
 
 
@@ -129,7 +188,10 @@ def cmd_mcp_proxy(args: argparse.Namespace) -> int:
         gate = build_gate(cfg)
     except ConfigError as exc:
         raise _error(str(exc), "check aeon.toml or pass --config") from None
-    log(f"upstream: {upstream.command} with {len(upstream.args)} arguments")
+    if upstream.url is not None:
+        log(f"upstream: {upstream.origin()} over HTTP, {len(upstream.headers or {})} headers")
+    else:
+        log(f"upstream: {upstream.command} with {len(upstream.args)} arguments")
     try:
         return serve_proxy(
             upstream,
@@ -142,8 +204,8 @@ def cmd_mcp_proxy(args: argparse.Namespace) -> int:
             on_ready=_json_ready if args.json else None,
             timeout=args.timeout,
         )
-    except (ValueError, OSError, RuntimeError, TimeoutError) as exc:
-        raise _error(f"proxy stopped: {type(exc).__name__}: {exc}") from None
+    except Exception as exc:
+        raise _error(f"proxy stopped: {_why(exc, upstream)}") from None
 
 
 def cmd_mcp_list(args: argparse.Namespace) -> int:
@@ -312,6 +374,18 @@ def add_parser(sub: Any, add: Callable[..., argparse.ArgumentParser]) -> None:
             metavar="NAME",
             help="pass this environment variable to the server (repeatable); "
             "only a few safe ones are passed otherwise",
+        )
+        sp.add_argument(
+            "--url",
+            help="reach the server over streamable HTTP instead of starting it "
+            "(https, or http on the loopback interface)",
+        )
+        sp.add_argument(
+            "--header",
+            action="append",
+            metavar="NAME=VARIABLE",
+            help="with --url: send header NAME with the value of environment variable "
+            "VARIABLE (repeatable)",
         )
         sp.add_argument("upstream", nargs=argparse.REMAINDER, help="-- command [args...]")
 
