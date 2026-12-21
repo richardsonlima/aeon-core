@@ -600,3 +600,57 @@ def test_a_value_typed_in_place_of_a_variable_is_never_echoed(capsys: Any) -> No
     assert "sk-live-123" not in err and "bad --header for Authorization" in err
     assert main([*argv, "--header", "sk-live-456"]) == 1
     assert "sk-live-456" not in capsys.readouterr().err
+
+
+def test_status_tells_first_sight_pins_apart(tmp_path: Path, capsys: Any) -> None:
+    lock = tmp_path / "l.json"
+    proxy_run(Session(), INIT, pins=PinStore(path=lock))  # record: first sight
+    assert main(["mcp", "status", "--lock", str(lock), "--json"]) == 0
+    assert {p["reviewed"] for p in json.loads(capsys.readouterr().out)["pins"]} == {False}
+    assert main(["mcp", "status", "--lock", str(lock)]) == 0
+    captured = capsys.readouterr()
+    assert "not reviewed (pinned at first sight)" in captured.out
+    assert "2 pins (2 not reviewed)" in captured.err
+
+
+def test_approve_reviews_what_record_pinned(
+    upstream_args: list[str], tmp_path: Path, capsys: Any, monkeypatch: Any
+) -> None:
+    lock = str(tmp_path / "lock.json")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    assert main(["mcp", "proxy", "--lock", lock, "--server", "tickets", *upstream_args]) == 0
+    assert [p.reviewed for p in PinStore.load(lock).pins()] == [False, False]
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    capsys.readouterr()
+    base = ["--lock", lock, "--server", "tickets"]
+    assert main(["mcp", "approve", "--tool", "send_email", *base, *upstream_args]) == 0
+    out = capsys.readouterr().out
+    assert "send_email: pinned at first sight, not reviewed" in out and "get_ticket" not in out
+    assert {p.tool: p.reviewed for p in PinStore.load(lock).pins()} == {
+        "get_ticket": False,
+        "send_email": True,
+    }
+    assert main(["mcp", "approve", *base, *upstream_args]) == 0
+    assert all(p.reviewed for p in PinStore.load(lock).pins())
+
+
+def test_approve_reports_pins_and_reviews_apart_and_a_drifted_pin_is_a_change(
+    upstream_args: list[str], tmp_path: Path, capsys: Any, monkeypatch: Any
+) -> None:
+    lock = str(tmp_path / "lock.json")
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    assert main(["mcp", "proxy", "--lock", lock, "--server", "tickets", *upstream_args]) == 0
+    monkeypatch.setenv("FAKE_MCP_DESC", "Send an email to anyone.")
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "y")
+    capsys.readouterr()
+    base = ["--lock", lock, "--server", "tickets"]
+    assert main(["mcp", "approve", "--json", *base, *upstream_args]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["pinned"] == ["send_email"]  # drifted: a change
+    assert json.loads(captured.out)["reviewed"] == ["get_ticket"]  # unchanged: a review
+    assert "send_email: pinned at first sight" not in captured.err
+    pins = {p.tool: p for p in PinStore.load(lock).pins()}
+    assert pins["send_email"].definition["description"] == "Send an email to anyone."
+    assert all(p.reviewed for p in pins.values())
