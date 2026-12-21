@@ -981,8 +981,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--docs-dir", help="docs directory (default: bundled docs)")
 
     from aeon.cli.agent import add_parser as add_agent
+    from aeon.cli.mcp import add_parser as add_mcp
 
     add_agent(sub, add)
+    add_mcp(sub, add)
 
     add("version", cmd_version, "print version information")
     return p
