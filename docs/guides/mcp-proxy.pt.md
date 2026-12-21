@@ -79,7 +79,7 @@ aeon mcp approve --server files -- npx -y ...   # mostra cada mudança e pergunt
 aeon mcp status                                  # os pins do arquivo de lock, sem iniciar servidor
 ```
 
-`list` e `diff` iniciam o servidor, listam e comparam com o arquivo de lock sem fixar nada. `diff` mostra todos os campos que um pin cobre (título, descrição, anotações, esquemas de entrada e de saída): inteiros para uma ferramenta nova, e o valor fixado e o atual de cada campo alterado. Caracteres invisíveis, de controle e de direção de texto aparecem como `<U+XXXX>`, para que um texto escondido do leitor fique visível. `approve` faz o mesmo, pergunta uma vez e fixa o que você aceitar; ele só roda num terminal, nunca a partir de um pipe ou script. `--tool NOME` limita a algumas ferramentas.
+`list` e `diff` iniciam o servidor, listam e comparam com o arquivo de lock sem fixar nada. `diff` mostra todos os campos que um pin cobre (título, descrição, anotações, esquemas de entrada e de saída): inteiros para uma ferramenta nova, e o valor fixado e o atual de cada campo alterado. Caracteres invisíveis, de controle e de direção de texto aparecem como `<U+XXXX>`, para que um texto escondido do leitor fique visível. `approve` faz o mesmo, inclui as ferramentas que o `record` fixou na primeira vez que as viu e que ninguém revisou ainda (mostradas inteiras), pergunta uma vez e fixa ou marca como revisado o que você aceitar; ele só roda num terminal, nunca a partir de um pipe ou script. `--tool NOME` limita a algumas ferramentas. `status` marca os pins que ninguém revisou.
 
 ## O que isso não faz
 

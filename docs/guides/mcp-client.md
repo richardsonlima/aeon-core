@@ -65,6 +65,8 @@ A pin is the pair `desc_sha256` (name, title, description, annotations) and `sch
 
 To accept a change, look at `pins.diff()`, then `pins.approve("files", ["read_file"])` and `pins.save()`. An approval takes effect on the next call without a new listing.
 
+Each entry also says whether a person reviewed it: `reviewed` is false for a pin taken at first sight under `record`, and true after `approve` or `review`. `pins.unreviewed()` lists the pins nobody reviewed, and `pins.review("files", ["read_file"])` marks them reviewed without changing their definition. The flag is information for the operator, not a check: whoever can write the lock file can set it too (known limit 44).
+
 ## Events
 
 `GatedMcp` writes these to the audit log through `Gate.emit`: `mcp.pin`, `mcp.unpinned` (a tool seen without a pin under `lock`), `mcp.pin_drift`, `mcp.tool_rejected` and `mcp.refresh`. They carry the server label, tool names, digests and counts. Text from the server is stripped of control characters and cut to a fixed length, and argument values are never written.
