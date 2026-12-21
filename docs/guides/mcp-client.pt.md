@@ -44,7 +44,9 @@ async def main(session) -> None:  # qualquer sessão com list_tools / call_tool
 
 `tools()` e `toolbox()` devolvem funções que funcionam no caminho síncrono (`agent.run`, `box.call`) e no assíncrono (`agent.arun`, `box.acall`). O caminho síncrono roda a chamada ao servidor no event loop onde `refresh()` rodou por último, se esse loop ainda estiver rodando em outra thread, e senão num loop numa thread própria. Uma sessão fica presa ao loop que a abriu, então abra a sessão e chame `refresh()` no loop que você vai usar. `close()` para a thread; não fecha a sua sessão.
 
-As funções decidem sozinhas, então uma chamada feita por um `Agent` ou um `ToolBox` é decidida duas vezes: pelo gate de quem chama e pelo do wrapper (podem ser o mesmo gate). As duas decisões levam `boundary="mcp"`, e a aprovação humana da chamada de fora vale para a de dentro. Espere dois registros de decisão por chamada no log de auditoria.
+As funções decidem sozinhas, então uma chamada feita por um `Agent` ou um `ToolBox` é decidida duas vezes: pelo gate de quem chama e pelo do wrapper (podem ser o mesmo gate). As duas decisões levam `boundary="mcp"`, e a aprovação humana da chamada de fora vale para a de dentro só quando a ação de fora é da mesma ferramenta, na fronteira `mcp`, com os mesmos argumentos. Espere dois registros de decisão por chamada no log de auditoria.
+
+Uma função entregue antes de um `refresh()` que tirou a ferramenta dela (removida pelo servidor ou rejeitada pelas checagens abaixo) nunca chega ao servidor: o gate marca a chamada (em `drift_level` com `lock`, `ALERT` com `record`) e o próprio wrapper devolve um texto de erro, mesmo sem o axioma. O texto de um resultado do servidor é cortado em 200 000 caracteres, com uma nota dizendo o tamanho original.
 
 ## Políticas de pin
 
@@ -59,7 +61,7 @@ Um pin é o par `desc_sha256` (nome, título, descrição, anotações) e `schem
 
 ## O arquivo de lock
 
-`PinStore` guarda um arquivo JSON (`aeon-mcp.lock.json` por convenção) com, para cada servidor e ferramenta, os dois hashes e a definição aprovada inteira. Ele é escrito num arquivo temporário e movido para o lugar. Uma entrada cujos hashes não batem com a definição guardada conta como sem pin e aparece em `store.invalid`; um arquivo que não é JSON válido levanta `ValueError` e nunca é lido como uma aprovação vazia.
+`PinStore` guarda um arquivo JSON (`aeon-mcp.lock.json` por convenção) com, para cada servidor e ferramenta, os dois hashes e a definição aprovada inteira. Ele é escrito num arquivo temporário e movido para o lugar. Uma entrada cujos hashes não batem com a definição guardada conta como sem pin e aparece em `store.invalid`, e `record` não a fixa de novo: ela fica sem pin (`mcp.unpinned` com `reason: invalid_pin`) até você aprovar; um arquivo que não é JSON válido levanta `ValueError` e nunca é lido como uma aprovação vazia.
 
 Para aceitar uma mudança, veja `pins.diff()`, depois `pins.approve("files", ["read_file"])` e `pins.save()`. A aprovação vale na chamada seguinte, sem nova listagem.
 

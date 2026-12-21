@@ -44,7 +44,9 @@ async def main(session) -> None:  # any session with list_tools / call_tool
 
 Both `tools()` and `toolbox()` return functions that work on the sync path (`agent.run`, `box.call`) and the async path (`agent.arun`, `box.acall`). The sync path runs the upstream call on the event loop where `refresh()` last ran, if that loop is still running in another thread, and otherwise on a loop in a thread of its own. A session is tied to the loop that opened it, so open it and call `refresh()` on the loop you will use. `close()` stops the thread; it does not close your session.
 
-The functions decide on their own, so a call made through an `Agent` or a `ToolBox` is decided twice: once by the caller's gate and once by the wrapper's (they can be the same gate). Both decisions carry `boundary="mcp"`, and a human approval of the outer call carries over to the inner one. Expect two decision records per call in the audit log.
+The functions decide on their own, so a call made through an `Agent` or a `ToolBox` is decided twice: once by the caller's gate and once by the wrapper's (they can be the same gate). Both decisions carry `boundary="mcp"`, and a human approval of the outer call carries over to the inner one only when the outer action is for the same tool at the `mcp` boundary with the same arguments. Expect two decision records per call in the audit log.
+
+A function handed out before a later `refresh()` dropped its tool (removed by the server, or rejected by the checks below) never reaches the server: the gate flags it (at `drift_level` under `lock`, `ALERT` under `record`) and the wrapper itself returns an error text even without the axiom. The text of an upstream result is cut at 200 000 characters, with a note saying how long it was.
 
 ## Pin policies
 
@@ -59,7 +61,7 @@ A pin is the pair `desc_sha256` (name, title, description, annotations) and `sch
 
 ## The lock file
 
-`PinStore` keeps a JSON file (`aeon-mcp.lock.json` by convention) with, for each server and tool, both digests and the whole approved definition. It is written to a temporary file and moved into place. An entry whose digests do not match its stored definition counts as unpinned and is listed in `store.invalid`; a file that is not valid JSON raises `ValueError` and is never read as an empty approval.
+`PinStore` keeps a JSON file (`aeon-mcp.lock.json` by convention) with, for each server and tool, both digests and the whole approved definition. It is written to a temporary file and moved into place. An entry whose digests do not match its stored definition counts as unpinned and is listed in `store.invalid`, and `record` does not pin it again: it stays unpinned (`mcp.unpinned` with `reason: invalid_pin`) until you approve it; a file that is not valid JSON raises `ValueError` and is never read as an empty approval.
 
 To accept a change, look at `pins.diff()`, then `pins.approve("files", ["read_file"])` and `pins.save()`. An approval takes effect on the next call without a new listing.
 

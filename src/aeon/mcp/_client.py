@@ -151,22 +151,36 @@ class _Bridge:
                 thread.join(timeout=10)
 
 
+MAX_RESULT_CHARS = 200_000
+
+
+def _cut(text: str) -> str:
+    if len(text) > MAX_RESULT_CHARS:
+        return text[:MAX_RESULT_CHARS] + f"\n[cut: the result had {len(text)} characters]"
+    return text
+
+
+def _content_parts(content: Any) -> list[str]:
+    parts: list[str] = []
+    if not isinstance(content, (list, tuple)):
+        return parts
+    for item in content:
+        text = get(item, "text")
+        if not isinstance(text, str):
+            resource = get(item, "resource")
+            text = get(resource, "text") if resource is not None else None
+        if isinstance(text, str):
+            parts.append(text)
+        else:
+            parts.append(f"[{_clean(get(item, 'type', 'unknown'), 32)} content omitted]")
+    return parts
+
+
 def _render(result: Any) -> str:
     """The text the model reads for an upstream result; an error result is text, not a raise."""
     if isinstance(result, str):
-        return result
-    content = get(result, "content")
-    parts: list[str] = []
-    if isinstance(content, (list, tuple)):
-        for item in content:
-            text = get(item, "text")
-            if not isinstance(text, str):
-                resource = get(item, "resource")
-                text = get(resource, "text") if resource is not None else None
-            if isinstance(text, str):
-                parts.append(text)
-            else:
-                parts.append(f"[{_clean(get(item, 'type', 'unknown'), 32)} content omitted]")
+        return _cut(result)
+    parts = _content_parts(get(result, "content"))
     structured = get(result, "structured_content")
     if structured is None:
         structured = get(result, "structuredContent")
@@ -174,7 +188,7 @@ def _render(result: Any) -> str:
         as_json = json.dumps(structured, ensure_ascii=False, default=str)
         if as_json not in parts:
             parts.append(as_json)
-    text = "\n".join(parts)
+    text = _cut("\n".join(parts))
     if get(result, "is_error") or get(result, "isError"):
         return f"Error: {text or 'the tool reported an error'}"
     return text
@@ -254,6 +268,7 @@ class GatedMcp:
         self.trust = trust
         self._entries: dict[tuple[str, str], _Entry] = {}
         self._by_name: dict[str, _Entry] = {}
+        self._handed: set[str] = set()  # qualified names ever handed out as functions
         self._announced: dict[tuple[str, str], tuple[str, tuple[str, str]]] = {}
         self._bridge = _Bridge()
         self._closed = False
@@ -363,6 +378,7 @@ class GatedMcp:
         with self._lock:
             self._entries = entries
             self._by_name = {e.qualified: e for e in entries.values()}
+            self._handed.update(self._by_name)
         self._emit(
             "mcp.refresh",
             {
@@ -410,8 +426,9 @@ class GatedMcp:
         key = (self.server, name)
         current = self.pins.get(self.server, name)
         change: PinChange | None = None
+        invalid = key in set(self.pins.invalid)
         if current is None:
-            if self.pin_policy == "record":
+            if self.pin_policy == "record" and not invalid:
                 self.pins.pin(pin)
                 change = PinChange(self.server, name, "pinned", (), None, pin)
             else:
@@ -431,7 +448,10 @@ class GatedMcp:
             kind = {"pinned": "mcp.pin", "unpinned": "mcp.unpinned"}.get(
                 change.kind, "mcp.pin_drift"
             )
-            self._emit(kind, {"tool": name, "change": change.kind, **_event_digests(change)})
+            data = {"tool": name, "change": change.kind, **_event_digests(change)}
+            if invalid and change.kind == "unpinned":
+                data["reason"] = "invalid_pin"
+            self._emit(kind, data)
         return change
 
     def _status(self, entry: _Entry) -> Literal["ok", "drift", "unpinned"]:
@@ -496,6 +516,8 @@ class GatedMcp:
             and current[0].approved
             and current[0].tool == entry.qualified
             and current[0].agent == self.agent
+            and current[0].boundary == "mcp"
+            and dict(current[0].args) == dict(arguments)
         )
         return Action(
             tool=entry.qualified,
@@ -509,6 +531,10 @@ class GatedMcp:
     async def _upstream(self, entry: _Entry, arguments: Mapping[str, Any]) -> str:
         if self._closed:
             raise RuntimeError("this GatedMcp is closed")
+        with self._lock:
+            listed = (entry.server, entry.tool) in self._entries
+        if not listed:  # dropped or rejected by a later listing: never call it
+            return f"Error: mcp tool {entry.qualified} is no longer offered by the server"
         # the upstream name is the one the server listed, never text from the model
         result = await self.session.call_tool(entry.tool, dict(arguments))
         return _render(result)
@@ -543,6 +569,13 @@ class GatedMcp:
         def check(action: Action) -> Violation | None:
             with self._lock:
                 entry = self._by_name.get(action.tool)
+                stale = entry is None and action.tool in self._handed
+            if stale:
+                level = Level.ALERT if record else drift_level
+                return Violation(
+                    f"mcp tool {_clean(action.tool, 80)} is no longer in the server's listing",
+                    level,
+                )
             if entry is None:
                 return None
             status = self._status(entry)

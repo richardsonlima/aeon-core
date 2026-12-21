@@ -132,9 +132,12 @@ def _field(tool: Any, snake: str, camel: str) -> Any:
 
 def _canonical(obj: Any) -> str:
     """Strict canonical JSON: sorted keys, no spaces, no NaN, nothing stringified."""
-    return json.dumps(
-        obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-    )
+    try:
+        return json.dumps(
+            obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+        )
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise ToolDefinitionError("invalid_definition", type(exc).__name__) from None
 
 
 def _sha256(text: str) -> str:
@@ -278,7 +281,9 @@ class PinChange:
 def _changed_fields(old: ToolPin | None, new: ToolPin) -> tuple[str, ...]:
     if old is None:
         return ()
-    return tuple(k for k in FIELDS if old.definition.get(k) != new.definition.get(k))
+    return tuple(
+        k for k in FIELDS if _canonical(old.definition.get(k)) != _canonical(new.definition.get(k))
+    )
 
 
 # -- the lock file ---------------------------------------------------------------------
