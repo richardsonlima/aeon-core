@@ -88,11 +88,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
-      - name: Install from the lockfile with the runtime extra
+      - name: Install from the lockfile with the runtime and mcp extras
         run: |
-          uv sync --locked --group dev --extra runtime
+          uv sync --locked --group dev --extra runtime --extra mcp
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - name: Full suite with the runtime installed (coverage floor from pyproject)
+      - name: Full suite with the runtime and mcp installed (coverage floor from pyproject)
         run: pytest --cov --cov-report=xml --cov-report=term
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

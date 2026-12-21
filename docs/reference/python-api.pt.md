@@ -32,6 +32,8 @@ Nível superior: `from aeon import axiom, enforce, Gate, Action, Level, Mode, Bu
 
 ::: aeon.mcp
 
+::: aeon.mcp.proxy
+
 ## `aeon.provenance`
 
 ::: aeon.provenance

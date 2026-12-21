@@ -35,7 +35,8 @@ ui = ["aeon-core[runtime]"]
 openai = ["openai>=1.40"]
 anthropic = ["anthropic>=0.34"]
 langgraph = ["langgraph>=0.2", "langchain-core>=0.2"]
-all = ["aeon-core[runtime,ui,openai,anthropic,langgraph]"]
+mcp = ["mcp>=2.3,<3"]
+all = ["aeon-core[runtime,ui,openai,anthropic,langgraph,mcp]"]
 
 [dependency-groups]
 # Development tools are not part of the published package metadata.
@@ -124,7 +125,7 @@ enable_error_code = ["truthy-bool", "ignore-without-code", "redundant-expr"]
 files = ["src/aeon"]
 
 [[tool.mypy.overrides]]
-module = ["fastapi.*", "uvicorn.*", "openai.*", "anthropic.*", "langgraph.*", "langchain_core.*", "tomli"]
+module = ["fastapi.*", "uvicorn.*", "openai.*", "anthropic.*", "langgraph.*", "langchain_core.*", "mcp", "mcp.*", "tomli"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

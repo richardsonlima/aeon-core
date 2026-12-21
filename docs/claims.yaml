@@ -241,6 +241,18 @@ claims:
       - "tests/test_provenance.py::test_without_provenance_nothing_changes"
       - "docs/concepts/provenance.md"
       - "docs/known-limits.md"
+  - id: mcp-proxy-gates-calls
+    text: "Unreleased: in `main`, not on PyPI yet. `aeon mcp proxy` starts one MCP server over stdio and serves its tools to the client under their own names; every `tools/call` is decided by the gate before it reaches the server, and a `BLOCK` or an unapproved `LIMIT` in enforce mode returns an `isError` result without calling the server. Under `--policy lock` in enforce mode a tool whose description changed is left out of `tools/list`. The server gets only a short list of environment variables plus those named with `--env`. In the tests the server ran as a real subprocess through the `mcp` client. The proxy does not stop anyone from starting the server directly (known limits 50 to 53)."
+    status: "implemented"
+    last_checked: "2026-12-21"
+    evidence:
+      - "tests/test_mcp_proxy.py::test_the_proxy_command_gates_a_real_server"
+      - "tests/test_mcp_proxy.py::test_a_blocked_call_never_reaches_the_server"
+      - "tests/test_mcp_proxy.py::test_under_lock_a_changed_tool_leaves_the_list_in_enforce"
+      - "tests/test_mcp_proxy.py::test_list_diff_and_approve_against_a_real_server"
+      - "tests/test_mcp_proxy.py::test_the_upstream_gets_only_safe_and_named_variables"
+      - "docs/guides/mcp-proxy.md"
+      - "docs/known-limits.md"
   - id: delegated-scope-reaches-members
     text: "A team member with its own enforcing gate is blocked outside the scope given to it, with the axiom name scope and the tool not run, while the team's own gate is in shadow (sync and async); approving a delegation does not approve what the member does."
     status: "implemented"

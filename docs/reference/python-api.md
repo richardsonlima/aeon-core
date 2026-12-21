@@ -32,6 +32,8 @@ Top level: `from aeon import axiom, enforce, Gate, Action, Level, Mode, Budget, 
 
 ::: aeon.mcp
 
+::: aeon.mcp.proxy
+
 ## `aeon.provenance`
 
 ::: aeon.provenance
