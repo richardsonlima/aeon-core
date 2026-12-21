@@ -73,6 +73,7 @@ plugins:
             Autonomy levels: Níveis de autonomia
             Safe State: Safe State (estado seguro)
             Delegated scope: Escopo delegado
+            Provenance: Procedência
             Budget and deviation: Orçamento e desvio
             Fault catalog: Catálogo de falhas
             Audit chain: Cadeia de auditoria
@@ -167,6 +168,7 @@ nav:
       - Autonomy levels: concepts/autonomy-levels.md
       - Safe State: concepts/safe-state.md
       - Delegated scope: concepts/delegated-scope.md
+      - Provenance: concepts/provenance.md
       - Budget and deviation: concepts/budget.md
       - Fault catalog: concepts/faults.md
       - Audit chain: concepts/audit-chain.md
