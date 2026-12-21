@@ -398,7 +398,7 @@ serve the server's tools over stdio, every call gated (--json: ready line on std
 ```text
 usage: aeon mcp proxy [-h] [--json] [--policy {record,lock}] [--mode {shadow,enforce}]
                       [--allow TOOL] [--deny TOOL] [--timeout SECONDS] [--lock LOCK] --server
-                      SERVER [--env NAME]
+                      SERVER [--env NAME] [--url URL] [--header NAME=VARIABLE]
                       ...
 ```
 
@@ -413,6 +413,8 @@ usage: aeon mcp proxy [-h] [--json] [--policy {record,lock}] [--mode {shadow,enf
 | `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
 | `--server` |  | a label for the server, e.g. files |
 | `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
+| `--url` |  | reach the server over streamable HTTP instead of starting it (https, or http on the loopback interface) |
+| `--header` |  | with --url: send header NAME with the value of environment variable VARIABLE (repeatable) |
 | `upstream` |  | -- command [args...] |
 
 ### `aeon mcp list`
@@ -420,7 +422,9 @@ usage: aeon mcp proxy [-h] [--json] [--policy {record,lock}] [--mode {shadow,enf
 list the server's tools and compare them with the lock file
 
 ```text
-usage: aeon mcp list [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] ...
+usage: aeon mcp list [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] [--url URL]
+                     [--header NAME=VARIABLE]
+                     ...
 ```
 
 | Opção | Padrão | Descrição |
@@ -429,6 +433,8 @@ usage: aeon mcp list [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] ..
 | `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
 | `--server` |  | a label for the server, e.g. files |
 | `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
+| `--url` |  | reach the server over streamable HTTP instead of starting it (https, or http on the loopback interface) |
+| `--header` |  | with --url: send header NAME with the value of environment variable VARIABLE (repeatable) |
 | `upstream` |  | -- command [args...] |
 
 ### `aeon mcp diff`
@@ -436,7 +442,9 @@ usage: aeon mcp list [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] ..
 show what changed since the tools were pinned
 
 ```text
-usage: aeon mcp diff [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] ...
+usage: aeon mcp diff [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] [--url URL]
+                     [--header NAME=VARIABLE]
+                     ...
 ```
 
 | Opção | Padrão | Descrição |
@@ -445,6 +453,8 @@ usage: aeon mcp diff [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] ..
 | `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
 | `--server` |  | a label for the server, e.g. files |
 | `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
+| `--url` |  | reach the server over streamable HTTP instead of starting it (https, or http on the loopback interface) |
+| `--header` |  | with --url: send header NAME with the value of environment variable VARIABLE (repeatable) |
 | `upstream` |  | -- command [args...] |
 
 ### `aeon mcp approve`
@@ -452,7 +462,9 @@ usage: aeon mcp diff [-h] [--json] [--lock LOCK] --server SERVER [--env NAME] ..
 review changes in a terminal and pin them
 
 ```text
-usage: aeon mcp approve [-h] [--json] [--tool TOOL] [--lock LOCK] --server SERVER [--env NAME] ...
+usage: aeon mcp approve [-h] [--json] [--tool TOOL] [--lock LOCK] --server SERVER [--env NAME]
+                        [--url URL] [--header NAME=VARIABLE]
+                        ...
 ```
 
 | Opção | Padrão | Descrição |
@@ -462,6 +474,8 @@ usage: aeon mcp approve [-h] [--json] [--tool TOOL] [--lock LOCK] --server SERVE
 | `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
 | `--server` |  | a label for the server, e.g. files |
 | `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
+| `--url` |  | reach the server over streamable HTTP instead of starting it (https, or http on the loopback interface) |
+| `--header` |  | with --url: send header NAME with the value of environment variable VARIABLE (repeatable) |
 | `upstream` |  | -- command [args...] |
 
 ### `aeon mcp status`

@@ -52,6 +52,24 @@ The proxy has one agent name for every call. A `BLOCK` puts that agent in Safe S
 - It gets only a few safe environment variables (`PATH`, `HOME`, `LANG`, the temporary directory and, on Windows, the system ones) plus those named with `--env`. Keep the server's credentials in the proxy's environment and name them, so the client's configuration does not hold them.
 - The server's command comes only from the command line, which the client's configuration holds. It is never read from `aeon.toml`.
 
+## A server over HTTP
+
+For a server reached over the MCP streamable HTTP transport, give `--url` instead of a command:
+
+```bash
+export FILES_MCP_AUTH="Bearer ..."   # in the proxy's environment, not in the client's config
+aeon mcp proxy --server files --url https://mcp.example.com/mcp \
+  --header Authorization=FILES_MCP_AUTH
+```
+
+- The URL must be `https`, or `http` to exactly `localhost`, `127.0.0.1` or `::1`, and must not carry a user name or password. `localhost` is taken by name, so keep it pointing at the loopback interface.
+- `--header NAME=VARIABLE` sends header `NAME` with the value of environment variable `VARIABLE`. The value never appears on the command line, in logs or in the audit log.
+- An error reaching the server is reported by its type only, because its text may hold the URL.
+
+## Who the server says it is
+
+When the proxy starts it writes an `mcp.upstream` event to the audit log: the transport, the program name and the number of its arguments (stdio) or the URL's `scheme://host:port` (HTTP), and the name, version and protocol version the server declared. The server's declaration is recorded as it was sent and is not verified. Arguments, paths, queries and headers are never written.
+
 ## Review and approve tools
 
 ```bash
@@ -65,4 +83,4 @@ aeon mcp status                                  # the pins in the lock file, no
 
 ## What this does not do
 
-See known limits 50 to 53: the client, or anything else on the machine, can still start the server directly; there is one server per proxy and only over stdio; provenance is not tracked in the proxy; and a `BLOCK` stops the whole proxy. The limits of [`GatedMcp`](mcp-client.md) (40 to 45) apply too.
+See known limits 50 to 53: the client, or anything else on the machine, can still start the server directly; there is one server per proxy, and clients reach the proxy over stdio only; provenance is not tracked in the proxy; and a `BLOCK` stops the whole proxy. The limits of [`GatedMcp`](mcp-client.md) (40 to 45) apply too.
