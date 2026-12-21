@@ -23,6 +23,7 @@ import sys
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Generator, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -55,6 +56,7 @@ from aeon.agents.streaming import (
     plain,
 )
 from aeon.axioms import ActionBlocked, ActionLimited, Gate, default_gate
+from aeon.provenance import Ledger, tracking
 
 logger = logging.getLogger(__name__)
 
@@ -130,11 +132,17 @@ class _ToolExec:
     approved: bool = False
     user: str | None = None
     state: dict[str, Any] | None = None  # the run's session state, for tools that take it
+    ledger: Ledger | None = None  # the run's provenance ledger, when it tracks one
 
 
 _Effect = _Call | _ToolExec
 _Steps = Generator[Any, Any, None]
 Approval = Literal["pause", "deny"] | Callable[["ToolCall"], bool]
+
+
+def _tracking(ledger: Ledger | None) -> AbstractContextManager[Any]:
+    """Track provenance in ``ledger`` while a tool runs; nothing when the run has none."""
+    return tracking(ledger) if ledger is not None else nullcontext()
 
 
 class RunEvent(str, Enum):
@@ -200,6 +208,8 @@ class RunOutput:
         session_state: The run's session state, as the tools left it.
         session_state_conflict: True when another run saved the session's state while
             this one ran, so this run's state was not saved.
+        provenance: The run's :class:`~aeon.provenance.Ledger` when the agent tracks
+            provenance: the untrusted content that entered the run (digests, no text).
     """
 
     run_id: str
@@ -231,6 +241,7 @@ class RunOutput:
     model_index: int = field(default=0, repr=False)
     rejection: Rejection | None = None
     hook_errors: list[str] = field(default_factory=list)
+    provenance: Ledger | None = field(default=None, repr=False)
 
     @property
     def blocked(self) -> list[ToolCall]:
@@ -301,6 +312,11 @@ class Agent:
         max_tokens: Output cap per model call (Messages API default: 1024).
         request: Extra fields for every model request, for example ``{"temperature": 0}``.
         debug: Print every step to stderr. Also on with ``AEON_DEBUG_AGENT=1``.
+        provenance: Track untrusted content: ``True`` opens a new
+            :class:`~aeon.provenance.Ledger` for each run, a ``Ledger`` is shared by every
+            run. Tool calls are decided with it in context, so
+            :func:`~aeon.axioms.builtin.provenance_guard` can flag them, and the results
+            of an untrusted MCP server (:class:`aeon.mcp.GatedMcp`) are recorded in it.
 
     Example:
         >>> agent = Agent("openrouter:openai/gpt-4o-mini", tools=[read_file])  # doctest: +SKIP
@@ -338,6 +354,7 @@ class Agent:
         max_tokens: int | None = None,
         request: Mapping[str, Any] | None = None,
         debug: bool = False,
+        provenance: bool | Ledger = False,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -377,6 +394,7 @@ class Agent:
         self.max_tokens = max_tokens
         self.request = dict(request or {})
         self.debug = debug or os.environ.get("AEON_DEBUG_AGENT", "") not in ("", "0")
+        self.provenance = provenance
         if enable_agentic_memory:
             self.toolbox.add("update_user_memory", self._update_user_memory)
 
@@ -540,9 +558,13 @@ class Agent:
         if isinstance(effect, _ToolExec):
             token = _memory_user.set(effect.user)
             try:
-                return self.toolbox.call(
-                    effect.name, effect.args, approved=effect.approved, session_state=effect.state
-                )
+                with _tracking(effect.ledger):
+                    return self.toolbox.call(
+                        effect.name,
+                        effect.args,
+                        approved=effect.approved,
+                        session_state=effect.state,
+                    )
             finally:
                 _memory_user.reset(token)
         result = effect.fn()
@@ -557,27 +579,24 @@ class Agent:
         if isinstance(effect, _ToolExec):
             token = _memory_user.set(effect.user)  # copied into the worker thread too
             try:
-                fn = self.toolbox.tools.get(effect.name)
-                if fn is not None and (
-                    inspect.iscoroutinefunction(fn) or hasattr(fn, "aeon_async")
-                ):
-                    return await self.toolbox.acall(
-                        effect.name,
-                        effect.args,
-                        approved=effect.approved,
-                        session_state=effect.state,
-                    )
-                result = await asyncio.to_thread(
-                    partial(
-                        self.toolbox.call, approved=effect.approved, session_state=effect.state
-                    ),
-                    effect.name,
-                    effect.args,
-                )
-                return await result if inspect.isawaitable(result) else result
+                with _tracking(effect.ledger):  # the ledger is copied the same way
+                    return await self._atool(effect)
             finally:
                 _memory_user.reset(token)
         result = await asyncio.to_thread(effect.fn)
+        return await result if inspect.isawaitable(result) else result
+
+    async def _atool(self, effect: _ToolExec) -> Any:
+        fn = self.toolbox.tools.get(effect.name)
+        if fn is not None and (inspect.iscoroutinefunction(fn) or hasattr(fn, "aeon_async")):
+            return await self.toolbox.acall(
+                effect.name, effect.args, approved=effect.approved, session_state=effect.state
+            )
+        result = await asyncio.to_thread(
+            partial(self.toolbox.call, approved=effect.approved, session_state=effect.state),
+            effect.name,
+            effect.args,
+        )
         return await result if inspect.isawaitable(result) else result
 
     # -- the loop ----------------------------------------------------------------------
@@ -601,6 +620,10 @@ class Agent:
             input=prompt if isinstance(prompt, str) else _last_user_text(prompt),
         )
         run.stream_tokens = stream_tokens
+        if isinstance(self.provenance, Ledger):
+            run.provenance = self.provenance
+        elif self.provenance:
+            run.provenance = Ledger()
         self._load_state(run, session_state)
         turn = [_user(prompt)] if isinstance(prompt, str) else list(prompt)
         context = self._context(run, with_history=isinstance(prompt, str))
@@ -1006,7 +1029,12 @@ class Agent:
 
     def _tool_exec(self, run: RunOutput, call: ToolCall, *, approved: bool = False) -> _ToolExec:
         return _ToolExec(
-            call.name, call.args, approved=approved, user=run.user_id, state=run.session_state
+            call.name,
+            call.args,
+            approved=approved,
+            user=run.user_id,
+            state=run.session_state,
+            ledger=run.provenance,
         )
 
     def _limited(self, run: RunOutput, call: ToolCall, exc: ActionLimited) -> _Steps:
