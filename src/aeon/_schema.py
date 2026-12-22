@@ -23,7 +23,7 @@ from typing import Any
 
 __all__ = ["Problem", "SchemaError", "check", "unsupported"]
 
-MAX_STEPS = 20_000
+MAX_STEPS = 50_000
 MAX_DEPTH = 64
 
 # keywords that only describe, never constrain
@@ -153,6 +153,7 @@ class _Checker:
         self.max_depth = max_depth
         self.resolving: set[tuple[str, int]] = set()
         self.enums: dict[int, set[str]] = {}
+        self.keyed: dict[int, str] = {}  # values live as long as the check: ids are stable
 
     def tick(self, depth: int) -> None:
         self.steps -= 1
@@ -183,7 +184,12 @@ class _Checker:
                 return [norm(x, d + 1) for x in v]
             return ["?", type(v).__name__]
 
-        return json.dumps(norm(value, depth), sort_keys=True, separators=(",", ":"))
+        if isinstance(value, (Mapping, list, tuple)) and id(value) in self.keyed:
+            return self.keyed[id(value)]
+        text = json.dumps(norm(value, depth), sort_keys=True, separators=(",", ":"))
+        if isinstance(value, (Mapping, list, tuple)):
+            self.keyed[id(value)] = text
+        return text
 
     def keys(self, values: list[Any]) -> set[str]:
         """Keys of an ``enum``, computed once per check."""
@@ -302,20 +308,15 @@ class _Checker:
     ) -> Iterator[Problem]:
         props = schema.get("properties")
         props = props if isinstance(props, Mapping) else {}
-        for name in _list(schema.get("required")):
-            if isinstance(name, str) and name not in value:
-                yield Problem(path, f"missing required property {_name(name)}")
-        low, high = _number(schema, "minProperties"), _number(schema, "maxProperties")
-        if low is not None and len(value) < low:
-            yield Problem(path, f"fewer than {_show(low)} properties")
-        if high is not None and len(value) > high:
-            yield Problem(path, f"more than {_show(high)} properties")
+        yield from _object_size(schema, value, path)
         more = schema.get("additionalProperties", True)
         for key in sorted(value, key=str):
             here = f"{path}/{_name(key)}"
             if key in props:
                 yield from self.run(props[key], value[key], here, depth + 1, extras)
-            elif more is False and "patternProperties" not in schema:
+            elif "patternProperties" in schema:
+                continue  # a pattern may cover it, and patterns are not evaluated
+            elif more is False:
                 yield Problem(path, f"property {_name(key)} is not allowed")
             elif isinstance(more, Mapping):
                 yield from self.run(more, value[key], here, depth + 1, extras)
@@ -336,6 +337,19 @@ class _Checker:
         if isinstance(items, (Mapping, bool)):
             for i, item in enumerate(value):
                 yield from self.run(items, item, f"{path}/{i}", depth + 1, extras)
+
+
+def _object_size(
+    schema: Mapping[str, Any], value: Mapping[str, Any], path: str
+) -> Iterator[Problem]:
+    for name in _list(schema.get("required")):
+        if isinstance(name, str) and name not in value:
+            yield Problem(path, f"missing required property {_name(name)}")
+    low, high = _number(schema, "minProperties"), _number(schema, "maxProperties")
+    if low is not None and len(value) < low:
+        yield Problem(path, f"fewer than {_show(low)} properties")
+    if high is not None and len(value) > high:
+        yield Problem(path, f"more than {_show(high)} properties")
 
 
 def _list(value: Any) -> list[Any]:

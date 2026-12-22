@@ -346,3 +346,19 @@ def test_comparing_values_is_bounded_too() -> None:
 
 def test_unsupported_does_not_read_defaults_and_examples() -> None:
     assert unsupported({"default": {"pattern": "x"}, "examples": [{"format": "y"}]}) == []
+
+
+def test_pattern_properties_also_switch_off_an_additional_properties_schema() -> None:
+    schema = {
+        "patternProperties": {"^x": {"type": "string"}},
+        "additionalProperties": {"type": "integer"},
+    }
+    assert check(schema, {"xa": "s"}) == []
+
+
+def test_a_large_unique_array_and_repeated_enums_fit_the_budget() -> None:
+    words = [f"w{i}" for i in range(10_000)]
+    assert check({"type": "array", "items": {"type": "string"}, "uniqueItems": True}, words) == []
+    big = list(range(1_000))
+    repeated = {"allOf": [{"enum": [big]} for _ in range(10)]}
+    assert check(repeated, big) == []
