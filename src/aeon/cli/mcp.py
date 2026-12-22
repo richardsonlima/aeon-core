@@ -205,6 +205,7 @@ def cmd_mcp_proxy(args: argparse.Namespace) -> int:
             on_ready=_json_ready if args.json else None,
             timeout=args.timeout,
             schema_level=None if args.check_args is None else Level.parse(args.check_args),
+            check_output=args.check_output,
         )
     except Exception as exc:
         raise _error(f"proxy stopped: {_why(exc, upstream)}") from None
@@ -454,6 +455,11 @@ def add_parser(sub: Any, add: Callable[..., argparse.ArgumentParser]) -> None:
         metavar="LEVEL",
         help="check each call's arguments against the tool's input schema at this level "
         "(alert, limit or block; default: off)",
+    )
+    sp.add_argument(
+        "--check-output",
+        action="store_true",
+        help="record results whose structured content does not fit the tool's output schema",
     )
     common(sp)
     sp = add(

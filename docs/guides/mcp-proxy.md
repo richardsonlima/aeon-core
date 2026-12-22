@@ -44,7 +44,7 @@ The gate comes from `aeon.toml` (discovered from the working directory, or `aeon
 - `tools/call`: the gate decides first. A `BLOCK` or a `LIMIT` comes back as a result with `isError: true` and the gate's reason, and the server is not called. The proxy has no one to ask for an approval, so in enforce mode a `LIMIT` refuses the call. Otherwise the server's result is passed through as it is (text, structured content and other content types), cut to text above 4 MiB.
 - When the server says its tool list changed, the proxy lists it again (at most once a second), compares the pins and tells the client with `notifications/tools/list_changed`.
 
-`--check-args limit` (or `alert`, `block`) also checks each call's arguments against the tool's input schema before it reaches the server: see [Check the arguments](mcp-client.md#check-the-arguments). It is off by default. With `limit`, a malformed call is refused and the proxy keeps serving.
+`--check-args limit` (or `alert`, `block`) also checks each call's arguments against the tool's input schema before it reaches the server: see [Check the arguments](mcp-client.md#check-the-arguments). It is off by default. With `limit`, a malformed call is refused and the proxy keeps serving. `--check-output` records results whose structured content does not fit the tool's output schema; the result is still passed to the client.
 
 The proxy has one agent name for every call. A `BLOCK` puts that agent in Safe State, so after it every call through the proxy is refused until the proxy is started again. Prefer `LIMIT` for rules that should stop one call and not the whole server. If the server process exits, every later call says so (`the upstream MCP server is gone`) until the proxy is started again.
 

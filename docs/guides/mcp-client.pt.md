@@ -75,9 +75,11 @@ A conferência cobre `type`, `enum`, `const`, `properties`, `required`, `additio
 
 Ela confere a chamada contra o que o próprio servidor declarou. Isso pega uma chamada malformada antes de ela rodar; não diz se uma chamada bem formada é uma boa ideia (limite conhecido 54).
 
+`GatedMcp(..., check_output=True)` também compara o conteúdo estruturado de um resultado com o esquema de saída da ferramenta, com o mesmo conferidor, e escreve um evento `mcp.output_mismatch` (caminhos e o que era esperado, nunca valores) quando ele não cabe. A chamada já rodou e o resultado ainda chega a quem chamou: é um registro para o log de auditoria, não um veredito. Resultados marcados como erro, sem conteúdo estruturado ou de ferramentas sem esquema de saída não são conferidos.
+
 ## Eventos
 
-`GatedMcp` escreve estes no log de auditoria por `Gate.emit`: `mcp.pin`, `mcp.unpinned` (ferramenta vista sem fixação em `lock`), `mcp.pin_drift`, `mcp.tool_rejected`, `mcp.refresh` e `mcp.schema_partial` (palavras do esquema de entrada de uma ferramenta que a conferência de argumentos não confere). Eles levam o rótulo do servidor, nomes de ferramentas, hashes e contagens. O texto vindo do servidor perde os caracteres de controle e é cortado num tamanho fixo, e os valores dos argumentos nunca são escritos.
+`GatedMcp` escreve estes no log de auditoria por `Gate.emit`: `mcp.pin`, `mcp.unpinned` (ferramenta vista sem fixação em `lock`), `mcp.pin_drift`, `mcp.tool_rejected`, `mcp.refresh`, `mcp.output_mismatch` (com `check_output`) e `mcp.schema_partial` (palavras do esquema de entrada de uma ferramenta que a conferência de argumentos não confere). Eles levam o rótulo do servidor, nomes de ferramentas, hashes e contagens. O texto vindo do servidor perde os caracteres de controle e é cortado num tamanho fixo, e os valores dos argumentos nunca são escritos.
 
 ## Limites do que aceita
 
