@@ -1,0 +1,367 @@
+"""A small JSON Schema checker for tool arguments, standard library only.
+
+It covers the part of JSON Schema that tool input schemas use: ``type``, ``enum``,
+``const``, ``properties``, ``required``, ``additionalProperties``, ``items``, sizes
+(``minLength``, ``maxLength``, ``minItems``, ``maxItems``, ``minProperties``,
+``maxProperties``, ``uniqueItems``), ranges (``minimum``, ``maximum``,
+``exclusiveMinimum``, ``exclusiveMaximum``), ``allOf``, ``anyOf``, ``oneOf`` and local
+``$ref``. Any other keyword that constrains a value (``pattern``, ``format``, ``not``,
+``if``, ...) is not checked: :func:`unsupported` lists them so the caller can say so.
+
+It never evaluates regular expressions, so a schema cannot make it backtrack. A step
+budget and a depth limit bound its work; past them, or on a cyclic ``$ref``, it raises
+:class:`SchemaError`.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+__all__ = ["Problem", "SchemaError", "check", "unsupported"]
+
+MAX_STEPS = 20_000
+MAX_DEPTH = 64
+
+# keywords that only describe, never constrain
+_ANNOTATIONS = frozenset(
+    {
+        "$schema",
+        "$id",
+        "$comment",
+        "$defs",
+        "definitions",
+        "title",
+        "description",
+        "default",
+        "examples",
+        "deprecated",
+        "readOnly",
+        "writeOnly",
+    }
+)
+_CHECKED = frozenset(
+    {
+        "type",
+        "enum",
+        "const",
+        "properties",
+        "required",
+        "additionalProperties",
+        "items",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "minProperties",
+        "maxProperties",
+        "uniqueItems",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "allOf",
+        "anyOf",
+        "oneOf",
+        "$ref",
+    }
+)
+# another part of the schema may declare a property: no "extra" note next to these
+_COMBINED = frozenset({"allOf", "anyOf", "oneOf", "$ref"})
+_SAFE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
+
+
+class SchemaError(ValueError):
+    """The schema cannot be checked: malformed, cyclic, or over the work budget."""
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One way the value does not fit the schema.
+
+    ``extra`` marks a property the schema does not declare but does not forbid. The
+    message names paths and expectations, never the value itself.
+    """
+
+    path: str
+    message: str
+    extra: bool = False
+
+    def __str__(self) -> str:
+        return f"{self.path or '/'}: {self.message}"
+
+
+def _name(key: Any) -> str:
+    """A property name safe for a reason string: other characters become ``?``."""
+    text = "".join(c if c in _SAFE else "?" for c in str(key)[:40])
+    return text + ("..." if len(str(key)) > 40 else "")
+
+
+def _type_of(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, float):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, Mapping):
+        return "object"
+    if isinstance(value, (list, tuple)):
+        return "array"
+    return type(value).__name__
+
+
+def _is(value: Any, kind: str) -> bool:
+    actual = _type_of(value)
+    if kind == "number":
+        return actual in ("integer", "number") and not (
+            isinstance(value, float) and not math.isfinite(value)
+        )
+    if kind == "integer":
+        return actual == "integer" or (
+            actual == "number" and math.isfinite(value) and float(value).is_integer()
+        )
+    return actual == kind
+
+
+def _key(value: Any) -> str:
+    """Canonical JSON of a value, so 1 and 1.0 compare equal and True and 1 do not."""
+
+    def norm(v: Any) -> Any:
+        if isinstance(v, bool) or v is None or isinstance(v, str):
+            return v
+        if isinstance(v, (int, float)):
+            return ("n", float(v)) if math.isfinite(v) else ("x", repr(v))
+        if isinstance(v, Mapping):
+            return {str(k): norm(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [norm(x) for x in v]
+        return ("?", repr(v))
+
+    return json.dumps(norm(value), sort_keys=True, separators=(",", ":"))
+
+
+def _number(schema: Mapping[str, Any], key: str) -> float | None:
+    bound = schema.get(key)
+    if isinstance(bound, bool) or not isinstance(bound, (int, float)):
+        return None
+    return float(bound)
+
+
+class _Checker:
+    def __init__(self, root: Any, max_steps: int, max_depth: int) -> None:
+        self.root = root
+        self.steps = max_steps
+        self.max_depth = max_depth
+        self.resolving: set[tuple[str, int]] = set()
+
+    def tick(self, depth: int) -> None:
+        self.steps -= 1
+        if self.steps < 0:
+            raise SchemaError("schema check over its step budget")
+        if depth > self.max_depth:
+            raise SchemaError("schema or value nested too deeply")
+
+    def resolve(self, ref: Any) -> Any:
+        if not isinstance(ref, str) or not (ref == "#" or ref.startswith("#/")):
+            return True  # a remote reference is not checked: see unsupported()
+        node: Any = self.root
+        for raw in ref[2:].split("/") if ref != "#" else ():
+            part = raw.replace("~1", "/").replace("~0", "~")
+            if isinstance(node, Mapping) and part in node:
+                node = node[part]
+            elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
+                node = node[int(part)]
+            else:
+                raise SchemaError(f"$ref {_name(ref)} points nowhere")
+        return node
+
+    def run(
+        self, schema: Any, value: Any, path: str, depth: int, extras: bool
+    ) -> Iterator[Problem]:
+        self.tick(depth)
+        if schema is True or schema == {}:
+            return
+        if schema is False:
+            yield Problem(path, "no value is allowed here")
+            return
+        if not isinstance(schema, Mapping):
+            raise SchemaError(f"schema at {path or '/'} is not an object")
+        if "$ref" in schema:
+            key = (str(schema["$ref"]), id(value))
+            if key in self.resolving:
+                raise SchemaError("cyclic $ref")
+            self.resolving.add(key)
+            try:
+                yield from self.run(self.resolve(schema["$ref"]), value, path, depth + 1, extras)
+            finally:
+                self.resolving.discard(key)
+        yield from self.basic(schema, value, path)
+        yield from self.combine(schema, value, path, depth)
+        if _type_of(value) == "object":
+            yield from self.object(schema, value, path, depth, extras)
+        elif _type_of(value) == "array":
+            yield from self.array(schema, value, path, depth, extras)
+
+    def basic(self, schema: Mapping[str, Any], value: Any, path: str) -> Iterator[Problem]:
+        kinds = schema.get("type")
+        if isinstance(kinds, str):
+            kinds = [kinds]
+        if isinstance(kinds, list) and kinds and not any(_is(value, k) for k in kinds):
+            want = " or ".join(str(k) for k in kinds)
+            yield Problem(path, f"expected {want}, got {_type_of(value)}")
+            return  # the rest would only repeat the type problem
+        enum = schema.get("enum")
+        if isinstance(enum, list) and _key(value) not in {_key(v) for v in enum}:
+            yield Problem(path, "not one of the allowed values")
+        if "const" in schema and _key(value) != _key(schema["const"]):
+            yield Problem(path, "not the required constant")
+        if isinstance(value, str):
+            low, high = _number(schema, "minLength"), _number(schema, "maxLength")
+            if low is not None and len(value) < low:
+                yield Problem(path, f"shorter than {int(low)} characters")
+            if high is not None and len(value) > high:
+                yield Problem(path, f"longer than {int(high)} characters")
+        if _is(value, "number"):
+            yield from self.range(schema, float(value), path)
+
+    def range(self, schema: Mapping[str, Any], number: float, path: str) -> Iterator[Problem]:
+        low, high = _number(schema, "minimum"), _number(schema, "maximum")
+        xlow, xhigh = _number(schema, "exclusiveMinimum"), _number(schema, "exclusiveMaximum")
+        if schema.get("exclusiveMinimum") is True:  # the older boolean form
+            xlow, low = low, None
+        if schema.get("exclusiveMaximum") is True:
+            xhigh, high = high, None
+        if low is not None and number < low:
+            yield Problem(path, f"below the minimum {low:g}")
+        if high is not None and number > high:
+            yield Problem(path, f"above the maximum {high:g}")
+        if xlow is not None and number <= xlow:
+            yield Problem(path, f"not above {xlow:g}")
+        if xhigh is not None and number >= xhigh:
+            yield Problem(path, f"not below {xhigh:g}")
+
+    def combine(
+        self, schema: Mapping[str, Any], value: Any, path: str, depth: int
+    ) -> Iterator[Problem]:
+        # inside a combinator, a property another branch declares is not "extra"
+        for sub in _list(schema.get("allOf")):
+            yield from (p for p in self.run(sub, value, path, depth + 1, False) if not p.extra)
+        branches = _list(schema.get("anyOf"))
+        if branches and not any(self.fits(b, value, path, depth) for b in branches):
+            yield Problem(path, "fits none of the anyOf alternatives")
+        branches = _list(schema.get("oneOf"))
+        if branches:
+            hits = sum(1 for b in branches if self.fits(b, value, path, depth))
+            if hits != 1:
+                yield Problem(path, f"fits {hits} of the oneOf alternatives, not exactly 1")
+
+    def fits(self, schema: Any, value: Any, path: str, depth: int) -> bool:
+        return not any(not p.extra for p in self.run(schema, value, path, depth + 1, False))
+
+    def object(
+        self,
+        schema: Mapping[str, Any],
+        value: Mapping[str, Any],
+        path: str,
+        depth: int,
+        extras: bool,
+    ) -> Iterator[Problem]:
+        props = schema.get("properties")
+        props = props if isinstance(props, Mapping) else {}
+        for name in _list(schema.get("required")):
+            if isinstance(name, str) and name not in value:
+                yield Problem(path, f"missing required property {_name(name)}")
+        low, high = _number(schema, "minProperties"), _number(schema, "maxProperties")
+        if low is not None and len(value) < low:
+            yield Problem(path, f"fewer than {int(low)} properties")
+        if high is not None and len(value) > high:
+            yield Problem(path, f"more than {int(high)} properties")
+        more = schema.get("additionalProperties", True)
+        for key in sorted(value, key=str):
+            here = f"{path}/{_name(key)}"
+            if key in props:
+                yield from self.run(props[key], value[key], here, depth + 1, extras)
+            elif more is False:
+                yield Problem(path, f"property {_name(key)} is not allowed")
+            elif isinstance(more, Mapping):
+                yield from self.run(more, value[key], here, depth + 1, extras)
+            elif extras and props and not _COMBINED.intersection(schema):
+                yield Problem(path, f"property {_name(key)} is not declared", extra=True)
+
+    def array(
+        self, schema: Mapping[str, Any], value: Sequence[Any], path: str, depth: int, extras: bool
+    ) -> Iterator[Problem]:
+        low, high = _number(schema, "minItems"), _number(schema, "maxItems")
+        if low is not None and len(value) < low:
+            yield Problem(path, f"fewer than {int(low)} items")
+        if high is not None and len(value) > high:
+            yield Problem(path, f"more than {int(high)} items")
+        if schema.get("uniqueItems") is True and len({_key(v) for v in value}) != len(value):
+            yield Problem(path, "items are not unique")
+        items = schema.get("items")
+        if isinstance(items, (Mapping, bool)):
+            for i, item in enumerate(value):
+                yield from self.run(items, item, f"{path}/{i}", depth + 1, extras)
+
+
+def _list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def check(
+    schema: Any,
+    value: Any,
+    *,
+    max_steps: int = MAX_STEPS,
+    max_depth: int = MAX_DEPTH,
+) -> list[Problem]:
+    """Every way ``value`` does not fit ``schema``, in a stable order.
+
+    A property the schema does not declare comes back with ``extra=True`` when the
+    schema lists properties, does not forbid others and does not combine subschemas
+    (``allOf``, ``anyOf``, ``oneOf``, ``$ref``); it is not an error in JSON Schema, only
+    worth a look.
+
+    Raises:
+        SchemaError: The schema is malformed, has a cyclic ``$ref`` or a ``$ref`` that
+            points nowhere, or the check went over ``max_steps`` or ``max_depth``.
+    """
+    return list(_Checker(schema, max_steps, max_depth).run(schema, value, "", 0, True))
+
+
+def unsupported(schema: Any, *, max_nodes: int = MAX_STEPS) -> list[str]:
+    """The constraining keywords in ``schema`` that :func:`check` does not check, sorted.
+
+    A remote ``$ref`` (one that does not start with ``#``) is listed as ``$ref``.
+    """
+    found: set[str] = set()
+    stack: list[Any] = [schema]
+    seen = 0
+    while stack and seen < max_nodes:
+        node = stack.pop()
+        seen += 1
+        if isinstance(node, list):
+            stack.extend(node)
+            continue
+        if not isinstance(node, Mapping):
+            continue
+        for key, sub in node.items():
+            if key in ("properties", "$defs", "definitions") and isinstance(sub, Mapping):
+                stack.extend(sub.values())
+            elif key == "items" and isinstance(sub, list):
+                found.add("items (array form)")
+            elif key == "$ref" and not (isinstance(sub, str) and sub.startswith("#")):
+                found.add("$ref")
+            elif key not in _CHECKED and key not in _ANNOTATIONS:
+                found.add(str(key))
+            elif isinstance(sub, (Mapping, list)) and key not in ("enum", "const", "required"):
+                stack.append(sub)
+    return sorted(found)

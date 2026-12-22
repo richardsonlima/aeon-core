@@ -440,6 +440,24 @@ CLAIMS = [
         docs=["docs/concepts/provenance.md", "docs/known-limits.md"],
     ),
     Claim(
+        "mcp-schema-check",
+        "Unreleased: in `main`, not on PyPI yet. `schema_check`, and `GatedMcp.axioms("
+        "schema_level=...)` or `aeon mcp proxy --check-args` for MCP tools, check a call's "
+        "arguments against the tool's declared input schema before the call runs: in the tests a "
+        "call with an argument of the wrong type or a missing required property was held and "
+        "never reached the server, the reason named the path but not the value, and a schema "
+        "that could not be checked gave `BLOCK`. Only part of JSON Schema is checked, and only "
+        "against what the server itself declared (known limit 54).",
+        tests=[
+            "tests/test_schema_check.py::test_the_checker_names_each_problem",
+            "tests/test_schema_check.py::test_messages_never_carry_the_value",
+            "tests/test_schema_check.py::test_a_malformed_mcp_call_is_held_before_it_reaches_the_server",
+            "tests/test_schema_check.py::test_schema_check_fails_closed_and_refuses_go",
+            "tests/test_mcp_proxy.py::test_check_args_holds_a_malformed_call_in_the_proxy",
+        ],
+        docs=["docs/guides/mcp-client.md", "docs/known-limits.md"],
+    ),
+    Claim(
         "mcp-proxy-gates-calls",
         "Unreleased: in `main`, not on PyPI yet. `aeon mcp proxy` starts one MCP server over "
         "stdio (or reaches one over streamable HTTP) and serves its tools to the client under "

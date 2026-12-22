@@ -11,7 +11,7 @@ import re
 import threading
 import time
 from collections import deque
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -215,6 +215,7 @@ __all__ = [
     "provenance_guard",
     "rate_limit",
     "require_approval",
+    "schema_check",
 ]
 
 
@@ -284,3 +285,58 @@ def provenance_guard(
         ctx_level,
         description="flag actions taken after untrusted content entered the run",
     )
+
+
+def schema_check(
+    schemas: Mapping[str, Any] | Callable[[str], Any],
+    *,
+    level: Level | str = Level.LIMIT,
+    extra_level: Level | str | None = Level.ALERT,
+    name: str = "schema_check",
+) -> AxiomSpec:
+    """Object to arguments that do not fit the tool's declared JSON Schema.
+
+    ``schemas`` maps a tool name to its input schema, or is a function that returns the
+    schema of a tool (``None`` for a tool it does not know). A tool with no schema
+    passes. The check covers the keywords listed in :mod:`aeon._schema`; others, such
+    as ``pattern`` and ``format``, are not checked.
+
+    It checks the arguments against what the tool declared, so it catches a malformed
+    call before it runs. It does not judge whether a well-formed call is a good idea.
+
+    Args:
+        schemas: Input schema per tool name, or a lookup function.
+        level: Verdict when an argument breaks the schema (wrong type, missing required
+            property, value out of range, property the schema forbids).
+        extra_level: Verdict when the arguments carry a property the schema does not
+            declare and does not forbid; ``None`` lets it pass.
+        name: Axiom name in decisions.
+
+    A schema that cannot be checked (cyclic ``$ref``, too deep, over the work budget)
+    makes the rule raise, and the gate turns that into BLOCK.
+    """
+    from aeon._schema import check
+
+    hard = Level.parse(level)
+    soft = None if extra_level is None else Level.parse(extra_level)
+    if Level.GO in (hard, soft):
+        raise ValueError("levels must be ALERT, LIMIT or BLOCK")
+    lookup = schemas if callable(schemas) else dict(schemas).get
+
+    def rule(action: Action) -> Violation | None:
+        schema = lookup(action.tool)
+        if schema is None:
+            return None
+        problems = check(schema, dict(action.args))
+        errors = [p for p in problems if not p.extra]
+        extras = [p for p in problems if p.extra]
+        shown = errors or (extras if soft is not None else [])
+        if not shown:
+            return None
+        text = "; ".join(str(p) for p in shown[:3])
+        more = f" and {len(shown) - 3} more" if len(shown) > 3 else ""
+        if errors:
+            return Violation(f"arguments break the tool's schema: {text}{more}", hard)
+        return Violation(f"arguments outside the tool's schema: {text}{more}", soft)
+
+    return AxiomSpec(name, rule, hard, description="check arguments against the tool's schema")

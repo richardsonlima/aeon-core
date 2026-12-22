@@ -67,9 +67,17 @@ To accept a change, look at `pins.diff()`, then `pins.approve("files", ["read_fi
 
 Each entry also says whether a person reviewed it: `reviewed` is false for a pin taken at first sight under `record`, and true after `approve` or `review`. `pins.unreviewed()` lists the pins nobody reviewed, and `pins.review("files", ["read_file"])` marks them reviewed without changing their definition. The flag is information for the operator, not a check: whoever can write the lock file can set it too (known limit 44).
 
+## Check the arguments
+
+`mcp.axioms(schema_level=Level.LIMIT)` adds a second rule, `mcp-schema:<server>`, that checks the arguments of each call against the input schema the server declared for the tool, before the call reaches the server. Arguments that break the schema (wrong type, missing required property, value out of range or not in `enum`, property the schema forbids) get `schema_level`; a property the schema does not declare and does not forbid gets `extra_level` (`ALERT` by default, `None` to let it pass). The reason names the path and what was expected, never the value. It is off by default.
+
+The check covers `type`, `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, the size and range keywords, `uniqueItems`, `allOf`, `anyOf`, `oneOf` and local `$ref`. It never runs a regular expression: `pattern`, `format`, `not`, `if` and the other keywords are not checked, and an `mcp.schema_partial` event lists them per tool. A schema it cannot check (cyclic `$ref`, nested too deeply, over its work budget) makes the rule raise, and the gate turns that into `BLOCK`. The same check works on any tool through `aeon.axioms.builtin.schema_check({"tool": schema})`.
+
+It checks a call against what the server itself declared. That catches a malformed call before it runs; it does not tell whether a well-formed call is a good idea (known limit 54).
+
 ## Events
 
-`GatedMcp` writes these to the audit log through `Gate.emit`: `mcp.pin`, `mcp.unpinned` (a tool seen without a pin under `lock`), `mcp.pin_drift`, `mcp.tool_rejected` and `mcp.refresh`. They carry the server label, tool names, digests and counts. Text from the server is stripped of control characters and cut to a fixed length, and argument values are never written.
+`GatedMcp` writes these to the audit log through `Gate.emit`: `mcp.pin`, `mcp.unpinned` (a tool seen without a pin under `lock`), `mcp.pin_drift`, `mcp.tool_rejected`, `mcp.refresh` and `mcp.schema_partial` (keywords of a tool's input schema that the argument check does not check). They carry the server label, tool names, digests and counts. Text from the server is stripped of control characters and cut to a fixed length, and argument values are never written.
 
 ## Limits on what it accepts
 

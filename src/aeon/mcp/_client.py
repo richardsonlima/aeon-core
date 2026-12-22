@@ -10,10 +10,12 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
+from aeon._schema import unsupported
 from aeon.adapters._common import get
 from aeon.adapters.plain import ToolBox
 from aeon.axioms import Action, AxiomSpec, Gate, Level, Mode, Violation, default_gate, enforce
 from aeon.axioms._origin import running
+from aeon.axioms.builtin import schema_check
 from aeon.mcp._pins import (
     NAME_RE,
     PinChange,
@@ -278,6 +280,7 @@ class GatedMcp:
         self._by_name: dict[str, _Entry] = {}
         self._handed: set[str] = set()  # qualified names ever handed out as functions
         self._announced: dict[tuple[str, str], tuple[str, tuple[str, str]]] = {}
+        self._partial: dict[str, str] = {}  # tool -> schema digest already announced
         self._bridge = _Bridge()
         self._closed = False
         self._lock = threading.Lock()
@@ -383,6 +386,7 @@ class GatedMcp:
             entry = _Entry(self.server, name, self._qualified(name), pin)
             entry.fn = self._build_function(entry)
             entries[(self.server, name)] = entry
+            self._announce_partial(pin)
         with self._lock:
             self._entries = entries
             self._by_name = {e.qualified: e for e in entries.values()}
@@ -399,6 +403,16 @@ class GatedMcp:
             },
         )
         return changes
+
+    def _announce_partial(self, pin: ToolPin) -> None:
+        """Say once per schema which of its keywords the schema check does not check."""
+        if self._partial.get(pin.tool) == pin.schema_sha256:
+            return
+        self._partial[pin.tool] = pin.schema_sha256
+        skipped = unsupported(pin.definition.get("inputSchema"))
+        if skipped:
+            keywords = [_clean(k, 40) for k in skipped[:20]]
+            self._emit("mcp.schema_partial", {"tool": pin.tool, "unchecked": keywords})
 
     def _collect(self, raw: list[Any]) -> tuple[dict[str, ToolPin], int]:
         """Valid, exposed tools of a listing by name, and how many were rejected."""
@@ -586,9 +600,21 @@ class GatedMcp:
     # -- axioms ---------------------------------------------------------------------------
 
     def axioms(
-        self, *, drift_level: Level = Level.LIMIT, unpinned_level: Level = Level.LIMIT
+        self,
+        *,
+        drift_level: Level = Level.LIMIT,
+        unpinned_level: Level = Level.LIMIT,
+        schema_level: Level | None = None,
+        extra_level: Level | None = Level.ALERT,
     ) -> list[AxiomSpec]:
-        """The rule that turns pin drift into a finding. Add it to the gate.
+        """The rules for this server's tools. Add them to the gate.
+
+        ``mcp-schema:<server>`` checks the arguments of each call against the input
+        schema the server declared for the tool (see
+        :func:`~aeon.axioms.builtin.schema_check`): ``schema_level`` when they break it,
+        ``extra_level`` for a property it does not declare. It is off by default; pass
+        ``schema_level=Level.LIMIT`` to add it. It protects the server from malformed
+        calls; a call that fits the schema can still be a bad idea.
 
         ``mcp-pin:<server>`` objects to a call to a tool of this server whose last listing
         differs from its pin (``drift_level``) or that has no pin (``unpinned_level``). It
@@ -635,7 +661,34 @@ class GatedMcp:
             level=drift_level,
             description="a tool of an MCP server differs from its pin or has none",
         )
-        return [spec]
+        if schema_level is None:
+            return [spec]
+        return [spec, self._schema_axiom(schema_level, extra_level)]
+
+    def _schema_axiom(self, level: Level, extra_level: Level | None) -> AxiomSpec:
+        def lookup(tool: str) -> Any:
+            with self._lock:
+                entry = self._by_name.get(tool)
+            if entry is None:
+                return None
+            return entry.pin.definition.get("inputSchema") or None
+
+        inner = schema_check(lookup, level=level, extra_level=extra_level)
+
+        def check(action: Action) -> Violation | None:
+            if action.boundary != "mcp" or action.context.get("mcp_server", self.server) != (
+                self.server
+            ):
+                return None
+            found = inner.check(action)
+            return None if found is None else Violation(found.reason, found.level)
+
+        return AxiomSpec(
+            name=f"mcp-schema:{self.server}",
+            fn=check,
+            level=level,
+            description="arguments of an MCP tool call do not fit the tool's input schema",
+        )
 
     # -- lifecycle ------------------------------------------------------------------------
 

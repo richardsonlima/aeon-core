@@ -241,6 +241,18 @@ claims:
       - "tests/test_provenance.py::test_without_provenance_nothing_changes"
       - "docs/concepts/provenance.md"
       - "docs/known-limits.md"
+  - id: mcp-schema-check
+    text: "Unreleased: in `main`, not on PyPI yet. `schema_check`, and `GatedMcp.axioms(schema_level=...)` or `aeon mcp proxy --check-args` for MCP tools, check a call's arguments against the tool's declared input schema before the call runs: in the tests a call with an argument of the wrong type or a missing required property was held and never reached the server, the reason named the path but not the value, and a schema that could not be checked gave `BLOCK`. Only part of JSON Schema is checked, and only against what the server itself declared (known limit 54)."
+    status: "implemented"
+    last_checked: "2026-12-21"
+    evidence:
+      - "tests/test_schema_check.py::test_the_checker_names_each_problem"
+      - "tests/test_schema_check.py::test_messages_never_carry_the_value"
+      - "tests/test_schema_check.py::test_a_malformed_mcp_call_is_held_before_it_reaches_the_server"
+      - "tests/test_schema_check.py::test_schema_check_fails_closed_and_refuses_go"
+      - "tests/test_mcp_proxy.py::test_check_args_holds_a_malformed_call_in_the_proxy"
+      - "docs/guides/mcp-client.md"
+      - "docs/known-limits.md"
   - id: mcp-proxy-gates-calls
     text: "Unreleased: in `main`, not on PyPI yet. `aeon mcp proxy` starts one MCP server over stdio (or reaches one over streamable HTTP) and serves its tools to the client under their own names; every `tools/call` is decided by the gate before it reaches the server, and a `BLOCK` or an unapproved `LIMIT` in enforce mode returns an `isError` result without calling the server. Under `--policy lock` in enforce mode a tool whose description changed is left out of `tools/list`. The server gets only a short list of environment variables plus those named with `--env`. In the tests the server ran as a real subprocess through the `mcp` client. The proxy does not stop anyone from starting the server directly (known limits 50 to 53)."
     status: "implemented"

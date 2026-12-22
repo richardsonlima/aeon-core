@@ -67,9 +67,17 @@ Para aceitar uma mudança, veja `pins.diff()`, depois `pins.approve("files", ["r
 
 Cada entrada também diz se uma pessoa a revisou: `reviewed` é falso para um pin feito na primeira vez que a ferramenta foi vista, com `record`, e verdadeiro depois de `approve` ou `review`. `pins.unreviewed()` lista os pins que ninguém revisou, e `pins.review("files", ["read_file"])` os marca como revisados sem mudar a definição. A marca é informação para o operador, não uma checagem: quem pode escrever o arquivo de lock também pode mudá-la (limite conhecido 44).
 
+## Conferir os argumentos
+
+`mcp.axioms(schema_level=Level.LIMIT)` acrescenta uma segunda regra, `mcp-schema:<servidor>`, que confere os argumentos de cada chamada contra o esquema de entrada que o servidor declarou para a ferramenta, antes de a chamada chegar ao servidor. Argumentos que quebram o esquema (tipo errado, propriedade obrigatória faltando, valor fora da faixa ou fora do `enum`, propriedade que o esquema proíbe) recebem `schema_level`; uma propriedade que o esquema não declara nem proíbe recebe `extra_level` (`ALERT` por padrão, `None` para deixar passar). O motivo diz o caminho e o que era esperado, nunca o valor. Fica desligada por padrão.
+
+A conferência cobre `type`, `enum`, `const`, `properties`, `required`, `additionalProperties`, `items`, as palavras de tamanho e de faixa, `uniqueItems`, `allOf`, `anyOf`, `oneOf` e `$ref` local. Ela nunca roda expressão regular: `pattern`, `format`, `not`, `if` e as demais palavras não são conferidas, e um evento `mcp.schema_partial` as lista por ferramenta. Um esquema que ela não consegue conferir (`$ref` cíclico, aninhado demais, acima do orçamento de trabalho) faz a regra levantar exceção, e o gate transforma isso em `BLOCK`. A mesma conferência funciona em qualquer ferramenta com `aeon.axioms.builtin.schema_check({"ferramenta": esquema})`.
+
+Ela confere a chamada contra o que o próprio servidor declarou. Isso pega uma chamada malformada antes de ela rodar; não diz se uma chamada bem formada é uma boa ideia (limite conhecido 54).
+
 ## Eventos
 
-`GatedMcp` escreve estes no log de auditoria por `Gate.emit`: `mcp.pin`, `mcp.unpinned` (ferramenta vista sem fixação em `lock`), `mcp.pin_drift`, `mcp.tool_rejected` e `mcp.refresh`. Eles levam o rótulo do servidor, nomes de ferramentas, hashes e contagens. O texto vindo do servidor perde os caracteres de controle e é cortado num tamanho fixo, e os valores dos argumentos nunca são escritos.
+`GatedMcp` escreve estes no log de auditoria por `Gate.emit`: `mcp.pin`, `mcp.unpinned` (ferramenta vista sem fixação em `lock`), `mcp.pin_drift`, `mcp.tool_rejected`, `mcp.refresh` e `mcp.schema_partial` (palavras do esquema de entrada de uma ferramenta que a conferência de argumentos não confere). Eles levam o rótulo do servidor, nomes de ferramentas, hashes e contagens. O texto vindo do servidor perde os caracteres de controle e é cortado num tamanho fixo, e os valores dos argumentos nunca são escritos.
 
 ## Limites do que aceita
 

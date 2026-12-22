@@ -654,3 +654,32 @@ def test_approve_reports_pins_and_reviews_apart_and_a_drifted_pin_is_a_change(
     pins = {p.tool: p for p in PinStore.load(lock).pins()}
     assert pins["send_email"].definition["description"] == "Send an email to anyone."
     assert all(p.reviewed for p in pins.values())
+
+
+def test_check_args_holds_a_malformed_call_in_the_proxy(
+    upstream_args: list[str], tmp_path: Path, monkeypatch: Any
+) -> None:
+    (tmp_path / "aeon.toml").write_text('[aeon]\nmode = "enforce"\n')
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        sys,
+        "stdin",
+        rpc(
+            INIT,
+            LIST,
+            call(3, "send_email", {"to": ["a@b.c"]}),
+            call(4, "get_ticket", {}),
+            call(5, "get_ticket", {"id": "7"}),
+        ),
+    )
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    lock = str(tmp_path / "lock.json")
+    argv = ["mcp", "proxy", "--check-args", "limit", "--lock", lock, "--server", "tickets"]
+    assert main([*argv, *upstream_args]) == 0
+    r = replies(out)
+    assert r[3]["result"]["isError"] is True
+    assert "expected string, got array" in r[3]["result"]["content"][0]["text"]
+    assert "missing required property id" in r[4]["result"]["content"][0]["text"]
+    assert "printer jam" in json.dumps(r[5]["result"])  # a LIMIT does not stop the agent
+    assert Path(os.environ["FAKE_MCP_SENT"]).read_text() == ""
