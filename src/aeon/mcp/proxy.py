@@ -405,7 +405,7 @@ class McpProxy(JsonRpcServer):
             return _refused(f"tool {entry.qualified} is no longer offered by the server")
         session = self.connection.session
         result = self.connection.run(session.call_tool(entry.tool, dict(arguments)))
-        self.mcp.check_result(entry.tool, result)
+        self.mcp._check_result(entry, result)
         return result
 
     # -- list changes -------------------------------------------------------------------

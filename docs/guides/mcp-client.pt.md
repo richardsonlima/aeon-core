@@ -75,7 +75,7 @@ A conferência cobre `type`, `enum`, `const`, `properties`, `required`, `additio
 
 Ela confere a chamada contra o que o próprio servidor declarou. Isso pega uma chamada malformada antes de ela rodar; não diz se uma chamada bem formada é uma boa ideia (limite conhecido 54).
 
-`GatedMcp(..., check_output=True)` também compara o conteúdo estruturado de um resultado com o esquema de saída da ferramenta, com o mesmo conferidor, e escreve um evento `mcp.output_mismatch` (caminhos e o que era esperado, nunca valores) quando ele não cabe. A chamada já rodou e o resultado ainda chega a quem chamou: é um registro para o log de auditoria, não um veredito. Resultados marcados como erro, sem conteúdo estruturado ou de ferramentas sem esquema de saída não são conferidos.
+`GatedMcp(..., check_output=True)` também compara o conteúdo estruturado de um resultado com o esquema de saída da ferramenta, com o mesmo conferidor, e escreve um evento `mcp.output_mismatch` (caminhos e o que era esperado, nunca valores; um nome de propriedade que o esquema não declara aparece como `*`, porque essas chaves costumam ser dados) quando ele não cabe. A conferência nunca levanta exceção: se falhar, o evento diz `unchecked`. A chamada já rodou e o resultado ainda chega a quem chamou: é um registro para o log de auditoria, não um veredito. Resultados marcados como erro, sem conteúdo estruturado ou de ferramentas sem esquema de saída não são conferidos.
 
 ## Eventos
 

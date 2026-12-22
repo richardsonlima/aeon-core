@@ -577,7 +577,7 @@ class GatedMcp:
         text = ""
         try:
             result = await self.session.call_tool(entry.tool, dict(arguments))
-            self.check_result(entry.tool, result)
+            self._check_result(entry, result)
             text = _render(result)  # an error result is text the model reads, too
         except Exception as exc:  # and so is the text of a raised error
             text = f"{type(exc).__name__}: {exc}"
@@ -596,30 +596,47 @@ class GatedMcp:
         """Record a result whose structured content does not fit the tool's output schema.
 
         Only with ``check_output``: it writes ``mcp.output_mismatch``. The call has
-        already run, so this is information for the audit log, not a verdict. A result
-        marked as an error, without structured content, or of a tool with no output
-        schema is not checked.
+        already run, so this is information for the audit log, not a verdict, and it never
+        raises. A result marked as an error, without structured content, or of a tool with
+        no output schema is not checked. Property names the schema does not declare show
+        as ``*``.
         """
-        if not self.check_output or get(result, "is_error") or get(result, "isError"):
+        with self._lock:
+            entry = self._entries.get((self.server, tool))
+        if entry is not None:
+            self._check_result(entry, result)
+
+    def _check_result(self, entry: _Entry, result: Any) -> None:
+        """:meth:`check_result` against the schema listed when the call was made."""
+        if not self.check_output:
+            return
+        try:
+            self._compare_output(entry, result)
+        except Exception as exc:  # a record must never turn a call that ran into an error
+            try:
+                data = {"tool": entry.tool, "unchecked": _clean(type(exc).__name__, 60)}
+                self._emit("mcp.output_mismatch", data)
+            except Exception:  # noqa: S110  # nothing left to tell
+                pass
+
+    def _compare_output(self, entry: _Entry, result: Any) -> None:
+        if get(result, "is_error") or get(result, "isError"):
             return
         structured = get(result, "structured_content")
         if structured is None:
             structured = get(result, "structuredContent")
-        with self._lock:
-            entry = self._entries.get((self.server, tool))
-        schema = None if entry is None else entry.pin.definition.get("outputSchema")
+        schema = entry.pin.definition.get("outputSchema")
         if structured is None or not schema:
             return
         try:
-            problems = [p for p in check(schema, structured) if not p.extra]
+            problems = [p for p in check(schema, structured, hide_keys=True) if not p.extra]
         except SchemaError as exc:
-            self._emit("mcp.output_mismatch", {"tool": tool, "unchecked": _clean(exc, 120)})
+            self._emit("mcp.output_mismatch", {"tool": entry.tool, "unchecked": _clean(exc, 120)})
             return
         if problems:
             shown = [_clean(p, 160) for p in problems[:5]]
-            self._emit(
-                "mcp.output_mismatch", {"tool": tool, "problems": shown, "count": len(problems)}
-            )
+            data = {"tool": entry.tool, "problems": shown, "count": len(problems)}
+            self._emit("mcp.output_mismatch", data)
 
     async def _async_upstream(self, entry: _Entry, arguments: Mapping[str, Any]) -> str:
         self._bridge.home = asyncio.get_running_loop()

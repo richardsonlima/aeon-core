@@ -115,7 +115,7 @@ def _type_of(value: Any) -> str:
         return "object"
     if isinstance(value, (list, tuple)):
         return "array"
-    return type(value).__name__
+    return "a non-JSON value"  # never a JSON type name, so it is never walked
 
 
 def _is(value: Any, kind: str) -> bool:
@@ -147,8 +147,9 @@ def _show(number: int | float) -> str:
 
 
 class _Checker:
-    def __init__(self, root: Any, max_steps: int, max_depth: int) -> None:
+    def __init__(self, root: Any, max_steps: int, max_depth: int, hide_keys: bool = False) -> None:
         self.root = root
+        self.hide_keys = hide_keys
         self.steps = max_steps
         self.max_depth = max_depth
         self.resolving: set[tuple[str, int]] = set()
@@ -311,17 +312,18 @@ class _Checker:
         yield from _object_size(schema, value, path)
         more = schema.get("additionalProperties", True)
         for key in sorted(value, key=str):
-            here = f"{path}/{_name(key)}"
+            shown = "*" if self.hide_keys and key not in props else _name(key)
+            here = f"{path}/{shown}"
             if key in props:
                 yield from self.run(props[key], value[key], here, depth + 1, extras)
             elif "patternProperties" in schema:
                 continue  # a pattern may cover it, and patterns are not evaluated
             elif more is False:
-                yield Problem(path, f"property {_name(key)} is not allowed")
+                yield Problem(path, f"property {shown} is not allowed")
             elif isinstance(more, Mapping):
                 yield from self.run(more, value[key], here, depth + 1, extras)
             elif extras and props and not _COMBINED.intersection(schema):
-                yield Problem(path, f"property {_name(key)} is not declared", extra=True)
+                yield Problem(path, f"property {shown} is not declared", extra=True)
 
     def array(
         self, schema: Mapping[str, Any], value: Sequence[Any], path: str, depth: int, extras: bool
@@ -362,6 +364,7 @@ def check(
     *,
     max_steps: int = MAX_STEPS,
     max_depth: int = MAX_DEPTH,
+    hide_keys: bool = False,
 ) -> list[Problem]:
     """Every way ``value`` does not fit ``schema``, in a stable order.
 
@@ -370,11 +373,15 @@ def check(
     (``allOf``, ``anyOf``, ``oneOf``, ``$ref``); it is not an error in JSON Schema, only
     worth a look.
 
+    With ``hide_keys``, a property name the schema does not declare shows as ``*`` in
+    paths and messages, for values whose keys are data (a result keyed by e-mail).
+
     Raises:
         SchemaError: The schema is malformed, has a cyclic ``$ref`` or a ``$ref`` that
             points nowhere, or the check went over ``max_steps`` or ``max_depth``.
     """
-    return list(_Checker(schema, max_steps, max_depth).run(schema, value, "", 0, True))
+    checker = _Checker(schema, max_steps, max_depth, hide_keys)
+    return list(checker.run(schema, value, "", 0, True))
 
 
 def _scan(key: Any, sub: Any, found: set[str], stack: list[Any]) -> None:

@@ -450,3 +450,49 @@ def test_the_proxy_records_an_output_mismatch(sink: ListSink) -> None:
     )
     assert replies(out)[3]["result"]["structuredContent"] == {"ok": True}
     assert sink.of("mcp.output_mismatch")[0]["problems"] == ["/ok: expected string, got boolean"]
+
+
+def test_the_output_check_never_breaks_a_call_that_ran(sink: ListSink) -> None:
+    mcp = _out_mcp(sink, object())  # not JSON at all
+    mcp.session.reply = "came back"
+    assert mcp.toolbox().call("db__count", {"path": "x"}).startswith("came back")
+    assert sink.of("mcp.output_mismatch")[0]["problems"] == [
+        "/: expected object, got a non-JSON value"
+    ]
+    mcp.close()
+
+    class Broken(ListSink):
+        def emit(self, kind: str, data: Any) -> None:
+            if kind == "mcp.output_mismatch":
+                raise OSError("disk full")
+            super().emit(kind, data)
+
+    broken = Broken()
+    mcp = _out_mcp(broken, {"n": "x"})
+    session = mcp.session
+    session.reply = "the real result"
+    assert mcp.toolbox().call("db__count", {"path": "x"}).startswith("the real result")
+    mcp.close()
+
+    mcp = _out_mcp(sink, {"n": 1})
+    mcp._compare_output = lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))  # type: ignore[method-assign]
+    mcp.session.reply = "still here"
+    assert mcp.toolbox().call("db__count", {"path": "x"}).startswith("still here")
+    assert sink.of("mcp.output_mismatch")[-1] == {
+        "server": "db",
+        "tool": "count",
+        "unchecked": "RuntimeError",
+    }
+    mcp.close()
+
+
+def test_output_keys_that_are_data_are_hidden() -> None:
+    by_user = {"type": "object", "additionalProperties": {"type": "integer"}}
+    assert msgs(by_user, {"bob@x.com": "v"}) == ["/bob?x.com: expected integer, got string"]
+    hidden = [str(p) for p in check(by_user, {"bob@x.com": "v"}, hide_keys=True)]
+    assert hidden == ["/*: expected integer, got string"]
+    closed = {"properties": {"n": {"type": "integer"}}, "additionalProperties": False}
+    assert [str(p) for p in check(closed, {"n": "x", "bob@x.com": 1}, hide_keys=True)] == [
+        "/: property * is not allowed",
+        "/n: expected integer, got string",
+    ]

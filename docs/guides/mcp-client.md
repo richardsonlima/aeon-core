@@ -75,7 +75,7 @@ The check covers `type`, `enum`, `const`, `properties`, `required`, `additionalP
 
 It checks a call against what the server itself declared. That catches a malformed call before it runs; it does not tell whether a well-formed call is a good idea (known limit 54).
 
-`GatedMcp(..., check_output=True)` also compares a result's structured content with the tool's output schema, with the same checker, and writes an `mcp.output_mismatch` event (paths and expectations, never values) when it does not fit. The call has already run and its result still reaches the caller: this is a record for the audit log, not a verdict. Results marked as errors, without structured content or of tools with no output schema are not checked.
+`GatedMcp(..., check_output=True)` also compares a result's structured content with the tool's output schema, with the same checker, and writes an `mcp.output_mismatch` event (paths and expectations, never values; a property name the schema does not declare shows as `*`, since such keys are often data) when it does not fit. The check never raises: if it fails, the event says `unchecked`. The call has already run and its result still reaches the caller: this is a record for the audit log, not a verdict. Results marked as errors, without structured content or of tools with no output schema are not checked.
 
 ## Events
 
