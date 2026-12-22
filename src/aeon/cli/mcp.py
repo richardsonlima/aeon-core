@@ -175,6 +175,7 @@ def _json_ready(info: dict[str, Any]) -> None:
 
 def cmd_mcp_proxy(args: argparse.Namespace) -> int:
     """``aeon mcp proxy``: serve the upstream's tools over stdio, every call gated."""
+    from aeon.axioms import Level
     from aeon.config import ConfigError, build_gate, load_config
     from aeon.mcp.proxy import serve_proxy
     from aeon.runtime.mcp import log
@@ -203,6 +204,7 @@ def cmd_mcp_proxy(args: argparse.Namespace) -> int:
             deny=args.deny or (),
             on_ready=_json_ready if args.json else None,
             timeout=args.timeout,
+            schema_level=None if args.check_args is None else Level.parse(args.check_args),
         )
     except Exception as exc:
         raise _error(f"proxy stopped: {_why(exc, upstream)}") from None
@@ -445,6 +447,13 @@ def add_parser(sub: Any, add: Callable[..., argparse.ArgumentParser]) -> None:
         default=30.0,
         metavar="SECONDS",
         help="limit for starting the server and for each tool call (default: 30)",
+    )
+    sp.add_argument(
+        "--check-args",
+        choices=["alert", "limit", "block"],
+        metavar="LEVEL",
+        help="check each call's arguments against the tool's input schema at this level "
+        "(alert, limit or block; default: off)",
     )
     common(sp)
     sp = add(

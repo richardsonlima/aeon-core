@@ -44,6 +44,8 @@ O gate vem do `aeon.toml` (descoberto a partir do diretório de trabalho, ou `ae
 - `tools/call`: o gate decide antes. Um `BLOCK` ou um `LIMIT` volta como resultado com `isError: true` e o motivo do gate, e o servidor não é chamado. O proxy não tem a quem pedir aprovação, então no modo enforce um `LIMIT` recusa a chamada. Fora isso, o resultado do servidor passa como veio (texto, conteúdo estruturado e outros tipos), cortado para texto acima de 4 MiB.
 - Quando o servidor avisa que a lista de ferramentas mudou, o proxy lista de novo (no máximo uma vez por segundo), compara os pins e avisa o cliente com `notifications/tools/list_changed`.
 
+`--check-args limit` (ou `alert`, `block`) também confere os argumentos de cada chamada contra o esquema de entrada da ferramenta antes de ela chegar ao servidor: veja [Conferir os argumentos](mcp-client.md#conferir-os-argumentos). Fica desligado por padrão. Com `limit`, uma chamada malformada é recusada e o proxy continua servindo.
+
 O proxy usa um só nome de agente para todas as chamadas. Um `BLOCK` põe esse agente em Safe State, então depois dele toda chamada pelo proxy é recusada até o proxy ser iniciado de novo. Prefira `LIMIT` para regras que devem parar uma chamada, e não o servidor inteiro. Se o processo do servidor termina, toda chamada seguinte diz isso (`the upstream MCP server is gone`) até o proxy ser iniciado de novo.
 
 ## Como o servidor é iniciado

@@ -32,7 +32,7 @@ from typing import IO, Any
 
 from aeon._version import __version__
 from aeon.adapters._common import blocked_message, get
-from aeon.axioms import ActionBlocked, ActionLimited, enforce
+from aeon.axioms import ActionBlocked, ActionLimited, Level, enforce
 from aeon.mcp._client import GatedMcp, _Entry, _render
 from aeon.runtime.mcp import INVALID_PARAMS, JsonRpcServer, RpcError, log
 
@@ -493,13 +493,15 @@ def serve_proxy(
     client: Callable[[], Any] | None = None,
     on_ready: Callable[[dict[str, Any]], None] | None = None,
     timeout: float = 30.0,
+    schema_level: Level | None = None,
 ) -> int:
     """Start the upstream server, list its tools and serve them until the client leaves.
 
     The pins recorded under ``record`` are saved to the lock file when the proxy exits.
     ``on_ready`` gets ``{"server", "tools", "mode"}`` once the tools are listed; without
     it a line is logged to stderr. ``timeout`` bounds the start and each upstream call,
-    in seconds.
+    in seconds. ``schema_level`` adds the argument check of
+    :meth:`~aeon.mcp.GatedMcp.axioms` at that level; ``None`` (the default) leaves it out.
     """
     holder: list[McpProxy] = []
 
@@ -519,7 +521,7 @@ def serve_proxy(
         deny=deny,
         prefix=False,
     )
-    for spec in mcp.axioms():
+    for spec in mcp.axioms(schema_level=schema_level):
         mcp._gate().axioms.add(spec)
     mcp._emit("mcp.upstream", conn.describe())  # declared identity, not verified
     proxy = McpProxy(mcp, conn, name=f"aeon-proxy:{server}")
