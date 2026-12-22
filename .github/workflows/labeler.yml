@@ -1,11 +1,11 @@
 name: Labeler
 
 # Labels pull requests by the paths they change (.github/labeler.yml).
-# pull_request_target is needed to label pull requests from forks. This workflow never
-# checks out or runs code from the pull request: it only reads the list of changed files.
+# It runs on pull_request, so a pull request from a fork gets a read-only token and is
+# skipped. It never checks out or runs code from the pull request.
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -16,6 +16,7 @@ jobs:
     name: label
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       pull-requests: write
