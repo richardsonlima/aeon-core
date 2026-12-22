@@ -446,14 +446,16 @@ CLAIMS = [
         "arguments against the tool's declared input schema before the call runs: in the tests a "
         "call with an argument of the wrong type or a missing required property was held and "
         "never reached the server, the reason named the path but not the value, and a schema "
-        "that could not be checked gave `BLOCK`. Only part of JSON Schema is checked, and only "
-        "against what the server itself declared (known limit 54).",
+        "that could not be checked gave `BLOCK`. With `check_output`, a result whose structured "
+        "content broke the output schema was recorded and still returned. Only part of JSON "
+        "Schema is checked, and only against what the server itself declared (known limit 54).",
         tests=[
             "tests/test_schema_check.py::test_the_checker_names_each_problem",
             "tests/test_schema_check.py::test_messages_never_carry_the_value",
             "tests/test_schema_check.py::test_a_malformed_mcp_call_is_held_before_it_reaches_the_server",
             "tests/test_schema_check.py::test_schema_check_fails_closed_and_refuses_go",
             "tests/test_mcp_proxy.py::test_check_args_holds_a_malformed_call_in_the_proxy",
+            "tests/test_schema_check.py::test_a_result_that_breaks_the_output_schema_is_recorded_not_stopped",
         ],
         docs=["docs/guides/mcp-client.md", "docs/known-limits.md"],
     ),

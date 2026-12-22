@@ -404,7 +404,9 @@ class McpProxy(JsonRpcServer):
         if not listed:
             return _refused(f"tool {entry.qualified} is no longer offered by the server")
         session = self.connection.session
-        return self.connection.run(session.call_tool(entry.tool, dict(arguments)))
+        result = self.connection.run(session.call_tool(entry.tool, dict(arguments)))
+        self.mcp._check_result(entry, result)
+        return result
 
     # -- list changes -------------------------------------------------------------------
 
@@ -494,6 +496,7 @@ def serve_proxy(
     on_ready: Callable[[dict[str, Any]], None] | None = None,
     timeout: float = 30.0,
     schema_level: Level | None = None,
+    check_output: bool = False,
 ) -> int:
     """Start the upstream server, list its tools and serve them until the client leaves.
 
@@ -502,6 +505,7 @@ def serve_proxy(
     it a line is logged to stderr. ``timeout`` bounds the start and each upstream call,
     in seconds. ``schema_level`` adds the argument check of
     :meth:`~aeon.mcp.GatedMcp.axioms` at that level; ``None`` (the default) leaves it out.
+    ``check_output`` records results that do not fit the tool's output schema.
     """
     holder: list[McpProxy] = []
 
@@ -520,6 +524,7 @@ def serve_proxy(
         allow=allow,
         deny=deny,
         prefix=False,
+        check_output=check_output,
     )
     for spec in mcp.axioms(schema_level=schema_level):
         mcp._gate().axioms.add(spec)

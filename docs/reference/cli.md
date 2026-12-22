@@ -398,7 +398,7 @@ serve the server's tools over stdio, every call gated (--json: ready line on std
 ```text
 usage: aeon mcp proxy [-h] [--json] [--policy {record,lock}] [--mode {shadow,enforce}]
                       [--allow TOOL] [--deny TOOL] [--timeout SECONDS] [--check-args LEVEL]
-                      [--lock LOCK] --server SERVER [--env NAME] [--url URL]
+                      [--check-output] [--lock LOCK] --server SERVER [--env NAME] [--url URL]
                       [--header NAME=VARIABLE]
                       ...
 ```
@@ -412,6 +412,7 @@ usage: aeon mcp proxy [-h] [--json] [--policy {record,lock}] [--mode {shadow,enf
 | `--deny` |  | never expose these tools |
 | `--timeout` | `30.0` | limit for starting the server and for each tool call (default: 30) |
 | `--check-args` {alert,limit,block} |  | check each call's arguments against the tool's input schema at this level (alert, limit or block; default: off) |
+| `--check-output` |  | record results whose structured content does not fit the tool's output schema |
 | `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
 | `--server` |  | a label for the server, e.g. files |
 | `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |

@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from aeon._schema import unsupported
+from aeon._schema import SchemaError, check, unsupported
 from aeon.adapters._common import get
 from aeon.adapters.plain import ToolBox
 from aeon.axioms import Action, AxiomSpec, Gate, Level, Mode, Violation, default_gate, enforce
@@ -256,6 +256,7 @@ class GatedMcp:
         deny: Iterable[str] = (),
         prefix: bool = True,
         trust: Literal["untrusted", "trusted"] = "untrusted",
+        check_output: bool = False,
     ) -> None:
         if not NAME_RE.fullmatch(server) or "__" in server or server.endswith("_"):
             raise ValueError(
@@ -276,6 +277,7 @@ class GatedMcp:
         self.deny = frozenset(deny)
         self.prefix = prefix
         self.trust = trust
+        self.check_output = check_output
         self._entries: dict[tuple[str, str], _Entry] = {}
         self._by_name: dict[str, _Entry] = {}
         self._handed: set[str] = set()  # qualified names ever handed out as functions
@@ -575,6 +577,7 @@ class GatedMcp:
         text = ""
         try:
             result = await self.session.call_tool(entry.tool, dict(arguments))
+            self._check_result(entry, result)
             text = _render(result)  # an error result is text the model reads, too
         except Exception as exc:  # and so is the text of a raised error
             text = f"{type(exc).__name__}: {exc}"
@@ -588,6 +591,52 @@ class GatedMcp:
                     action_id=decision_id,
                 )
         return text
+
+    def check_result(self, tool: str, result: Any) -> None:
+        """Record a result whose structured content does not fit the tool's output schema.
+
+        Only with ``check_output``: it writes ``mcp.output_mismatch``. The call has
+        already run, so this is information for the audit log, not a verdict, and it never
+        raises. A result marked as an error, without structured content, or of a tool with
+        no output schema is not checked. Property names the schema does not declare show
+        as ``*``.
+        """
+        with self._lock:
+            entry = self._entries.get((self.server, tool))
+        if entry is not None:
+            self._check_result(entry, result)
+
+    def _check_result(self, entry: _Entry, result: Any) -> None:
+        """:meth:`check_result` against the schema listed when the call was made."""
+        if not self.check_output:
+            return
+        try:
+            self._compare_output(entry, result)
+        except Exception as exc:  # a record must never turn a call that ran into an error
+            try:
+                data = {"tool": entry.tool, "unchecked": _clean(type(exc).__name__, 60)}
+                self._emit("mcp.output_mismatch", data)
+            except Exception:  # noqa: S110  # nothing left to tell
+                pass
+
+    def _compare_output(self, entry: _Entry, result: Any) -> None:
+        if get(result, "is_error") or get(result, "isError"):
+            return
+        structured = get(result, "structured_content")
+        if structured is None:
+            structured = get(result, "structuredContent")
+        schema = entry.pin.definition.get("outputSchema")
+        if structured is None or not schema:
+            return
+        try:
+            problems = [p for p in check(schema, structured, hide_keys=True) if not p.extra]
+        except SchemaError as exc:
+            self._emit("mcp.output_mismatch", {"tool": entry.tool, "unchecked": _clean(exc, 120)})
+            return
+        if problems:
+            shown = [_clean(p, 160) for p in problems[:5]]
+            data = {"tool": entry.tool, "problems": shown, "count": len(problems)}
+            self._emit("mcp.output_mismatch", data)
 
     async def _async_upstream(self, entry: _Entry, arguments: Mapping[str, Any]) -> str:
         self._bridge.home = asyncio.get_running_loop()

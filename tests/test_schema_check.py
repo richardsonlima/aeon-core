@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import json
 from typing import Any
 
 import pytest
@@ -12,7 +14,8 @@ from hypothesis import strategies as st
 from aeon._schema import Problem, SchemaError, check, unsupported
 from aeon.axioms import Action, ActionLimited, Gate, Level
 from aeon.axioms.builtin import schema_check
-from aeon.mcp import GatedMcp
+from aeon.mcp import GatedMcp, PinStore
+from aeon.mcp.proxy import Upstream, serve_proxy
 from tests.conftest import ListSink
 from tests.test_gated_mcp import FakeSession, v2_tool
 
@@ -362,3 +365,134 @@ def test_a_large_unique_array_and_repeated_enums_fit_the_budget() -> None:
     big = list(range(1_000))
     repeated = {"allOf": [{"enum": [big]} for _ in range(10)]}
     assert check(repeated, big) == []
+
+
+# -- output: structured content against the tool's output schema ---------------------
+
+OUT = {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]}
+
+
+def _out_mcp(sink: ListSink, structured: Any, *, on: bool = True, error: bool = False) -> Any:
+    session = FakeSession([v2_tool("count", output_schema=OUT), v2_tool("plain")], "v2")
+    session.structured = structured
+    session.is_error = error
+    mcp = GatedMcp(session, server="db", gate=Gate(mode="enforce", audit=sink), check_output=on)
+    asyncio.run(mcp.refresh())
+    return mcp
+
+
+def test_a_result_that_breaks_the_output_schema_is_recorded_not_stopped(sink: ListSink) -> None:
+    mcp = _out_mcp(sink, {"n": "seven", "secret": "do-not-log"})
+    box = mcp.toolbox()
+    assert "seven" in box.call("db__count", {"path": "x"})  # the result still comes back
+    assert sink.of("mcp.output_mismatch") == [
+        {
+            "server": "db",
+            "tool": "count",
+            "problems": ["/n: expected integer, got string"],
+            "count": 1,
+        }
+    ]
+    assert "do-not-log" not in json.dumps(sink.events)
+    mcp.close()
+
+
+@pytest.mark.parametrize(
+    ("structured", "on", "error", "tool"),
+    [
+        ({"n": 7}, True, False, "db__count"),  # fits
+        ({"n": "x"}, False, False, "db__count"),  # check_output off
+        ({"n": "x"}, True, True, "db__count"),  # an error result
+        (None, True, False, "db__count"),  # no structured content
+        ({"n": "x"}, True, False, "db__plain"),  # no output schema
+    ],
+)
+def test_output_is_checked_only_when_it_can_be(
+    sink: ListSink, structured: Any, on: bool, error: bool, tool: str
+) -> None:
+    mcp = _out_mcp(sink, structured, on=on, error=error)
+    mcp.toolbox().call(tool, {"path": "x"})
+    assert sink.of("mcp.output_mismatch") == []
+    mcp.close()
+
+
+def test_an_output_schema_that_cannot_be_checked_is_said(sink: ListSink) -> None:
+    session = FakeSession([v2_tool("count", output_schema={"$ref": "#"})], "v2")
+    session.structured = {"n": 1}
+    mcp = GatedMcp(session, server="db", gate=Gate(audit=sink), check_output=True)
+    asyncio.run(mcp.refresh())
+    mcp.toolbox().call("db__count", {"path": "x"})
+    assert sink.of("mcp.output_mismatch") == [
+        {"server": "db", "tool": "count", "unchecked": "cyclic $ref"}
+    ]
+    mcp.close()
+
+
+def test_the_proxy_records_an_output_mismatch(sink: ListSink) -> None:
+    from tests.test_mcp_proxy import INIT, LIST, Session, call, factory, replies, rpc
+
+    class Typed(Session):
+        async def list_tools(self, cursor: str | None = None) -> Any:
+            listing = await super().list_tools(cursor)
+            listing.tools[0].output_schema = {"properties": {"ok": {"type": "string"}}}
+            return listing
+
+    out = io.StringIO()
+    serve_proxy(
+        Upstream("unused"),
+        server="tickets",
+        gate=Gate(mode="enforce", audit=sink),
+        pins=PinStore(),
+        stdin=rpc(INIT, LIST, call(3, "get_ticket", {"id": "1"})),
+        stdout=out,
+        client=factory(Typed()),
+        check_output=True,
+    )
+    assert replies(out)[3]["result"]["structuredContent"] == {"ok": True}
+    assert sink.of("mcp.output_mismatch")[0]["problems"] == ["/ok: expected string, got boolean"]
+
+
+def test_the_output_check_never_breaks_a_call_that_ran(sink: ListSink) -> None:
+    mcp = _out_mcp(sink, object())  # not JSON at all
+    mcp.session.reply = "came back"
+    assert mcp.toolbox().call("db__count", {"path": "x"}).startswith("came back")
+    assert sink.of("mcp.output_mismatch")[0]["problems"] == [
+        "/: expected object, got a non-JSON value"
+    ]
+    mcp.close()
+
+    class Broken(ListSink):
+        def emit(self, kind: str, data: Any) -> None:
+            if kind == "mcp.output_mismatch":
+                raise OSError("disk full")
+            super().emit(kind, data)
+
+    broken = Broken()
+    mcp = _out_mcp(broken, {"n": "x"})
+    session = mcp.session
+    session.reply = "the real result"
+    assert mcp.toolbox().call("db__count", {"path": "x"}).startswith("the real result")
+    mcp.close()
+
+    mcp = _out_mcp(sink, {"n": 1})
+    mcp._compare_output = lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))  # type: ignore[method-assign]
+    mcp.session.reply = "still here"
+    assert mcp.toolbox().call("db__count", {"path": "x"}).startswith("still here")
+    assert sink.of("mcp.output_mismatch")[-1] == {
+        "server": "db",
+        "tool": "count",
+        "unchecked": "RuntimeError",
+    }
+    mcp.close()
+
+
+def test_output_keys_that_are_data_are_hidden() -> None:
+    by_user = {"type": "object", "additionalProperties": {"type": "integer"}}
+    assert msgs(by_user, {"bob@x.com": "v"}) == ["/bob?x.com: expected integer, got string"]
+    hidden = [str(p) for p in check(by_user, {"bob@x.com": "v"}, hide_keys=True)]
+    assert hidden == ["/*: expected integer, got string"]
+    closed = {"properties": {"n": {"type": "integer"}}, "additionalProperties": False}
+    assert [str(p) for p in check(closed, {"n": "x", "bob@x.com": 1}, hide_keys=True)] == [
+        "/: property * is not allowed",
+        "/n: expected integer, got string",
+    ]

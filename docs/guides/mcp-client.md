@@ -75,9 +75,11 @@ The check covers `type`, `enum`, `const`, `properties`, `required`, `additionalP
 
 It checks a call against what the server itself declared. That catches a malformed call before it runs; it does not tell whether a well-formed call is a good idea (known limit 54).
 
+`GatedMcp(..., check_output=True)` also compares a result's structured content with the tool's output schema, with the same checker, and writes an `mcp.output_mismatch` event (paths and expectations, never values; a property name the schema does not declare shows as `*`, since such keys are often data) when it does not fit. The check never raises: if it fails, the event says `unchecked`. The call has already run and its result still reaches the caller: this is a record for the audit log, not a verdict. Results marked as errors, without structured content or of tools with no output schema are not checked.
+
 ## Events
 
-`GatedMcp` writes these to the audit log through `Gate.emit`: `mcp.pin`, `mcp.unpinned` (a tool seen without a pin under `lock`), `mcp.pin_drift`, `mcp.tool_rejected`, `mcp.refresh` and `mcp.schema_partial` (keywords of a tool's input schema that the argument check does not check). They carry the server label, tool names, digests and counts. Text from the server is stripped of control characters and cut to a fixed length, and argument values are never written.
+`GatedMcp` writes these to the audit log through `Gate.emit`: `mcp.pin`, `mcp.unpinned` (a tool seen without a pin under `lock`), `mcp.pin_drift`, `mcp.tool_rejected`, `mcp.refresh`, `mcp.output_mismatch` (with `check_output`) and `mcp.schema_partial` (keywords of a tool's input schema that the argument check does not check). They carry the server label, tool names, digests and counts. Text from the server is stripped of control characters and cut to a fixed length, and argument values are never written.
 
 ## Limits on what it accepts
 
