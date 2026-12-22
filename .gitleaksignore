@@ -1,0 +1,2 @@
+# Findings reviewed and accepted: test fixtures, not credentials.
+90a43a200f7761c53e4842aeda76377d2ea8d5ec:tests/test_schema_check.py:generic-api-key:76

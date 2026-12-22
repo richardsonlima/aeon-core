@@ -73,9 +73,9 @@ def test_an_undeclared_property_is_extra_and_a_forbidden_one_is_not() -> None:
 
 
 def test_messages_never_carry_the_value() -> None:
-    secret = "sk-live-0123456789"
-    found = msgs(EMAIL, {"to": secret * 30, "priority": secret, "kind": secret})
-    assert found and not any(secret in m for m in found)
+    marker = "VALUE-MARKER"
+    found = msgs(EMAIL, {"to": marker * 30, "priority": marker, "kind": marker})
+    assert found and not any(marker in m for m in found)
     weird = msgs(EMAIL, {"to": "a@b.c", "x\u202e\nevil": 1})
     assert weird == ["/: property x??evil is not declared"]
 
