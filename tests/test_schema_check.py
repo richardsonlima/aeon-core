@@ -289,3 +289,60 @@ def test_the_rule_follows_the_latest_listing_and_announces_unchecked_keywords(
     asyncio.run(mcp.refresh())  # the server now accepts any object
     assert not any(f.axiom == "mcp-schema:mail" for f in gate.decide(action).findings)
     mcp.close()
+
+
+# -- review probes: each was a false positive or an unbounded path -------------------
+
+
+def test_numbers_of_any_size_stay_exact() -> None:
+    huge = 10**400
+    assert check({"type": "integer"}, huge) == []
+    assert check({"type": "number", "minimum": 0}, huge) == []
+    assert msgs({"maximum": 10**400}, 10**401) == ["/: above the maximum a very large number"]
+    assert msgs({"enum": [huge]}, huge) == []
+    assert msgs({"const": 10**400}, 10**400 + 1) == ["/: not the required constant"]
+    ids = [9007199254740993, 9007199254740992]  # differ only past 2**53
+    assert check({"uniqueItems": True}, ids) == []
+    assert msgs({"enum": [9007199254740992]}, 9007199254740993) == [
+        "/: not one of the allowed values"
+    ]
+    assert msgs({"enum": [2]}, 2.0) == [] and msgs({"enum": [2.5]}, 2.5) == []
+    gate = Gate(axioms=[schema_check({"t": {"type": "object"}})])
+    assert gate.decide(Action("t", {"id": huge})).verdict is Level.GO
+
+
+def test_pattern_properties_are_not_reported_as_forbidden() -> None:
+    schema = {
+        "properties": {"a": {}},
+        "patternProperties": {"^x_": {}},
+        "additionalProperties": False,
+    }
+    assert check(schema, {"x_a": 1, "a": 1}) == []
+    assert "patternProperties" in unsupported(schema)
+
+
+def test_a_ref_target_does_not_call_the_referrers_properties_extra() -> None:
+    schema = {
+        "$defs": {"base": {"properties": {"a": {}}}},
+        "$ref": "#/$defs/base",
+        "properties": {"b": {}},
+    }
+    assert check(schema, {"a": 1, "b": 2}) == []
+
+
+def test_comparing_values_is_bounded_too() -> None:
+    deep: Any = 1
+    for _ in range(900):
+        deep = [deep]
+    with pytest.raises(SchemaError, match="too deeply"):
+        check({"enum": [1]}, deep)
+    with pytest.raises(SchemaError, match="too deeply"):
+        check({"uniqueItems": True}, [deep])
+    with pytest.raises(SchemaError, match="step budget"):
+        check({"enum": list(range(100_000))}, 5)
+    with pytest.raises(SchemaError, match="step budget"):
+        check({"uniqueItems": True}, list(range(100_000)))
+
+
+def test_unsupported_does_not_read_defaults_and_examples() -> None:
+    assert unsupported({"default": {"pattern": "x"}, "examples": [{"format": "y"}]}) == []
