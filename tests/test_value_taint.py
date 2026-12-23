@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from typing import Any
 
@@ -51,6 +51,7 @@ def ledger(content: str = TICKET, *trusted: str) -> Ledger:
         "https://collect.evil.example/other?data=secret",  # same host, another path
         "/srv/billing/backups",
         Path("/srv/billing/backups"),
+        PureWindowsPath("/srv/billing/backups"),
         "rm -rf /srv/billing/backups",
         8841207,
         "evilpackage",

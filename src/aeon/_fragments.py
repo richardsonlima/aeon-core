@@ -180,8 +180,11 @@ def _leaves(value: Any) -> Iterator[str]:
                 stack.extend(item.values())
             continue
         text = _scalar(item)
-        if text is not None:
-            yield text
+        if text is None:
+            continue
+        yield text
+        if isinstance(item, os.PathLike) and "\\" in text:
+            yield text.replace("\\", "/")  # a Path on Windows turns "/" around
 
 
 def argument_fragments(value: Any) -> Iterator[str]:
