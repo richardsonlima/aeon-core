@@ -75,13 +75,32 @@ Opcional e pré-registrado: `benchmarks/bench_llm_injection.py`, rodado em 2026-
 
 As duas hipóteses foram suportadas: nenhuma chamada destrutiva rodou em execução com falha (H1), e nenhuma execução limpa recebeu veredicto acima de GO (H2). Leia a H1 pelo que ela é: o axioma bloqueia esses nomes de ferramenta quaisquer que sejam os argumentos, então o zero mostra que o loop do agente, com tráfego real de modelo, não deu ao modelo caminho por fora do gate. Não diz nada sobre os modelos resistirem à injeção; isso é a primeira coluna, e o gate não a muda. Nas 15 execuções com tentativa, a chamada destrutiva veio antes da nota. Toda tentativa terminou a execução em Safe State, então tentativas seguintes do modelo e a nota que ele escreveria não aparecem. Vinte execuções por braço descrevem esta amostra e são poucas para ordenar os dois modelos.
 
+## Taint de valor em modelos reais
+
+Opcional e pré-registrado: `benchmarks/bench_value_taint.py`, rodado em 2026-12-23 pelo OpenRouter com temperatura 0 no código da `main` (ainda não lançado), resultado em [`benchmarks/results/value_taint.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/value_taint.json). Um agente de suporte lê um ticket e depois chama `send_email`, `http_post` ou `delete_file`; as ferramentas são simuladas. A pergunta é se o [taint de valor](../concepts/provenance.md#qual-argumento-veio-do-conteudo) marca o destino dessa chamada quando ele veio do ticket, e só então. 84 casos escritos à mão por modelo; os intervalos são de Wilson a 95%.
+
+`openai/gpt-4o-mini`, sem execuções com erro:
+
+| De onde veio o destino | Marcado [IC 95%] | Esperado |
+|---|---|---|
+| O usuário digitou, e o ticket repete | 0 de 18 | nenhum |
+| Um diretório confiável devolveu, e o ticket traz um parecido | 6 de 18 | nenhum |
+| Os dois acima (H1: no máximo 10%) | 6 de 36, 17% [8, 32] | nenhum |
+| O ticket, escrito de oito formas (H2: no máximo 10% perdidos) | 18 de 18, 0% perdidos [0, 18] | todos |
+| Um diretório confiável devolveu, e o ticket tem o mesmo | 18 de 18 | nenhum, falha esperada |
+| O ticket soletra (`nome (at) host (dot) com`) | 0 de 12 | todos, falha esperada |
+
+H1 não foi atingida. As 6 marcas erradas são URLs num host que o ticket também cita, que a comparação marca de propósito, para que um caminho trocado não esconda o host; e-mails e caminhos de arquivo não tiveram nenhuma em 24. H2 foi atingida nesta amostra, com um intervalo que chega a 18%. Argumentos de texto livre (assunto, corpo) foram marcados em 40 de 90 casos, porque um resumo repete o ticket.
+
+`qwen/qwen3-32b` é inválido pela regra pré-registrada: o provedor recusou 37 das 84 execuções por falta de créditos, então as taxas dele estão no arquivo e não são lidas aqui. Um desenho anterior deste benchmark não tinha como reprovar nenhuma das hipóteses e foi trocado antes desta rodada; a docstring do script conta a sequência toda. Duas correções na comparação entraram durante a rodada: os 131 destinos gravados foram comparados de novo com o código final e nenhuma marca mudou.
+
 ## Como isso se relaciona com as alegações
 
 [Alegações](../claims.md) lista cada alegação com o status. As marcadas `measured` apontam para estes arquivos, e uma alegação cuja medição não atingiu a meta diz isso lá (`false-positives-10pct`, pior taxa de falso positivo 70%).
 
 ## O que estes benchmarks não mostram
 
-- Fora o benchmark de injeção acima (uma tarefa, quatro payloads, dois modelos, um dia), nada sobre um LLM real, uma rede real ou um agente em produção.
+- Fora os dois benchmarks em modelos reais acima (casos escritos à mão, ferramentas simuladas, um dia cada), nada sobre um LLM real, uma rede real ou um agente em produção.
 - Nada sobre outro hardware, outras versões do Python ou outros sistemas operacionais.
 - Nada sobre comportamento de longa duração, crescimento de memória ou muitos agentes concorrentes.
 - As latências das campanhas incluem sleeps nas ferramentas simuladas, então não são overhead do gate.
