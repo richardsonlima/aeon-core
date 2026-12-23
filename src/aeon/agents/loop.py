@@ -56,7 +56,7 @@ from aeon.agents.streaming import (
     plain,
 )
 from aeon.axioms import ActionBlocked, ActionLimited, Gate, default_gate
-from aeon.provenance import Ledger, tracking
+from aeon.provenance import Ledger, _prompt_is_the_users, tracking
 
 logger = logging.getLogger(__name__)
 
@@ -317,6 +317,9 @@ class Agent:
             run. Tool calls are decided with it in context, so
             :func:`~aeon.axioms.builtin.provenance_guard` can flag them, and the results
             of an untrusted MCP server (:class:`aeon.mcp.GatedMcp`) are recorded in it.
+            The instructions and the user messages of the run are recorded as trusted
+            text, so a value the user typed does not count as one that came from that
+            content. A prompt a model wrote (a delegated task, a later workflow step) is not.
 
     Example:
         >>> agent = Agent("openrouter:openai/gpt-4o-mini", tools=[read_file])  # doctest: +SKIP
@@ -628,6 +631,8 @@ class Agent:
         turn = [_user(prompt)] if isinstance(prompt, str) else list(prompt)
         context = self._context(run, with_history=isinstance(prompt, str))
         run.messages = context + turn
+        # read before the hooks, which may add outside content to these messages
+        theirs = user_texts(turn) if _prompt_is_the_users() else []
         t0 = time.perf_counter()
         yield self._emit(Event(RunEvent.run_started, run.run_id, {"input": run.input}))
         for hook in self.pre_hooks:
@@ -643,6 +648,9 @@ class Agent:
                 yield self._reject(run, rejection)
                 yield from self._end(run, t0)
                 return
+        if run.provenance is not None:
+            for text in (*self.instructions, *theirs):
+                run.provenance.add_trusted(text)
         yield from self._loop(run, t0)
 
     def _resume(self, run: RunOutput, approve: bool | Mapping[str, bool]) -> _Steps:

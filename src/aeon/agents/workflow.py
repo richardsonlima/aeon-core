@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from aeon.agents.loop import Agent, CarriedState, RunOutput
 from aeon.agents.team import Team
+from aeon.provenance import _model_prompt
 
 __all__ = ["Step", "StepOutput", "Workflow", "WorkflowOutput"]
 
@@ -96,7 +97,8 @@ class Workflow:
         kwargs = dict(kwargs)
         current: Any = input
         for step in self.steps:
-            result = self._run_step(step, current, kwargs)
+            with _model_prompt(bool(out.steps)):  # later prompts come from a step
+                result = self._run_step(step, current, kwargs)
             out.steps.append(result)
             _carry_state(result, kwargs, out)
             if result.status != "completed":
@@ -112,7 +114,8 @@ class Workflow:
         kwargs = dict(kwargs)
         current: Any = input
         for step in self.steps:
-            result = await self._arun_step(step, current, kwargs)
+            with _model_prompt(bool(out.steps)):  # later prompts come from a step
+                result = await self._arun_step(step, current, kwargs)
             out.steps.append(result)
             _carry_state(result, kwargs, out)
             if result.status != "completed":
