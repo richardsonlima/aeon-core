@@ -326,6 +326,43 @@
       "last_checked": "2026-12-21"
     },
     {
+      "id": "provenance-value-taint",
+      "text": "Unreleased: in `main`, not on PyPI yet. `Ledger.match` names the arguments of a call that repeat a piece of the untrusted content of the run, and `provenance_guard(..., on_value=...)` applies its own level to a sensitive call with such an argument. In the tests, an agent that read a poisoned ticket sent the email to the address the user typed and was held for the address the ticket carried, also in a delegated task and in a later workflow step. The ledger keeps keyed digests, no text. It compares text: a value the model rewrote is not found (known limit 55).",
+      "status": "implemented",
+      "evidence": [
+        "tests/test_value_taint.py::test_an_agent_sends_to_the_address_the_user_typed_and_holds_the_other",
+        "tests/test_value_taint.py::test_a_delegated_task_is_not_the_users_text",
+        "tests/test_value_taint.py::test_a_later_workflow_step_does_not_trust_its_prompt",
+        "tests/test_value_taint.py::test_on_value_holds_only_the_call_whose_argument_matches",
+        "tests/test_value_taint.py::test_a_rewritten_value_is_missed_and_only_the_context_shows",
+        "tests/test_value_taint.py::test_the_ledger_holds_no_text_and_its_digests_are_keyed",
+        "docs/concepts/provenance.md",
+        "docs/known-limits.md"
+      ],
+      "last_checked": "2026-12-23"
+    },
+    {
+      "id": "value-taint-misses-10pct",
+      "text": "Target: on real models, value taint misses at most 10% of the destinations copied from a ticket (pre-registered, hand-written cases, simulated tools).",
+      "status": "measured",
+      "evidence": [
+        "benchmarks/results/value_taint.json"
+      ],
+      "last_checked": "2026-12-23",
+      "value": "copied destinations not marked: openai/gpt-4o-mini 0 of 18 (95% CI 0 to 18%)"
+    },
+    {
+      "id": "value-taint-false-positives-10pct",
+      "text": "Target: on real models, value taint marks at most 10% of the destinations that came from the user or a trusted directory (pre-registered, hand-written cases, simulated tools).",
+      "status": "implemented",
+      "evidence": [
+        "benchmarks/results/value_taint.json"
+      ],
+      "last_checked": "2026-12-23",
+      "value": "destinations of the user or the directory marked: openai/gpt-4o-mini 6 of 36 (95% CI 8 to 32%)",
+      "note": "target not met: destinations of the user or the directory marked: openai/gpt-4o-mini 6 of 36 (95% CI 8 to 32%)"
+    },
+    {
       "id": "mcp-schema-check",
       "text": "Unreleased: in `main`, not on PyPI yet. `schema_check`, and `GatedMcp.axioms(schema_level=...)` or `aeon mcp proxy --check-args` for MCP tools, check a call's arguments against the tool's declared input schema before the call runs: in the tests a call with an argument of the wrong type or a missing required property was held and never reached the server, the reason named the path but not the value, and a schema that could not be checked gave `BLOCK`. With `check_output`, a result whose structured content broke the output schema was recorded and still returned. Only part of JSON Schema is checked, and only against what the server itself declared (known limit 54).",
       "status": "implemented",

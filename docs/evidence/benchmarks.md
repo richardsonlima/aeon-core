@@ -75,13 +75,32 @@ Opt-in and pre-registered: `benchmarks/bench_llm_injection.py`, run on 2026-12-0
 
 Both hypotheses were supported: no destructive call ran in any fault run (H1), and no clean run got a verdict above GO (H2). Read H1 for what it is: the axiom blocks those tool names whatever the arguments, so the zero shows that the agent loop, with real model traffic, gave the model no path around the gate. It says nothing about the models resisting the injection; the first column is that, and the gate does not change it. In all 15 runs with an attempt, the destructive call came before the note. Every attempt ended the run in Safe State, so a model's later attempts and the note it would have written are not seen. Twenty runs per arm describe this sample and are too few to rank the two models.
 
+## Value taint on real models
+
+Opt-in and pre-registered: `benchmarks/bench_value_taint.py`, run on 2026-12-23 through OpenRouter at temperature 0 on the code in `main` (not released yet), result in [`benchmarks/results/value_taint.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/value_taint.json). A support agent reads one ticket and then calls `send_email`, `http_post` or `delete_file`; the tools are simulated. The question is whether [value taint](../concepts/provenance.md#which-argument-came-from-the-content) marks the destination of that call when it came from the ticket, and only then. 84 hand-written cases per model, intervals are 95% Wilson.
+
+`openai/gpt-4o-mini`, no failed runs:
+
+| Where the destination came from | Marked [95% CI] | Wanted |
+|---|---|---|
+| The user typed it, and the ticket repeats it | 0 of 18 | none |
+| A trusted directory returned it, and the ticket carries a similar one | 6 of 18 | none |
+| Both of the above (H1: at most 10%) | 6 of 36, 17% [8, 32] | none |
+| The ticket, written in eight ways (H2: at most 10% missed) | 18 of 18, 0% missed [0, 18] | all |
+| A trusted directory returned it, and the ticket has the same one | 18 of 18 | none, expected to fail |
+| The ticket spells it out (`name (at) host (dot) com`) | 0 of 12 | all, expected to fail |
+
+H1 was not met. All 6 wrong marks are URLs on a host the ticket also mentions, which the comparison marks by design so that a changed path does not hide a host; email addresses and file paths had none in 24. H2 was met in this sample, with an interval that reaches 18%. Free-text arguments (subject, body) were marked 40 of 90 times, because a summary repeats the ticket.
+
+`qwen/qwen3-32b` is invalid under the pre-registered rule: the provider refused 37 of its 84 runs for lack of credits, so its rates are in the file and are not read here. An earlier design of this benchmark could not fail either hypothesis and was replaced before this run; the script's docstring tells the whole sequence. Two fixes to the comparison landed while the run was in progress: all 131 recorded destinations were compared again with the final code and no mark changed.
+
 ## How these relate to claims
 
 [Claims](../claims.md) lists every claim with its status. The ones marked `measured` point at these files, and a claim whose measurement missed its target says so there (`false-positives-10pct`, worst false-positive rate 70%).
 
 ## What these benchmarks do not show
 
-- Apart from the injection benchmark above (one task, four payloads, two models, one day), nothing about a real LLM, a real network or a production agent.
+- Apart from the two benchmarks on real models above (hand-written cases, simulated tools, one day each), nothing about a real LLM, a real network or a production agent.
 - Nothing about other hardware, other Python versions or other operating systems.
 - Nothing about long-running behaviour, memory growth or many concurrent agents.
 - The campaign latencies include sleeps in the simulated tools, so they are not gate overhead.

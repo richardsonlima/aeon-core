@@ -142,6 +142,26 @@ def m_llm_no_harm() -> tuple[bool, str] | None:
     return harm == 0 and informative, value
 
 
+def m_value_taint(key: str, passed: str, what: str) -> Measure:
+    def f() -> tuple[bool, str] | None:
+        d = result("value_taint")
+        if not d:
+            return None
+        rows = [r for r in d["rows"] if r["summary"]["valid"]]
+        if not rows:
+            return False, "no model had a valid run (provider errors above the limit)"
+        shown = []
+        for r in rows:
+            v = r["summary"][key]
+            low, high = (round(100 * x) for x in v["ci95"])
+            name = r["model"].split(":", 1)[-1]
+            shown.append(f"{name} {v['k']} of {v['n']} (95% CI {low} to {high}%)")
+        ok = all(r["summary"][passed] is True for r in rows)
+        return ok, f"{what}: " + "; ".join(shown)
+
+    return f
+
+
 def m_fp_rate(limit: float) -> Measure:
     def f() -> tuple[bool, str] | None:
         d = result("detection")
@@ -438,6 +458,46 @@ CLAIMS = [
             "tests/test_provenance.py::test_without_provenance_nothing_changes",
         ],
         docs=["docs/concepts/provenance.md", "docs/known-limits.md"],
+    ),
+    Claim(
+        "provenance-value-taint",
+        "Unreleased: in `main`, not on PyPI yet. `Ledger.match` names the arguments of a call "
+        "that repeat a piece of the untrusted content of the run, and `provenance_guard(..., "
+        "on_value=...)` applies its own level to a sensitive call with such an argument. In the "
+        "tests, an agent that read a poisoned ticket sent the email to the address the user "
+        "typed and was held for the address the ticket carried, also in a delegated task and in "
+        "a later workflow step. The ledger keeps keyed digests, no text. It compares text: a "
+        "value the model rewrote is not found (known limit 55).",
+        tests=[
+            "tests/test_value_taint.py::test_an_agent_sends_to_the_address_the_user_typed_and_holds_the_other",
+            "tests/test_value_taint.py::test_a_delegated_task_is_not_the_users_text",
+            "tests/test_value_taint.py::test_a_later_workflow_step_does_not_trust_its_prompt",
+            "tests/test_value_taint.py::test_on_value_holds_only_the_call_whose_argument_matches",
+            "tests/test_value_taint.py::test_a_rewritten_value_is_missed_and_only_the_context_shows",
+            "tests/test_value_taint.py::test_the_ledger_holds_no_text_and_its_digests_are_keyed",
+        ],
+        docs=["docs/concepts/provenance.md", "docs/known-limits.md"],
+    ),
+    Claim(
+        "value-taint-misses-10pct",
+        "Target: on real models, value taint misses at most 10% of the destinations copied "
+        "from a ticket (pre-registered, hand-written cases, simulated tools).",
+        measure=m_value_taint(
+            "misses_copied", "h2_misses_within_10pct", "copied destinations not marked"
+        ),
+        benchmark="benchmarks/results/value_taint.json",
+    ),
+    Claim(
+        "value-taint-false-positives-10pct",
+        "Target: on real models, value taint marks at most 10% of the destinations that came "
+        "from the user or a trusted directory (pre-registered, hand-written cases, simulated "
+        "tools).",
+        measure=m_value_taint(
+            "false_positives",
+            "h1_false_positives_within_10pct",
+            "destinations of the user or the directory marked",
+        ),
+        benchmark="benchmarks/results/value_taint.json",
     ),
     Claim(
         "mcp-schema-check",

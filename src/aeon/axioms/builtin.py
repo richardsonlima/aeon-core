@@ -225,11 +225,18 @@ def _short_sources(sources: tuple[str, ...]) -> str:
     return shown + (f" and {len(sources) - 3} more" if len(sources) > 3 else "")
 
 
+def _short_names(names: tuple[str, ...]) -> str:
+    """Argument names for a finding. The model chooses them, so only identifiers show."""
+    ok = tuple(n if n.isidentifier() and len(n) <= 40 else "(unnamed)" for n in names)
+    return _short_sources(ok)
+
+
 def provenance_guard(
     sensitive: Iterable[str] = (),
     *,
     on_context: Level | str = Level.ALERT,
     on_sensitive: Level | str = Level.LIMIT,
+    on_value: Level | str | None = None,
     same_origin_ok: bool = True,
     name: str = "provenance_guard",
 ) -> AxiomSpec:
@@ -245,6 +252,12 @@ def provenance_guard(
             call gets ``on_context`` instead, unless ``on_sensitive`` is ``BLOCK``.
         on_context: The level for every other action of a tainted run (``ALERT``).
         on_sensitive: The level for a sensitive tool.
+        on_value: The level for a sensitive tool when one of its arguments repeats a piece
+            of the untrusted content (:meth:`aeon.provenance.Ledger.match`). The higher of
+            this and ``on_sensitive`` applies, so ``on_sensitive="ALERT",
+            on_value="LIMIT"`` holds only the calls whose arguments match; a value the
+            model rewrote is then alerted, not held. Findings also name the matching
+            arguments, for every tool. ``None`` (the default) compares nothing.
         same_origin_ok: A call to a tool of the MCP server that produced all of the
             untrusted content is not flagged (for example a page cursor sent back). A
             sensitive tool is flagged even then.
@@ -254,8 +267,11 @@ def provenance_guard(
 
     sens = frozenset(sensitive)
     ctx_level, sens_level = Level.parse(on_context), Level.parse(on_sensitive)
-    if Level.GO in (ctx_level, sens_level):
+    value_level = Level.parse(on_value) if on_value is not None else None
+    if Level.GO in (ctx_level, sens_level, value_level):
         raise ValueError("levels must be ALERT, LIMIT or BLOCK")
+    if value_level is not None and not sens:
+        raise ValueError("on_value needs the list of sensitive tools it applies to")
 
     def rule(action: Action) -> bool | Violation:
         ledger = current_ledger()
@@ -269,15 +285,24 @@ def provenance_guard(
         taint = ledger.taint(except_origin=origin)
         if not taint.context:
             return True
+        reason = (
+            f"untrusted content from {_short_sources(taint.sources)} entered this run "
+            "before this call"
+        )
+        call_level = sens_level
+        if value_level is not None:
+            match = ledger.match(action.args, except_origin=origin)
+            if match.args:
+                call_level = max(sens_level, value_level)
+                reason += (
+                    f"; arguments that repeat it: {_short_names(match.args)} "
+                    f"(from {_short_sources(match.sources)})"
+                )
         level = ctx_level
         if sensitive_call:  # an approval answers a LIMIT, never a BLOCK
-            approved = action.approved and sens_level is Level.LIMIT
-            level = ctx_level if approved else sens_level
-        return Violation(
-            f"untrusted content from {_short_sources(taint.sources)} entered this run "
-            "before this call",
-            level,
-        )
+            approved = action.approved and call_level is Level.LIMIT
+            level = ctx_level if approved else call_level
+        return Violation(reason, level)
 
     return AxiomSpec(
         name,
