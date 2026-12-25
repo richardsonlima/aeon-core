@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import importlib.util
+import itertools
+import json
 import os
 import platform
+import re
 import sys
 import tempfile
+import urllib.parse
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -211,8 +216,121 @@ def _check_audit(cfg: Any) -> list[Check]:
     return checks
 
 
-def run_doctor(config_path: str | None) -> list[Check]:
-    """Run every environment check; a bad config is reported without skipping the other checks."""
+MCP_CONFIGS = (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json")
+"""MCP client configuration files looked for in the project directory."""
+
+
+def _told_shadow(entry: Mapping[str, Any], args: list[str]) -> bool:
+    """Whether the entry itself starts the proxy in shadow mode (``--mode`` wins over the env)."""
+    for i, word in enumerate(args):
+        if word.startswith("--mode="):
+            return word == "--mode=shadow"
+        if word == "--mode":
+            return args[i + 1 : i + 2] == ["shadow"]
+    env = entry.get("env")
+    return isinstance(env, Mapping) and str(env.get("AEON_MODE")).strip().lower() == "shadow"
+
+
+_COMMENT = re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', re.S)
+_TRAILING = re.compile(r'("(?:\\.|[^"\\])*")|,(?=\s*[}\]])', re.S)
+
+
+def _load_json(path: Path) -> Any:
+    """Parse JSON; a small file may also have comments and trailing commas, as editors allow."""
+    text = path.read_text(encoding="utf-8-sig")
+    try:
+        return json.loads(text)
+    except ValueError:
+        if len(text) > 65_536:
+            raise
+        for pattern in (_COMMENT, _TRAILING):
+            text = pattern.sub(lambda m: m[1] or "", text)
+        return json.loads(text)
+
+
+def _mcp_route(entry: Any) -> str:
+    """How a client reaches one configured server.
+
+    ``proxy`` (through ``aeon mcp proxy``), ``shadow`` (the same, but told to run in shadow
+    mode, which refuses nothing), ``own`` (a server of aeon itself), ``local``
+    (a loopback URL, which may or may not be a proxy) or ``direct``.
+    """
+    if not isinstance(entry, Mapping):
+        return "direct"
+    url = entry.get("url") or entry.get("serverUrl")
+    if isinstance(url, str):
+        try:
+            host = urllib.parse.urlsplit(url).hostname
+        except ValueError:
+            host = None
+        return "local" if host in ("127.0.0.1", "localhost", "::1") else "direct"
+    args = entry.get("args")
+    words = [str(entry.get("command", "")), *(map(str, args) if isinstance(args, list) else ())]
+    if "--" in words:  # what follows is the command of the server behind the proxy
+        words = words[: words.index("--")]
+    for i, word in enumerate(words):
+        if re.split(r"[\\/]", word)[-1].lower() in ("aeon", "aeon.exe"):
+            rest = words[i + 1 :]
+            pairs = list(itertools.pairwise(rest))
+            if ("mcp", "proxy") in pairs:
+                return "shadow" if _told_shadow(entry, rest) else "proxy"
+            if ("docs", "mcp") in pairs or ("runtime", "mcp") in pairs:
+                return "own"
+            return "direct"
+    return "direct"
+
+
+def _check_mcp_config(path: Path, label: str) -> Check:
+    """Say which servers of an MCP client configuration are reached without the proxy.
+
+    Only server names are shown: commands, arguments, URLs, headers and variables may
+    hold secrets.
+    """
+    from aeon.cli.mcp import show_text
+
+    name = f"mcp config {label}"
+    try:
+        doc = _load_json(path)
+        lists = [doc[key] for key in ("mcpServers", "servers") if key in doc]
+        items = [item for servers in lists for item in servers.items()]
+    except (OSError, ValueError, AttributeError, RecursionError) as exc:
+        return _c(name, "warn", f"cannot read it: {type(exc).__name__}", "expected a JSON object")
+    if not lists:
+        return _c(name, "warn", "no server list found in it", "expected mcpServers or servers")
+    routes: dict[str, list[str]] = {}
+    for server, entry in items:
+        shown = " ".join(show_text(str(server)).split())[:64]
+        routes.setdefault(_mcp_route(entry), []).append(shown)
+    gated = len(routes.get("proxy", ())) + len(routes.get("shadow", ()))
+    parts = [f"{len(items)} server(s)", f"{gated} through aeon mcp proxy"]
+    if "shadow" in routes:
+        parts.append(f"in shadow mode, nothing is refused: {', '.join(sorted(routes['shadow']))}")
+    if "local" in routes:
+        parts.append(f"on a loopback URL, not checked: {', '.join(sorted(routes['local']))}")
+    if "direct" not in routes:
+        return _c(name, "info" if {"local", "shadow"} & set(routes) else "ok", "; ".join(parts))
+    parts.append(f"reached without the gate: {', '.join(sorted(routes['direct']))}")
+    return _c(
+        name,
+        "warn",
+        "; ".join(parts),
+        "start them through `aeon mcp proxy --server NAME -- command` (or --url)",
+    )
+
+
+def _check_mcp_configs(root: Path, extra: Iterable[str]) -> list[Check]:
+    """Check the client configurations of the project, plus the files named by the user."""
+    found = [(root / rel, rel) for rel in MCP_CONFIGS if (root / rel).is_file()]
+    return [
+        _check_mcp_config(path, name) for path, name in [*found, *((Path(e), e) for e in extra)]
+    ]
+
+
+def run_doctor(config_path: str | None, *, mcp_configs: Iterable[str] = ()) -> list[Check]:
+    """Run every environment check; a bad config is reported without skipping the other checks.
+
+    ``mcp_configs`` names MCP client configuration files to check besides those of the project.
+    """
     from aeon.config import ConfigError, load_config
 
     checks = [check_python(), _c("aeon", "ok", f"{__version__} at {Path(__file__).parents[1]}")]
@@ -220,6 +338,7 @@ def run_doctor(config_path: str | None) -> list[Check]:
         cfg = load_config(Path(config_path) if config_path else None)
     except ConfigError as exc:
         checks.append(_c("config", "fail", str(exc), "fix the file or run `aeon init`"))
+        checks.extend(_check_mcp_configs(Path.cwd(), mcp_configs))
         checks.append(gate_self_test())
         checks.extend(check_extras())
         return checks
@@ -248,6 +367,7 @@ def run_doctor(config_path: str | None) -> list[Check]:
 
     checks.append(_check_axioms(cfg))
     checks.extend(_check_audit(cfg))
+    checks.extend(_check_mcp_configs(cfg.root, mcp_configs))
     checks.append(gate_self_test())
     checks.extend(check_extras())
     if os.environ.get("AEON_TELEMETRY"):

@@ -36,6 +36,7 @@ O gate vem do `aeon.toml` (descoberto a partir do diretório de trabalho, ou `ae
 | `--policy record\|lock` | `record` (padrão) fixa as ferramentas na primeira vez que as vê e grava o lock depois de cada listagem; uma mudança posterior é só um `ALERT`. `lock` serve só ferramentas fixadas e sem mudança no modo enforce: use-o para manter uma ferramenta alterada longe do cliente. |
 | `--allow FERRAMENTA`, `--deny FERRAMENTA` | Expõe só essas ferramentas, ou nunca essas (pode repetir). |
 | `--env NOME` | Passa essa variável de ambiente ao servidor (pode repetir). |
+| `--listen [HOST:]PORTA`, `--listen-token VARIAVEL` | Atende clientes por HTTP na interface de loopback, no lugar do stdio: veja [Clientes por HTTP](#clientes-por-http). |
 | `--timeout SEGUNDOS` | Limite para iniciar o servidor e para cada chamada de ferramenta (padrão 30). Uma chamada que passa dele é cancelada e informada como falha. |
 
 ## O que o cliente vê
@@ -68,6 +69,27 @@ aeon mcp proxy --server files --url https://mcp.example.com/mcp \
 - `--header NOME=VARIAVEL` envia o cabeçalho `NOME` com o valor da variável de ambiente `VARIAVEL`. O valor nunca aparece na linha de comando, nos logs nem no log de auditoria.
 - Um erro ao chegar ao servidor é informado só pelo tipo, porque o texto pode conter a URL.
 
+## Clientes por HTTP
+
+Por padrão o cliente inicia o proxy e fala com ele por stdio. Com `--listen` o proxy roda sozinho e os clientes chegam a ele por URL, então vários podem usar o mesmo gate, o mesmo servidor e o mesmo log de auditoria:
+
+```bash
+export AEON_PROXY_TOKEN="$(openssl rand -hex 32)"
+aeon mcp proxy --server files --listen 8790 --listen-token AEON_PROXY_TOKEN \
+  -- npx -y @modelcontextprotocol/server-filesystem /home/eu/notas
+```
+
+A configuração do cliente passa a apontar para `http://127.0.0.1:8790/mcp` e a enviar o cabeçalho `Authorization: Bearer <token>`.
+
+- Ele escuta só em `127.0.0.1` (padrão; `localhost` é o mesmo) ou `::1`, porque não há TLS. Qualquer outro endereço é um erro. Dê aos clientes o endereço que o proxy mostra, não `localhost`: um cliente pode tentar `::1` primeiro e enviar o token a quem estiver escutando ali.
+- O token é obrigatório. `--listen-token` recebe o nome de uma variável de ambiente, nunca o token, que precisa ter pelo menos 16 caracteres ASCII visíveis. Ele não vai para os logs, nem para o log de auditoria, nem para o servidor.
+- Uma requisição é recusada antes de chegar ao gate quando o token falta ou está errado (401), ou quando o `Host` ou o `Origin` não é o endereço do próprio proxy (403), que é o que uma página web num navegador enviaria.
+- Cada `POST` leva uma mensagem JSON-RPC de no máximo 4 MiB e recebe uma resposta JSON. Não há sessão nem fluxo de eventos: `GET` e `DELETE` respondem 405, e o cliente não é avisado quando a lista de ferramentas muda, então ele vê a mudança na próxima vez que listar as ferramentas. No máximo 32 requisições são atendidas ao mesmo tempo, e uma requisição que não chega inteira em 15 segundos é derrubada.
+- A frente fala as versões do protocolo MCP até a `2025-06-18`. Um cliente mais novo volta para o `initialize` se aceitar essas versões.
+- Todos os clientes têm o mesmo token e contam como o mesmo agente. Um `BLOCK` causado por um cliente põe esse agente em Safe State para todos.
+- As chamadas são decididas ao mesmo tempo, em threads. O gate e as regras prontas contam com isso; um axioma seu que guarda estado (um contador, por exemplo) precisa de um lock.
+- O proxy roda até receber `Ctrl+C` ou `SIGTERM`. Então ele espera até 10 segundos pelas chamadas em andamento, para o servidor e fecha o log de auditoria.
+
 ## Quem o servidor diz que é
 
 Ao iniciar, o proxy grava no log de auditoria um evento `mcp.upstream`: o transporte, o nome do programa e o número de argumentos (stdio) ou o `esquema://host:porta` da URL (HTTP), e o nome, a versão e a versão de protocolo que o servidor declarou. A declaração do servidor é registrada como veio e não é verificada. Argumentos, caminhos, query strings e cabeçalhos nunca são gravados.
@@ -83,6 +105,10 @@ aeon mcp status                                  # os pins do arquivo de lock, s
 
 `list` e `diff` iniciam o servidor, listam e comparam com o arquivo de lock sem fixar nada. `diff` mostra todos os campos que um pin cobre (título, descrição, anotações, esquemas de entrada e de saída): inteiros para uma ferramenta nova, e o valor fixado e o atual de cada campo alterado. Caracteres invisíveis, de controle e de direção de texto aparecem como `<U+XXXX>`, para que um texto escondido do leitor fique visível. `approve` faz o mesmo, inclui as ferramentas que o `record` fixou na primeira vez que as viu e que ninguém revisou ainda (mostradas inteiras), pergunta uma vez e fixa ou marca como revisado o que você aceitar; ele só roda num terminal, nunca a partir de um pipe ou script. `--tool NOME` limita a algumas ferramentas. `approve --json` lista em `pinned` as ferramentas que fixou e em `reviewed` as que só marcou como revisadas. `status` marca os pins que ninguém revisou. Um arquivo de lock escrito antes dessa marca existir carrega todos os pins como não revisados, inclusive os que uma pessoa aprovou: rode `approve` uma vez para marcá-los de novo.
 
+## Achar servidores que pulam o proxy
+
+`aeon doctor` lê as configurações de cliente MCP do projeto (`.mcp.json`, `.cursor/mcp.json` e `.vscode/mcp.json`) e avisa sobre cada servidor que não é iniciado pelo `aeon mcp proxy`. Acrescente outro arquivo com `--mcp-config ARQUIVO`; arquivos fora do projeto nunca são procurados. Ele mostra só os nomes dos servidores, nunca comandos, argumentos, URLs ou variáveis. Um proxy que a configuração inicia em modo shadow é apontado, mas o modo definido no `aeon.toml` (shadow por padrão) não é lido aqui. Um servidor numa URL de loopback aparece como não conferido, porque a URL não diz se há um proxy ali. A checagem lê configuração, não processos em execução: um resultado limpo não significa que todo servidor está atrás do gate.
+
 ## O que isso não faz
 
-Veja os limites conhecidos 50 a 53: o cliente, ou qualquer outra coisa na máquina, ainda pode iniciar o servidor direto; há um servidor por proxy, e os clientes chegam ao proxy só por stdio; a procedência não é rastreada no proxy; e um `BLOCK` para o proxy inteiro. Os limites do [`GatedMcp`](mcp-client.md) (40 a 45) também valem.
+Veja os limites conhecidos 50 a 53: o cliente, ou qualquer outra coisa na máquina, ainda pode iniciar o servidor direto; há um servidor por proxy, e a frente HTTP dele é só para a máquina local; a procedência não é rastreada no proxy; e um `BLOCK` para o proxy inteiro. Os limites do [`GatedMcp`](mcp-client.md) (40 a 45) também valem.

@@ -23,12 +23,13 @@ Gate the actions of LLM agents and check that they fail safe.
 check environment, config, storage and run a gate self-test
 
 ```text
-usage: aeon doctor [-h] [--json]
+usage: aeon doctor [-h] [--json] [--mcp-config FILE]
 ```
 
 | Option | Default | Description |
 |---|---|---|
 | `--json` |  | print JSON |
+| `--mcp-config` |  | also check this MCP client configuration for servers reached without `aeon mcp proxy` (repeatable; .mcp.json, .cursor/mcp.json and .vscode/mcp.json of the project are always checked) |
 
 ## `aeon init`
 
@@ -393,12 +394,13 @@ usage: aeon mcp [-h] <subcommand> ...
 
 ### `aeon mcp proxy`
 
-serve the server's tools over stdio, every call gated (--json: ready line on stderr)
+serve the server's tools over stdio or HTTP, every call gated (--json: ready line on stderr)
 
 ```text
 usage: aeon mcp proxy [-h] [--json] [--policy {record,lock}] [--mode {shadow,enforce}]
                       [--allow TOOL] [--deny TOOL] [--timeout SECONDS] [--check-args LEVEL]
-                      [--check-output] [--lock LOCK] --server SERVER [--env NAME] [--url URL]
+                      [--check-output] [--listen [HOST:]PORT] [--listen-token VARIABLE]
+                      [--lock LOCK] --server SERVER [--env NAME] [--url URL]
                       [--header NAME=VARIABLE]
                       ...
 ```
@@ -413,6 +415,8 @@ usage: aeon mcp proxy [-h] [--json] [--policy {record,lock}] [--mode {shadow,enf
 | `--timeout` | `30.0` | limit for starting the server and for each tool call (default: 30) |
 | `--check-args` {alert,limit,block} |  | check each call's arguments against the tool's input schema at this level (alert, limit or block; default: off) |
 | `--check-output` |  | record results whose structured content does not fit the tool's output schema |
+| `--listen` |  | serve clients over HTTP at http://HOST:PORT/mcp instead of stdio (loopback only; HOST defaults to 127.0.0.1) |
+| `--listen-token` |  | with --listen: the environment variable that holds the bearer token clients must send |
 | `--lock` | `aeon-mcp.lock.json` | lock file (default: aeon-mcp.lock.json) |
 | `--server` |  | a label for the server, e.g. files |
 | `--env` |  | pass this environment variable to the server (repeatable); only a few safe ones are passed otherwise |
