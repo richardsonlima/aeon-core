@@ -530,8 +530,8 @@ CLAIMS = [
         "`tools/list`. The server gets only a short list of environment variables plus those "
         "named with `--env`. In the tests the server ran as a real subprocess through the `mcp` "
         "client. With `--listen`, clients reach the same proxy over HTTP on the loopback "
-        "interface; a request without the bearer token, or with a foreign `Host` or `Origin`, is refused "
-        "before the gate. The proxy does not stop anyone from starting the server directly "
+        "interface; a request without the bearer token, or with a foreign `Host` or `Origin`, is "
+        "refused before the gate. The proxy does not stop anyone from starting the server directly "
         "(known limits 50 to 53).",
         tests=[
             "tests/test_mcp_proxy.py::test_the_proxy_command_gates_a_real_server",
