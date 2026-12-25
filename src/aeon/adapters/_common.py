@@ -99,7 +99,8 @@ def parameters_schema(
     """
     declared = _declared_schema(fn)
     if declared is not None:
-        return copy.deepcopy(declared["parameters"])
+        parameters: dict[str, Any] = copy.deepcopy(declared["parameters"])
+        return parameters
     try:
         hints = typing.get_type_hints(fn)
     except Exception:  # unresolvable forward references: fall back to untyped params

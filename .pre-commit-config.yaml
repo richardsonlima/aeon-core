@@ -1,7 +1,7 @@
 # Hook versions match the dev dependency group in pyproject.toml. CI is the source of truth.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.8
     hooks:
       - id: ruff
         args: [--fix]
