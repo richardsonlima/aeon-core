@@ -28,6 +28,8 @@ Uma chamada `Gate.decide`, só o caminho de decisão, auditoria desligada, GC do
 
 Leia a coluna do máximo. A mediana é de 12 a 36 µs conforme o número de axiomas, e chamadas isoladas na execução levaram até 195 µs. A latência também cresce com o número de axiomas que se aplicam: o p99 é 15,0 µs com 10 axiomas e 38,1 µs com 100.
 
+Esta tabela foi medida antes da 0.8.0, que registra a cadeia de delegação de cada decisão. Em execuções lado a lado (`benchmarks/bench_versions.py`, 2026-12-25, [`benchmarks/results/gate_versions.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/gate_versions.json)) isso deixou a decisão mediana 30% mais lenta que na 0.7.2. Na `main` um gate sem log de auditoria leva 23% menos tempo que na 0.7.2, e um com log de auditoria ainda leva 25% mais. Leia as razões, não os tempos desse arquivo: as execuções foram feitas em prioridade de segundo plano. A tabela será medida de novo para a próxima versão.
+
 ## Auditoria
 
 Custo no caminho de decisão, atraso até durabilidade e velocidade de verificação. "Lag durável" é o tempo entre o `emit` e o registro ser gravado. "Descartados" são eventos que não couberam na fila de 10.000 eventos; cada descarte é informado depois como um registro `audit.gap`.

@@ -418,12 +418,13 @@ class Gate:
         with self._lock:
             self.counters["decisions"] += 1
             self.counters["allowed" if decision.allowed else "denied"] += 1
-        record = decision.to_record(
-            include_args=self.include_args,
-            include_origin=True,
-            include_principal=self.include_principal,
-        )
-        self._emit("decision", record)
+        if self.audit is not None:  # building the record is a good part of a decision's cost
+            record = decision.to_record(
+                include_args=self.include_args,
+                include_origin=True,
+                include_principal=self.include_principal,
+            )
+            self._emit("decision", record)
         for cb in tuple(self._subscribers):
             try:
                 cb(decision)

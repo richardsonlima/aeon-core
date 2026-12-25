@@ -71,6 +71,19 @@ def m_gate_max(limit_us: float) -> Measure:
     return f
 
 
+def m_gate_versions() -> tuple[bool, str] | None:
+    doc = result("gate_versions")
+    if doc is None:
+        return None
+    ratio = {(r["version"], r["audit"]): r["ratio"] for r in doc["rows"]}
+    now, now_log = ratio["checkout", "none"], ratio["checkout", "null"]
+    old, old_log = ratio["v0.8.0", "none"], ratio["v0.8.0", "null"]
+    return now < 1, (
+        f"p50 against {doc['parameters']['base']}: no audit log x{now:.2f} (0.8.0: x{old:.2f}); "
+        f"with an audit log x{now_log:.2f} (0.8.0: x{old_log:.2f})"
+    )
+
+
 def m_emit_p50(limit_us: float) -> Measure:
     def f() -> tuple[bool, str] | None:
         a = result("audit_overhead")
@@ -305,6 +318,16 @@ CLAIMS = [
         "(reference machine, audit off).",
         measure=m_gate_max(1000),
         benchmark="benchmarks/results/gate_latency.json",
+    ),
+    Claim(
+        "gate-cost-by-version",
+        "Unreleased: in `main`, not on PyPI yet. A decision of a gate with no audit log takes "
+        "less time than in 0.7.2, after 0.8.0 had made it slower. With an audit log attached it "
+        "is still slower than in 0.7.2, because the record holds the delegation chain. Ratios "
+        "of side-by-side runs on one machine.",
+        tests=["tests/test_gate_record_cost.py::test_without_an_audit_log_no_record_is_built"],
+        measure=m_gate_versions,
+        benchmark="benchmarks/results/gate_versions.json",
     ),
     Claim(
         "audit-emit-cheap",

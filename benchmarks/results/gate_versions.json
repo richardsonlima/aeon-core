@@ -1,0 +1,106 @@
+{
+  "benchmark": "gate_versions",
+  "aeon_version": "0.8.0",
+  "date": "2026-12-25T22:29:32Z",
+  "machine": {
+    "python": "3.10.21",
+    "implementation": "CPython",
+    "system": "Darwin",
+    "release": "25.6.0",
+    "machine": "arm64",
+    "cpu_count": 8,
+    "loadavg_1_5_15": [
+      2.72,
+      3.11,
+      3.28
+    ],
+    "priority": 4,
+    "cpu": "Apple M1"
+  },
+  "description": "p50 of one Gate.decide per version, side by side; read the ratios.",
+  "parameters": {
+    "base": "v0.7.2",
+    "rounds": 5,
+    "samples": 15000
+  },
+  "rows": [
+    {
+      "version": "v0.7.2",
+      "audit": "none",
+      "p50_us": [
+        44.167,
+        43.541,
+        44.167,
+        46.583,
+        44.292
+      ],
+      "median_us": 44.167,
+      "ratio": 1.0
+    },
+    {
+      "version": "v0.8.0",
+      "audit": "none",
+      "p50_us": [
+        58.0,
+        57.083,
+        67.917,
+        72.667,
+        56.25
+      ],
+      "median_us": 58.0,
+      "ratio": 1.3131976362442548
+    },
+    {
+      "version": "checkout",
+      "audit": "none",
+      "p50_us": [
+        33.167,
+        34.0,
+        33.833,
+        34.833,
+        33.75
+      ],
+      "median_us": 33.833,
+      "ratio": 0.7660244073629633
+    },
+    {
+      "version": "v0.7.2",
+      "audit": "null",
+      "p50_us": [
+        43.666,
+        44.709,
+        44.375,
+        46.791,
+        49.167
+      ],
+      "median_us": 44.709,
+      "ratio": 1.0
+    },
+    {
+      "version": "v0.8.0",
+      "audit": "null",
+      "p50_us": [
+        57.959,
+        57.209,
+        61.958,
+        58.291,
+        57.5
+      ],
+      "median_us": 57.959,
+      "ratio": 1.2963609116732648
+    },
+    {
+      "version": "checkout",
+      "audit": "null",
+      "p50_us": [
+        64.333,
+        55.667,
+        55.292,
+        57.125,
+        55.375
+      ],
+      "median_us": 55.667,
+      "ratio": 1.2450960656691046
+    }
+  ]
+}

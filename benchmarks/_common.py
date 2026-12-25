@@ -29,6 +29,19 @@ def machine() -> dict[str, Any]:
     with contextlib.suppress(OSError, AttributeError):
         info["loadavg_1_5_15"] = [round(x, 2) for x in os.getloadavg()]
     if sys.platform == "darwin":
+        # macOS runs a background job (a launchd agent, for example) on the efficiency cores,
+        # which are several times slower; a normal process has priority 31
+        with contextlib.suppress(OSError, ValueError):
+            info["priority"] = int(
+                subprocess.run(
+                    ["ps", "-o", "pri=", "-p", str(os.getpid())],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                ).stdout
+            )
+            if info["priority"] < 20:
+                print("warning: background priority, do not publish these latencies", flush=True)
         with contextlib.suppress(OSError):
             info["cpu"] = subprocess.run(
                 ["sysctl", "-n", "machdep.cpu.brand_string"],

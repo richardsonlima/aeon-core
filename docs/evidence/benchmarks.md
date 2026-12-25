@@ -28,6 +28,8 @@ One `Gate.decide` call, decision path only, audit off, Python's GC left on so pa
 
 Read the max column. The median is 12 to 36 µs depending on the number of axioms, and single calls in the run took up to 195 µs. Latency also grows with the number of axioms that apply: p99 is 15.0 µs with 10 axioms and 38.1 µs with 100.
 
+This table was measured before 0.8.0, which records the delegation chain of every decision. In side-by-side runs (`benchmarks/bench_versions.py`, 2026-12-25, [`benchmarks/results/gate_versions.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/gate_versions.json)) that made the median decision 30% slower than in 0.7.2. In `main` a gate with no audit log takes 23% less time than in 0.7.2, and one with an audit log still takes 25% more. Read the ratios, not the times in that file: the runs were made at background priority. The table will be measured again for the next release.
+
 ## Audit
 
 Cost on the decision path, durability lag and verify speed. "Durable lag" is the time from `emit` to the record being written. "Dropped" is events that did not fit in the 10,000-event queue; each drop is reported later as an `audit.gap` record.
