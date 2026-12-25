@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum
+import functools
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -115,6 +116,12 @@ class Origin:
     def truncated(self) -> bool:
         """Whether older hops were dropped from ``chain``."""
         return (self.depth or 0) > len(self.chain)
+
+
+@functools.lru_cache(maxsize=256)
+def _root_origin(agent: str) -> Origin:
+    """The origin of a root action. Shared: it never changes and building one is slow."""
+    return Origin(agent)
 
 
 @dataclass(frozen=True)
@@ -239,7 +246,7 @@ class Decision:
 
     def _origin_fields(self, include_principal: bool) -> dict[str, Any]:
         action = self.action
-        origin = action.origin or Origin(action.agent)
+        origin = action.origin or _root_origin(action.agent)
         principal = origin.principal
         if principal is not None and not include_principal:
             principal = "sha256:" + digest(principal)
