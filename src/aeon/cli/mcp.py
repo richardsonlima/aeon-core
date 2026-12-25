@@ -32,7 +32,7 @@ def show_text(text: str) -> str:
     for ch in text:
         if ch in "\n\t":
             out.append(ch)
-        elif ch in _BIDI or unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Zl", "Zp"):
+        elif ch in _BIDI or unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp"):
             out.append(f"<U+{ord(ch):04X}>")
         else:
             out.append(ch)
@@ -81,7 +81,7 @@ def _headers(specs: list[str] | None) -> dict[str, str]:
         value = os.environ.get(var)
         if value is None:
             raise _error(
-                f"environment variable {var} for header {name} is not set",
+                f"the environment variable named for header {name} is not set",
                 "a header's value always comes from the environment, never the command line",
             )
         headers[name] = value
@@ -169,18 +169,53 @@ def _status_rows(mcp: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def _listen(args: argparse.Namespace) -> Any:
+    """The address and token of the HTTP front, or ``None`` to serve over stdio."""
+    from aeon.mcp.proxy import Listen
+
+    if args.listen is None:
+        if args.listen_token is not None:
+            raise _error("--listen-token goes with --listen")
+        return None
+    host, sep, port = args.listen.rpartition(":")
+    if not port.isascii() or not port.isdigit() or len(port) > 5 or (sep and not host):
+        raise _error("bad --listen: expected PORT or HOST:PORT", "e.g. --listen 8790")
+    var = args.listen_token
+    if var is None or not _VAR.fullmatch(var):
+        raise _error(
+            "--listen needs --listen-token VARIABLE",
+            "VARIABLE is the name of the environment variable that holds the token "
+            "clients must send, not the token",
+        )
+    if var in (args.env or ()) or var in {h.partition("=")[2].strip() for h in args.header or ()}:
+        raise _error("--env or --header would hand the --listen-token variable to the server")
+    token = os.environ.get(var)
+    if token is None:
+        raise _error(
+            "the environment variable named by --listen-token is not set",
+            "give the variable's name, not the token, and put a random token in it, "
+            "e.g. the output of `openssl rand -hex 32`",
+        )
+    try:
+        return Listen(int(port), token, host=host.strip("[]") or "127.0.0.1")
+    except ValueError as exc:
+        raise _error(str(exc)) from None
+
+
 def _json_ready(info: dict[str, Any]) -> None:
     print(json.dumps({"event": "ready", **info}), file=sys.stderr, flush=True)
 
 
 def cmd_mcp_proxy(args: argparse.Namespace) -> int:
-    """``aeon mcp proxy``: serve the upstream's tools over stdio, every call gated."""
+    """``aeon mcp proxy``: serve the upstream's tools, every call gated."""
     from aeon.axioms import Level
     from aeon.config import ConfigError, build_gate, load_config
+    from aeon.mcp._http import ListenError
     from aeon.mcp.proxy import serve_proxy
     from aeon.runtime.mcp import log
 
     upstream = _upstream(args)
+    listen = _listen(args)
     pins = _pins(args)
     try:
         cfg = load_config(Path(args.config) if args.config else None)
@@ -206,7 +241,10 @@ def cmd_mcp_proxy(args: argparse.Namespace) -> int:
             timeout=args.timeout,
             schema_level=None if args.check_args is None else Level.parse(args.check_args),
             check_output=args.check_output,
+            listen=listen,
         )
+    except ListenError as exc:
+        raise _error(str(exc), "pick another port, or stop the program using it") from None
     except Exception as exc:
         raise _error(f"proxy stopped: {_why(exc, upstream)}") from None
 
@@ -435,7 +473,8 @@ def add_parser(sub: Any, add: Callable[..., argparse.ArgumentParser]) -> None:
     sp = add(
         "proxy",
         cmd_mcp_proxy,
-        "serve the server's tools over stdio, every call gated (--json: ready line on stderr)",
+        "serve the server's tools over stdio or HTTP, every call gated "
+        "(--json: ready line on stderr)",
         mcs,
     )
     sp.add_argument("--policy", choices=["record", "lock"], default="record", help="pin policy")
@@ -460,6 +499,18 @@ def add_parser(sub: Any, add: Callable[..., argparse.ArgumentParser]) -> None:
         "--check-output",
         action="store_true",
         help="record results whose structured content does not fit the tool's output schema",
+    )
+    sp.add_argument(
+        "--listen",
+        metavar="[HOST:]PORT",
+        help="serve clients over HTTP at http://HOST:PORT/mcp instead of stdio "
+        "(loopback only; HOST defaults to 127.0.0.1)",
+    )
+    sp.add_argument(
+        "--listen-token",
+        metavar="VARIABLE",
+        help="with --listen: the environment variable that holds the bearer token "
+        "clients must send",
     )
     common(sp)
     sp = add(

@@ -1,4 +1,4 @@
-"""A stdio MCP proxy: the gate in front of one upstream MCP server.
+"""An MCP proxy: the gate in front of one upstream MCP server.
 
 The MCP client (an IDE, a desktop assistant, an agent) starts ``aeon mcp proxy`` instead
 of the server. The proxy starts the server as a subprocess, lists its tools through
@@ -9,7 +9,8 @@ server; a ``BLOCK``, or a ``LIMIT`` nobody approved, in enforce mode comes back 
 
 The upstream side needs the ``mcp`` package (``pip install 'aeon-core[mcp]'``); it is
 imported only when a connection is opened. The front is the standard library JSON-RPC
-server of :mod:`aeon.runtime.mcp`.
+server of :mod:`aeon.runtime.mcp`, over stdio or, with :class:`Listen`, over HTTP on the
+loopback interface.
 
 The proxy only sees the tools of the server behind it. It does not stop the client, or
 anything else on the machine, from starting the server directly (see known limits).
@@ -34,9 +35,10 @@ from aeon._version import __version__
 from aeon.adapters._common import blocked_message, get
 from aeon.axioms import ActionBlocked, ActionLimited, Level, enforce
 from aeon.mcp._client import GatedMcp, _Entry, _render
+from aeon.mcp._http import HttpFront, Listen
 from aeon.runtime.mcp import INVALID_PARAMS, JsonRpcServer, RpcError, log
 
-__all__ = ["SAFE_ENV", "McpProxy", "Upstream", "UpstreamConnection", "upstream_env"]
+__all__ = ["SAFE_ENV", "Listen", "McpProxy", "Upstream", "UpstreamConnection", "upstream_env"]
 
 SAFE_ENV = (
     "PATH",
@@ -333,16 +335,23 @@ class McpProxy(JsonRpcServer):
         mcp: The :class:`GatedMcp` over the upstream session. Its gate decides every call.
         connection: Runs coroutines on the session's loop.
         name: The ``serverInfo`` name shown to the client.
+        push: The client can be told that the tool list changed (not so over HTTP).
     """
 
     def __init__(
-        self, mcp: GatedMcp, connection: UpstreamConnection, *, name: str = "aeon-mcp-proxy"
+        self,
+        mcp: GatedMcp,
+        connection: UpstreamConnection,
+        *,
+        name: str = "aeon-mcp-proxy",
+        push: bool = True,
     ) -> None:
         super().__init__()
         self.mcp = mcp
         self.connection = connection
         self.name = name
         self.version = __version__
+        self.push = push
         self._out: IO[str] | None = None
         self._out_lock = threading.Lock()
         self._last_refresh = 0.0
@@ -352,8 +361,8 @@ class McpProxy(JsonRpcServer):
         )
 
     def capabilities(self) -> dict[str, Any]:
-        """Tools only; the client is told when the list changes."""
-        return {"tools": {"listChanged": True}}
+        """Tools only; ``listChanged`` when the client can be told of a change."""
+        return {"tools": {"listChanged": self.push}}
 
     # -- tools --------------------------------------------------------------------------
 
@@ -497,6 +506,7 @@ def serve_proxy(
     timeout: float = 30.0,
     schema_level: Level | None = None,
     check_output: bool = False,
+    listen: Listen | None = None,
 ) -> int:
     """Start the upstream server, list its tools and serve them until the client leaves.
 
@@ -506,7 +516,53 @@ def serve_proxy(
     in seconds. ``schema_level`` adds the argument check of
     :meth:`~aeon.mcp.GatedMcp.axioms` at that level; ``None`` (the default) leaves it out.
     ``check_output`` records results that do not fit the tool's output schema.
+
+    With ``listen`` the clients reach the proxy over HTTP on that address instead of
+    ``stdin``/``stdout``, and it serves until it is interrupted; ``on_ready`` then also
+    gets the ``url``. Every client shares the proxy's gate and its one agent name.
     """
+    front = HttpFront(listen) if listen is not None else None  # a taken port fails here
+    try:
+        return _serve(
+            upstream,
+            front,
+            server=server,
+            gate=gate,
+            pins=pins,
+            pin_policy=pin_policy,
+            allow=allow,
+            deny=deny,
+            stdin=stdin,
+            stdout=stdout,
+            client=client,
+            on_ready=on_ready,
+            timeout=timeout,
+            schema_level=schema_level,
+            check_output=check_output,
+        )
+    finally:
+        if front is not None:
+            front.server_close()
+
+
+def _serve(
+    upstream: Upstream,
+    front: HttpFront | None,
+    *,
+    server: str,
+    gate: Any,
+    pins: Any,
+    pin_policy: str,
+    allow: Iterable[str] | None,
+    deny: Iterable[str],
+    stdin: IO[str] | None,
+    stdout: IO[str] | None,
+    client: Callable[[], Any] | None,
+    on_ready: Callable[[dict[str, Any]], None] | None,
+    timeout: float,
+    schema_level: Level | None,
+    check_output: bool,
+) -> int:
     holder: list[McpProxy] = []
 
     def on_message(message: Any) -> None:
@@ -529,16 +585,25 @@ def serve_proxy(
     for spec in mcp.axioms(schema_level=schema_level):
         mcp._gate().axioms.add(spec)
     mcp._emit("mcp.upstream", conn.describe())  # declared identity, not verified
-    proxy = McpProxy(mcp, conn, name=f"aeon-proxy:{server}")
+    proxy = McpProxy(mcp, conn, name=f"aeon-proxy:{server}", push=front is None)
     try:
         conn.run(mcp.refresh())
         proxy.save_pins()
         holder.append(proxy)  # list-change notices count from here on
         ready = {"server": server, "tools": len(proxy._visible()), "mode": mcp._gate().mode.value}
-        if on_ready is not None:
-            on_ready(ready)
-        else:
-            log(f"ready: {ready['tools']} tools of {server!r}, mode {ready['mode']}")
+        if front is not None:
+            ready["url"] = front.url
+
+        def announce() -> None:
+            if on_ready is not None:
+                on_ready(ready)
+                return
+            where = f", listening on {front.url}" if front is not None else ""
+            log(f"ready: {ready['tools']} tools of {server!r}, mode {ready['mode']}{where}")
+
+        if front is not None:
+            return front.run(proxy.handle, announce)
+        announce()
         return proxy.serve_streams(stdin or sys.stdin, stdout or sys.stdout)
     finally:
         proxy.save_pins()
