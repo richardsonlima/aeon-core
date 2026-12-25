@@ -246,7 +246,10 @@ class Decision:
 
     def _origin_fields(self, include_principal: bool) -> dict[str, Any]:
         action = self.action
-        origin = action.origin or _root_origin(action.agent)
+        agent = action.agent
+        # only a plain str is a safe cache key: other types may compare equal and differ
+        root = _root_origin(agent) if type(agent) is str else Origin(agent)
+        origin = action.origin or root
         principal = origin.principal
         if principal is not None and not include_principal:
             principal = "sha256:" + digest(principal)

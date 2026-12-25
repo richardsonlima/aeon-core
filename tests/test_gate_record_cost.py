@@ -41,3 +41,22 @@ def test_a_root_action_is_recorded_like_an_explicit_root_origin() -> None:
         explicit = given.to_record(include_origin=True)
         assert {k: plain[k] for k in keys} == {k: explicit[k] for k in keys}
         assert plain["originator"] == agent and plain["chain_id"] == plain["decision_id"]
+
+
+def test_agents_that_compare_equal_keep_their_own_name() -> None:
+    gate = Gate(mode="enforce")
+    for agent in (1.0, True):
+        record = gate.decide(Action("t", agent=agent)).to_record(include_origin=True)  # type: ignore[arg-type]
+        assert record["originator"] is agent
+
+
+def test_an_argument_that_cannot_be_shown_does_not_silence_subscribers() -> None:
+    class Odd:
+        def __repr__(self) -> str:
+            raise RuntimeError("no")
+
+    gate = Gate(mode="enforce")
+    seen: list[Decision] = []
+    gate.subscribe(seen.append)
+    assert gate.decide(Action("t", {"x": Odd()})).allowed is True
+    assert len(seen) == 1 and gate.counters["gate_errors"] == 0
