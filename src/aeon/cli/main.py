@@ -134,7 +134,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     """``aeon doctor``: run the environment checks. Exits 1 if any check fails."""
     from aeon.cli.doctor import run_doctor
 
-    checks = run_doctor(args.config)
+    checks = run_doctor(args.config, mcp_configs=args.mcp_config or ())
     failed = [c for c in checks if c["status"] == "fail"]
 
     def text() -> str:
@@ -825,7 +825,15 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--json", action="store_true", help="print JSON")
         return sp
 
-    add("doctor", cmd_doctor, "check environment, config, storage and run a gate self-test")
+    sp = add("doctor", cmd_doctor, "check environment, config, storage and run a gate self-test")
+    sp.add_argument(
+        "--mcp-config",
+        action="append",
+        metavar="FILE",
+        help="also check this MCP client configuration for servers reached without "
+        "`aeon mcp proxy` (repeatable; .mcp.json, .cursor/mcp.json and .vscode/mcp.json "
+        "of the project are always checked)",
+    )
     sp = add("init", cmd_init, "scaffold aeon.toml and example axioms (shadow mode)")
     sp.add_argument("path", nargs="?", default=".", help="project directory (default: .)")
     sp.add_argument("--force", action="store_true", help="overwrite existing files")
