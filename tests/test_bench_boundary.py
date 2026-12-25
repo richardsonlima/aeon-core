@@ -118,3 +118,24 @@ def test_replay_cycles_replies(reply: int) -> None:
     client = bb.Replay({"a": 1}, {"b": 2})
     got = [client.chat.completions.create() for _ in range(reply + 1)]
     assert got[-1] == ({"a": 1} if reply % 2 == 0 else {"b": 2})
+
+
+def test_the_proxy_rows_call_the_server_through_the_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    gate = bb.make_gate()
+    seen: list[str] = []
+    gate.decide = (lambda orig: lambda a: seen.append(a.boundary) or orig(a))(gate.decide)  # type: ignore[method-assign]
+    monkeypatch.setattr(bb, "make_gate", lambda: gate)
+    with bb.proxy_boundaries() as rows:
+        assert list(rows) == ["upstream", "proxy", "proxy-http"]
+        rows["upstream"]()
+        assert seen == []  # the floor has no gate
+        rows["proxy"]()
+        rows["proxy-http"]()
+        assert seen == ["mcp", "mcp"]
+
+
+def test_intervals_do_not_depend_on_the_order_of_the_rows() -> None:
+    xs = [float(i) for i in range(200)]
+    first = bb.interval_job(("a", xs, 20, 7))
+    bb.interval_job(("b", xs, 20, 7))
+    assert bb.interval_job(("a", xs, 20, 7)) == first
