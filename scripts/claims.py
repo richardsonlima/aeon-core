@@ -529,8 +529,10 @@ CLAIMS = [
         "`--policy lock` in enforce mode a tool whose description changed is left out of "
         "`tools/list`. The server gets only a short list of environment variables plus those "
         "named with `--env`. In the tests the server ran as a real subprocess through the `mcp` "
-        "client. The proxy does not stop anyone from starting the server directly (known limits "
-        "50 to 53).",
+        "client. With `--listen`, clients reach the same proxy over HTTP on the loopback interface; "
+        "a request without the bearer token, or with a foreign `Host` or `Origin`, is refused "
+        "before the gate. The proxy does not stop anyone from starting the server directly "
+        "(known limits 50 to 53).",
         tests=[
             "tests/test_mcp_proxy.py::test_the_proxy_command_gates_a_real_server",
             "tests/test_mcp_proxy.py::test_a_blocked_call_never_reaches_the_server",
@@ -538,6 +540,8 @@ CLAIMS = [
             "tests/test_mcp_proxy.py::test_list_diff_and_approve_against_a_real_server",
             "tests/test_mcp_proxy.py::test_the_upstream_gets_only_safe_and_named_variables",
             "tests/test_mcp_proxy.py::test_the_proxy_gates_a_server_over_http",
+            "tests/test_mcp_proxy_http.py::test_a_client_lists_and_calls_and_a_blocked_call_never_reaches_the_server",
+            "tests/test_mcp_proxy_http.py::test_a_request_that_does_not_belong_is_refused_before_the_gate",
         ],
         docs=["docs/guides/mcp-proxy.md", "docs/known-limits.md"],
     ),
