@@ -114,6 +114,14 @@ claims:
     last_checked: "2026-11-27"
     evidence:
       - "benchmarks/results/gate_latency.json"
+  - id: gate-cost-by-version
+    text: "Unreleased: in `main`, not on PyPI yet. A decision of a gate with no audit log takes less time than in 0.7.2, after 0.8.0 had made it slower. With an audit log attached it is still slower than in 0.7.2, because the record holds the delegation chain. Ratios of side-by-side runs on one machine."
+    status: "measured"
+    value: "p50 against v0.7.2: no audit log x0.77 (0.8.0: x1.31); with an audit log x1.25 (0.8.0: x1.30)"
+    last_checked: "2026-12-25"
+    evidence:
+      - "tests/test_gate_record_cost.py::test_without_an_audit_log_no_record_is_built"
+      - "benchmarks/results/gate_versions.json"
   - id: audit-emit-cheap
     text: "Emitting an audit event costs under 10 µs at the median on the decision path."
     status: "measured"

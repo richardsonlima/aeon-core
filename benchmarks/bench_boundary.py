@@ -2,7 +2,8 @@
 
 Every row times one call of a no-op tool that crosses one boundary and reaches the gate.
 The same gate is used everywhere: one axiom that always passes, enforce mode, no baseline
-monitor, audit off, so the rows differ only in the path in front of the gate.
+monitor, audit off, so the rows differ only in the path in front of the gate. The two proxy
+rows also run the pin rule, as the real command does, so they have two axioms.
 
 - ``direct``: the no-op tool called as a Python function, no gate. The floor.
 - ``gate``: ``Gate.decide`` alone, as in ``bench_gate.py``.
@@ -301,7 +302,8 @@ def main() -> None:
         {
             "description": (
                 "Latency of one no-op tool call at each trust boundary, through the same gate "
-                "(1 passing axiom, enforce, no monitor, audit off)."
+                "(1 passing axiom, enforce, no monitor, audit off; the proxy rows add the pin "
+                "rule)."
             ),
             "parameters": {
                 "samples": a.samples,

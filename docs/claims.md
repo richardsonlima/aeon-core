@@ -12,12 +12,13 @@ Every claim the project makes, with the evidence behind it. A claim moves up a l
 
 A claim whose measurement misses its target stays `implemented` and carries a note saying so. Measured values come from the committed results of one machine, see [Benchmarks](evidence/benchmarks.md).
 
-`specified`: 2 | `implemented`: 25 | `measured`: 9
+`specified`: 2 | `implemented`: 25 | `measured`: 10
 
 | Claim | Status | Evidence | Value or note | Checked |
 |---|---|---|---|---|
 | **audit-emit-cheap**<br>Emitting an audit event costs under 10 µs at the median on the decision path. | `measured` | `benchmarks/results/audit_overhead.json` | emit p50 2.50 µs at 1000/s; burst max 76697.2 µs | 2026-11-27 |
 | **audit-no-drop-paced**<br>At 1000 events/s the audit queue drops no events. | `measured` | `benchmarks/results/audit_overhead.json` | 0 dropped at 1000/s paced; burst dropped 2081 | 2026-11-27 |
+| **gate-cost-by-version**<br>Unreleased: in `main`, not on PyPI yet. A decision of a gate with no audit log takes less time than in 0.7.2, after 0.8.0 had made it slower. With an audit log attached it is still slower than in 0.7.2, because the record holds the delegation chain. Ratios of side-by-side runs on one machine. | `measured` | `tests/test_gate_record_cost.py::test_without_an_audit_log_no_record_is_built`<br>`benchmarks/results/gate_versions.json` | p50 against v0.7.2: no audit log x0.77 (0.8.0: x1.31); with an audit log x1.25 (0.8.0: x1.30) | 2026-12-25 |
 | **gate-max-1ms**<br>No single gate decision took 1 ms or more in the benchmark (reference machine, audit off). | `measured` | `benchmarks/results/gate_latency.json` | worst max 195.0 µs over all rows (limit 1000 µs) | 2026-11-27 |
 | **gate-p99-100us**<br>Gate decision latency p99 is under 100 µs with 10 axioms (reference machine, audit off). | `measured` | `benchmarks/results/gate_latency.json` | p99 15.38 µs with 10 axioms (limit 100 µs) | 2026-11-27 |
 | **gate-p99-100us-100-axioms**<br>Gate decision latency p99 is under 100 µs with 100 axioms (reference machine, audit off). | `measured` | `benchmarks/results/gate_latency.json` | p99 38.21 µs with 100 axioms (limit 100 µs) | 2026-11-27 |
