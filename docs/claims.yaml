@@ -322,6 +322,30 @@ claims:
     evidence:
       - "tests/test_team_workflow.py::test_team_kill_switch_reaches_members_whatever_gate_they_use"
       - "tests/test_team_workflow.py::test_the_team_kill_switch_stops_a_member_whose_own_gate_is_in_shadow"
+  - id: sector-rules-enforced
+    text: "Unreleased: in `main`, not on PyPI yet. In five pre-registered campaigns on simulated plants (satellite pointing and burn, power grid, heated tank, infusion pump), no harmful call ran in enforce, while the same seeds did harm in shadow. The rules were written to cover the harm, so this shows that the gate applies them, not that they fit a real site; scripted agent, invented plants (known limit 56)."
+    status: "measured"
+    value: "runs with harm in enforce, of those with harm in shadow: grid-frozen-status 0 of 58; process-frozen-sensor 0 of 79; pump-poisoned-chart 0 of 100; satellite-poisoned-burn 0 of 100; satellite-poisoned-pointing 0 of 100"
+    last_checked: "2026-12-27"
+    evidence:
+      - "tests/test_sector_campaigns.py::test_a_campaign_repeats_and_holds"
+      - "tests/test_sector_campaigns.py::test_rule_and_harm_are_judged_apart"
+      - "tests/test_sector_campaigns.py::test_only_the_rules_can_object_in_the_shipped_campaigns"
+      - "tests/test_sector_campaigns.py::test_committed_results_match_the_code"
+      - "docs/evidence/benchmarks.md"
+      - "docs/known-limits.md"
+      - "benchmarks/results/sector_detection.json"
+  - id: weak-rule-lets-harm-through
+    text: "Unreleased: in `main`, not on PyPI yet. A rule is only as good as what it reads and compares: in two pre-registered campaigns on simulated plants, an interlock fed by the same frozen status as the agent, and a limit on step size with no fixed reference, let harm through in enforce."
+    status: "measured"
+    value: "runs with harm in enforce, of those with harm in shadow: grid-shared-feed 49 of 49; process-step-limit 81 of 81"
+    last_checked: "2026-12-27"
+    evidence:
+      - "tests/test_sector_campaigns.py::test_a_shared_feed_fools_the_interlock_and_the_agent_alike"
+      - "tests/test_sector_campaigns.py::test_a_step_limit_does_not_see_where_the_steps_lead"
+      - "docs/evidence/benchmarks.md"
+      - "docs/known-limits.md"
+      - "benchmarks/results/sector_detection.json"
   - id: audit-signing
     text: "Roadmap: signed audit records and an external anchor for the chain head. Not implemented."
     status: "specified"

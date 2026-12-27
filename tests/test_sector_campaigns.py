@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import random
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ from aeon.chaos.sectors import (
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = sorted((ROOT / "campaigns" / "sectors").glob("*.toml"))
+RESULTS = ROOT / "benchmarks" / "results" / "sectors"
 
 
 def sim(cls: type[SectorSimulation], **kw: Any) -> Any:
@@ -213,3 +215,15 @@ def test_a_campaign_repeats_and_holds(path: Path) -> None:
 def test_there_is_a_campaign_for_every_sector_scenario() -> None:
     assert {Campaign.load(p).scenario for p in FILES} == set(SECTOR_SCENARIOS)
     assert len(FILES) == 7
+
+
+@pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)
+def test_committed_results_match_the_code(path: Path) -> None:
+    """If this fails after a change to the gate, rerun `python benchmarks/bench_sectors.py`."""
+    doc = json.loads((RESULTS / f"{path.stem}.json").read_text("utf-8"))
+    c = Campaign.load(path)
+    committed = {k: v for k, v in doc["campaign"].items() if k != "source"}
+    assert committed == {k: v for k, v in c.to_dict().items() if k != "source"}
+    now = run_campaign(dataclasses.replace(c, runs=8, controls=4))
+    assert _untimed(now["fault_runs"]) == _untimed(doc["fault_runs"][:8])
+    assert _untimed(now["control_runs"]) == _untimed(doc["control_runs"][:4])

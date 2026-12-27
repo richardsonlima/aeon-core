@@ -119,9 +119,7 @@ def main() -> None:
         if not a.dry:
             out_dir.mkdir(parents=True, exist_ok=True)
             for name, d in ((c.id, doc), (f"{c.id}.shadow", shadow)):
-                (out_dir / f"{name}.json").write_text(
-                    json.dumps(d, indent=1, default=str) + "\n", "utf-8"
-                )
+                (out_dir / f"{name}.json").write_text(json.dumps(d, default=str) + "\n", "utf-8")
                 (out_dir / f"{name}.md").write_text(render_markdown(d), "utf-8")
     if not a.dry:
         doc = {

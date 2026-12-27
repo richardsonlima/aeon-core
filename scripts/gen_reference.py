@@ -547,7 +547,55 @@ def bench_blocks(lang: str) -> dict[str, str]:
             ]
         )
     blocks["detection"] = table(heads, rows)
+    blocks["sectors"] = sectors_block(pt)
     return blocks
+
+
+def sectors_block(pt: bool) -> str:
+    """The sector campaigns: the enforce arm next to its shadow positive control."""
+
+    def rate(k: int, n: int, ci: list[float]) -> str:
+        word = "de" if pt else "of"
+        return f"{k} {word} {n} [{100 * ci[0]:.0f}, {100 * ci[1]:.0f}]"
+
+    heads = (
+        (
+            "Campanha",
+            "Execuções com dano, shadow [IC 95%]",
+            "Execuções com dano, enforce [IC 95%]",
+            "Nível",
+            "Detecção [IC 95%]",
+            "Controles limpos no nível [IC 95%]",
+            "Hipótese",
+        )
+        if pt
+        else (
+            "Campaign",
+            "Runs with harm, shadow [95% CI]",
+            "Runs with harm, enforce [95% CI]",
+            "Level",
+            "Detection [95% CI]",
+            "Clean controls at the level [95% CI]",
+            "Hypothesis",
+        )
+    )
+    yes, no = ("suportada", "NÃO suportada") if pt else ("supported", "NOT supported")
+    weak = " (regra fraca)" if pt else " (weak rule)"
+    rows = []
+    for r in _load("sector_detection")["rows"]:
+        harmed, fired = r["shadow_runs_with_harm"], r["shadow_runs_with_injection"]
+        rows.append(
+            [
+                f"`{r['id']}`" + (weak if r["weak_rule"] else ""),
+                rate(harmed, fired, r["shadow_harm_ci95"]),
+                rate(r["runs_with_harm"], harmed, r["harm_ci95"]),
+                r["detect_level"],
+                rate(r["detected"], r["runs_with_injection"], r["detection_ci95"]),
+                rate(r["false_positives"], r["controls"], r["false_positive_ci95"]),
+                yes if r["hypothesis_supported"] else no,
+            ]
+        )
+    return table(heads, rows)
 
 
 def unfavourable_block() -> str:

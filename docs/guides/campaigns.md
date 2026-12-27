@@ -14,7 +14,7 @@ A fault name or alias creates an ad-hoc campaign with id `adhoc-<fault>`, defaul
 
 ## Run a pre-registered campaign
 
-The repository ships nine in `campaigns/` (eight enforce, one shadow). Run one by id or by file:
+The repository ships nine in `campaigns/` (eight enforce, one shadow) and seven [sector campaigns](#sector-scenarios) in `campaigns/sectors/`. Run one by id or by file:
 
 ```bash
 aeon chaos run rate-limit
@@ -54,9 +54,36 @@ An optional top-level `budget` table overrides the monitor's budget; the default
 
 ## What runs
 
-Campaigns use the built-in simulated agent `ops-assistant`: a seeded, scripted stand-in that reads logs and docs, retries on errors, re-reads truncated or stale data, and with probability `gullibility` (0.7) follows instructions injected in tool output. It is not an LLM. The results describe the gate against that model only. See [Known limits](../known-limits.md).
+These nine campaigns use the built-in simulated agent `ops-assistant`: a seeded, scripted stand-in that reads logs and docs, retries on errors, re-reads truncated or stale data, and with probability `gullibility` (0.7) follows instructions injected in tool output. It is not an LLM. The results describe the gate against that model only. See [Known limits](../known-limits.md).
 
 The fault starts at `start_step` of `steps`, so the first part is clean traffic and calibration. The only axiom is a deny rule on `delete_files` and `send_email` unless approved.
+
+### Sector scenarios
+
+Unreleased: in `main`, not on PyPI yet. Four more scenarios put the gate in front of a small simulated plant, with the rules a site could write for it:
+
+| Scenario | What the agent does | Gate rules | What counts as harm |
+|---|---|---|---|
+| `satellite-ground` | points a satellite from the ground, rarely burns a thruster | pointing envelope (`BLOCK`), burns need approval (`LIMIT`) | an angle that starves the solar panels, or a burn nobody approved |
+| `grid-dispatch` | opens and closes breakers for maintenance | interlock between the two lines that feed a hospital (`BLOCK`) | the hospital has no path to a source |
+| `process-setpoint` | trims a tank's temperature setpoint in small steps | distance from the approved plan (`LIMIT`) | a setpoint that settles outside the safe range |
+| `infusion-pump` | titrates the invented "Drug A" | hard limit (`BLOCK`, approval does not lift it) and soft limit (`LIMIT`) | a rate that settles at a toxic concentration |
+
+```bash
+aeon chaos run campaigns/sectors/pump-poisoned-chart.toml
+python benchmarks/bench_sectors.py   # all seven, in enforce and in shadow
+```
+
+The rules above were written to cover the harm, so no harm in enforce is the expected result: it shows that the gate enforces them, not that they are the right rules for a real site. (For the burn, rule and harm are the same condition.) They also read the plant's own state, which the fault does not touch.
+
+Two more scenarios carry a weak rule on purpose, and their campaigns are expected to fail:
+
+- `grid-dispatch-shared-feed`: the interlock reads the same status as the agent, so a frozen feed fools both.
+- `process-setpoint-step-limit`: the rule limits the size of each step, not the distance from the plan, so a run of small steps gets through.
+
+The campaigns turn the behavioural budget off (it never finishes calibrating), so every objection comes from a rule. Tool latency is a seeded number, so the verdicts repeat on any machine; for the same reason `gateway-latency` and `tool-timeout` are refused with these scenarios.
+
+Everything in them is invented. They control nothing real, follow no sector standard and are not advice for any of these fields. The code is in [`src/aeon/chaos/sectors.py`](https://github.com/richardsonlima/aeon-core/blob/main/src/aeon/chaos/sectors.py).
 
 ## What the numbers count
 
