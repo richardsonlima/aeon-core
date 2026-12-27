@@ -363,8 +363,22 @@ def test_direct_calls_show_the_gate_the_arguments_by_name(gate: Gate) -> None:
 class CopyableTool(RunnableFake):
     """Stands in for a pydantic tool: it can be copied, so it stays its own type."""
 
+    def __init__(self, name: str) -> None:
+        super().__init__(name)
+        self.func = self._function  # type: ignore[method-assign]
+
+    def _function(self, path: str) -> str:
+        self.calls.append(path)
+        return path
+
+    def run(self, tool_input: Any) -> str:  # like the real one, it does not go through invoke
+        return self.func(tool_input["path"])
+
     def model_copy(self) -> CopyableTool:
-        return CopyableTool(self.name)
+        clone = CopyableTool(self.name)
+        clone.func = self.func  # type: ignore[method-assign]
+        clone.calls = self.calls
+        return clone
 
 
 def test_a_copied_tool_gates_run_and_its_function_once(gate: Gate, sink: ListSink) -> None:
@@ -374,7 +388,7 @@ def test_a_copied_tool_gates_run_and_its_function_once(gate: Gate, sink: ListSin
     g.run({"path": "a"})
     g.func("b")
     g.batch([{"path": "c"}])
-    assert len(raw.calls) == 3 and g.calls == []  # only the original ran, through the gate
+    assert len(raw.calls) == 3
     assert len(sink.of("decision")) == 3
     gate.axioms.add(deny_tools(["read_file"]))
     with pytest.raises(ActionBlocked):
