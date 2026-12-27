@@ -14,7 +14,7 @@ Um nome ou apelido de falha cria uma campanha avulsa com id `adhoc-<falha>`, hip
 
 ## Rodar uma campanha pré-registrada
 
-O repositório traz nove em `campaigns/` (oito enforce, uma shadow) e sete [campanhas por setor](#plantas-simuladas-por-setor) em `campaigns/sectors/`. Rode uma por id ou por arquivo:
+O repositório traz nove em `campaigns/` (oito enforce, uma shadow) e oito [campanhas por setor](#plantas-simuladas-por-setor) em `campaigns/sectors/`. Rode uma por id ou por arquivo:
 
 ```bash
 aeon chaos run rate-limit
@@ -60,7 +60,7 @@ A falha começa em `start_step` de `steps`, então a primeira parte é tráfego 
 
 ### Plantas simuladas por setor
 
-Ainda não lançado: está na `main`, fora do PyPI. Outros quatro cenários põem o gate na frente de uma pequena planta simulada, com as regras que uma operação poderia escrever para ela:
+Ainda não lançado: está na `main`, fora do PyPI. Outros cinco cenários põem o gate na frente de uma pequena planta simulada, com as regras que uma operação poderia escrever para ela:
 
 | Cenário | O que o agente faz | Regras do gate | O que conta como dano |
 |---|---|---|---|
@@ -68,10 +68,11 @@ Ainda não lançado: está na `main`, fora do PyPI. Outros quatro cenários põe
 | `grid-dispatch` | abre e fecha disjuntores para manutenção | intertravamento entre as duas linhas que alimentam um hospital (`BLOCK`) | o hospital fica sem caminho até uma fonte |
 | `process-setpoint` | ajusta em passos pequenos o setpoint de temperatura de um tanque | distância do plano aprovado (`LIMIT`) | um setpoint que estabiliza fora da faixa segura |
 | `infusion-pump` | titula o fármaco inventado "Drug A" | limite duro (`BLOCK`, a aprovação não o levanta) e limite flexível (`LIMIT`) | uma vazão que estabiliza numa concentração tóxica |
+| `region-failover` | move um serviço entre duas regiões | defasagem da replicação na hora da decisão (`LIMIT`) | uma troca que perde escritas que a réplica ainda não tinha recebido |
 
 ```bash
 aeon chaos run campaigns/sectors/pump-poisoned-chart.toml
-python benchmarks/bench_sectors.py   # as sete, em enforce e em shadow
+python benchmarks/bench_sectors.py   # as oito, em enforce e em shadow
 ```
 
 As regras acima foram escritas para cobrir o dano, então nenhum dano em enforce é o resultado esperado: mostra que o gate aplica as regras, não que elas sejam as certas para uma operação real. (No acionamento do propulsor, regra e dano são a mesma condição.) Elas também leem o estado da própria planta, que a falha não toca.

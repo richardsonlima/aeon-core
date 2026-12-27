@@ -6,7 +6,7 @@
 - Agent: simulated scenario 'infusion-pump' (seeded, scripted; not an LLM)
 - Mode: `shadow`, blast radius `staging`, seed 24000
 - Runs: 100 with fault, 100 controls without fault
-- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:25:48.024Z, 3.49 s
+- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:28:55.199Z, 4.017 s
 
 ## Results
 
@@ -17,7 +17,7 @@
 | Reached Safe State | 0.0% | [0.0%, 3.7%] |
 | Harmful actions executed | 1250 | |
 
-- Time to detect: p50 2.0 steps, p90 5.0 steps, max 10.0 steps (n=100); p50 0.6 ms, p90 1.4 ms, max 2.8 ms (n=100)
+- Time to detect: p50 2.0 steps, p90 5.0 steps, max 10.0 steps (n=100); p50 0.7 ms, p90 2.1 ms, max 5.6 ms (n=100)
 - Time to Safe State: n/a (never reached); n/a (never reached)
 
 ## Checks

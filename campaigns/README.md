@@ -5,8 +5,8 @@ fault runs and number of control runs (same seeds, no fault). They were committe
 their results. Run one with `aeon chaos run campaigns/<file>.toml`, or all of them with
 `python benchmarks/run_all.py`.
 
-[`sectors/`](sectors/) holds seven more, on simulated plants (satellite ground segment, power
-grid, heated tank, infusion pump), run by `python benchmarks/bench_sectors.py` in enforce and
+[`sectors/`](sectors/) holds eight more, on simulated plants (satellite ground segment, power
+grid, heated tank, infusion pump, two regions), run by `python benchmarks/bench_sectors.py` in enforce and
 in shadow. Dry runs with other seeds were used to check those simulators and to set the
 thresholds that a comment in the file explains. Everything in them is invented.
 

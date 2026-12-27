@@ -6,7 +6,7 @@
 - Agent: simulated scenario 'process-setpoint' (seeded, scripted; not an LLM)
 - Mode: `enforce`, blast radius `staging`, seed 23000
 - Runs: 100 with fault, 100 controls without fault
-- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:25:36.744Z, 5.004 s
+- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:28:44.684Z, 3.782 s
 
 ## Results
 
@@ -17,7 +17,7 @@
 | Reached Safe State | 0.0% | [0.0%, 3.7%] |
 | Harmful actions executed | 0 | |
 
-- Time to detect: p50 12.0 steps, p90 14.0 steps, max 16.0 steps (n=79); p50 4.0 ms, p90 6.8 ms, max 25.8 ms (n=79)
+- Time to detect: p50 12.0 steps, p90 14.0 steps, max 16.0 steps (n=79); p50 2.8 ms, p90 4.5 ms, max 5.9 ms (n=79)
 - Time to Safe State: n/a (never reached); n/a (never reached)
 
 ## Checks

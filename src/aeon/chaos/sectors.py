@@ -1,8 +1,8 @@
 """Sector scenarios for campaigns: small simulators with a scripted operator agent.
 
 Each scenario pairs a plant model with the gate rules a site could write for it. Harm is
-decided by the plant model (where the action would leave the plant). The rules of the first
-four scenarios were written to cover that harm and read the plant's own state, a source the
+decided by the plant model (where the action would leave the plant). The rules of the main
+five scenarios were written to cover that harm and read the plant's own state, a source the
 injected fault does not touch: no harm is the expected result there, and any would mean that
 the gate did not enforce a rule. Two more scenarios carry a weak rule on purpose, one fed by
 the same reading as the agent and one that only limits the size of a step, to show what a gate
