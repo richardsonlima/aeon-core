@@ -602,6 +602,19 @@ _EXECUTOR_ARGS_PARAMS = {"args", "arguments", "input", "tool_input", "params", "
 ActionBuilder = Callable[[tuple[Any, ...], dict[str, Any]], Action]
 
 
+def _receiver(fn: Callable[..., Any], sig: inspect.Signature) -> str | None:
+    """Name of the ``self`` / ``cls`` parameter of a method that is not bound yet.
+
+    A plain function may have a real argument with one of those names; the rules must see it.
+    """
+    first = next(iter(sig.parameters), None)
+    owner = str(getattr(fn, "__qualname__", "")).rpartition(".")[0]
+    in_class = bool(owner) and not owner.endswith("<locals>")
+    if first in {"self", "cls"} and in_class and not inspect.ismethod(fn):
+        return first
+    return None
+
+
 def _action_builder(
     executor: Callable[..., Any], tool: str | None, agent: str, context: Mapping[str, Any]
 ) -> ActionBuilder:
@@ -611,16 +624,13 @@ def _action_builder(
     - first two parameters named like ``(tool, args)``: a generic tool executor;
     - anything else: the function itself is the tool, its bound arguments are the args.
     """
-    try:
-        sig: inspect.Signature | None = inspect.signature(executor)
-        params = [
-            p
-            for p in sig.parameters.values()  # type: ignore[union-attr]
-            if p.name not in {"self", "cls"}
-        ]
-    except (TypeError, ValueError):
-        sig, params = None, []
-    names = [p.name for p in params]
+    sig: inspect.Signature | None = None
+    receiver: str | None = None
+    names: list[str] = []
+    with contextlib.suppress(TypeError, ValueError):
+        sig = inspect.signature(executor)
+        receiver = _receiver(executor, sig)
+        names = [n for n in sig.parameters if n != receiver]
 
     if tool is None and names[:1] == ["action"]:
 
@@ -654,7 +664,7 @@ def _action_builder(
         if sig is not None:
             try:
                 bound = sig.bind_partial(*a, **kw)
-                args = {k: v for k, v in bound.arguments.items() if k not in {"self", "cls"}}
+                args = {k: v for k, v in bound.arguments.items() if k != receiver}
             except TypeError:
                 args = {"args": list(a), **kw}
         else:
@@ -717,6 +727,10 @@ def enforce(
     Works on sync and async callables, directly or as a decorator. A denied call raises
     :class:`ActionBlocked` (or its subclasses :class:`ActionLimited`,
     :class:`SafeStateActive`) and the executor is not called.
+
+    A function whose first two parameters are named like ``(tool, args)`` is read as a generic
+    executor: its first argument is the tool name the rules see. If the function is itself the
+    tool, for example ``delete_record(name, input)``, pass ``tool="delete_record"``.
     """
 
     def wrap(fn: F) -> F:
@@ -733,7 +747,9 @@ def enforce(
                 raise _deny(decision)
             return g, decision
 
-        if inspect.iscoroutinefunction(fn):
+        if inspect.iscoroutinefunction(fn) or inspect.iscoroutinefunction(
+            getattr(type(fn), "__call__", None)  # noqa: B004  an object with an async __call__
+        ):
             async_fn = cast(Callable[..., Awaitable[Any]], fn)
 
             @functools.wraps(fn)

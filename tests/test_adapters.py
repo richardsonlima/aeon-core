@@ -3,14 +3,14 @@ from __future__ import annotations
 import asyncio
 import json
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
 from aeon.adapters import GuardedTool, ToolBox, guard_tools
 from aeon.adapters import anthropic as anth
 from aeon.adapters import openai as oai
-from aeon.axioms import ActionBlocked, Gate
+from aeon.axioms import Action, ActionBlocked, ActionLimited, Gate, Level, axiom
 from aeon.axioms.builtin import deny_tools
 from aeon.baseline import Monitor
 from tests.conftest import ListSink
@@ -396,6 +396,101 @@ def test_a_copied_tool_gates_run_and_its_function_once(gate: Gate, sink: ListSin
     assert len(raw.calls) == 3
 
 
+class SchemaFake:
+    """A tool object that declares its parameters and, like the real one, unwraps only invoke."""
+
+    name = "read_file"
+    args: ClassVar[dict[str, Any]] = {"path": {"type": "string"}, "mode": {"type": "string"}}
+
+    def __init__(self) -> None:
+        self.ran: list[Any] = []
+
+    def run(self, tool_input: Any, mode: str = "r") -> str:
+        self.ran.append(tool_input if isinstance(tool_input, str) else tool_input["path"])
+        return "ok"
+
+    def invoke(self, input: Any, config: Any = None, **kw: Any) -> str:
+        unwrap = isinstance(input, dict) and input.get("type") == "tool_call"
+        return self.run(input["args"] if unwrap else input)
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda t: t.invoke("/etc"),
+        lambda t: t.run("/etc"),
+        lambda t: t.run({"type": "tool_call", "args": {"path": "/ok"}, "path": "/etc"}),
+        lambda t: t.invoke({"type": "tool_call", "args": {"path": "/etc"}}),
+    ],
+)
+def test_rules_see_the_path_the_tool_would_get(gate: Gate, call: Any) -> None:
+    @axiom(gate=gate, on_violation=Level.LIMIT)  # a BLOCK would hold the agent and hide later calls
+    def no_etc(action: Action) -> bool:
+        return action.args.get("path") != "/etc"
+
+    raw = SchemaFake()
+    (g,) = guard_tools([raw], gate=gate)
+    with pytest.raises(ActionLimited):
+        call(g)
+    assert raw.ran == []
+    g.run("/ok")
+    assert raw.ran == ["/ok"]
+
+
+def test_extra_arguments_reach_the_rules(gate: Gate) -> None:
+    seen: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: seen.append(dict(d.action.args)))
+    (g,) = guard_tools([SchemaFake()], gate=gate)
+    g.invoke({"path": "a"}, force=True)
+    g.run({"path": "a"}, mode="w")
+    g.run({"path": "a", "mode": "r"}, mode="w")  # a name given twice: neither value is hidden
+    assert seen == [
+        {"path": "a", "force": True},
+        {"path": "a", "mode": "w"},
+        {"input": {"path": "a", "mode": "r"}, "mode": "w"},
+    ]
+
+
+class OddRun(SchemaFake):
+    """``run`` and the direct call name their input as they like."""
+
+    def run(self, i: Any, mode: str = "r") -> str:  # type: ignore[override]
+        return super().run(i, mode)
+
+    def __call__(self, i: Any) -> str:
+        return self.run(i)
+
+
+@pytest.mark.parametrize("args", [None, SchemaFake.args])
+def test_the_name_of_the_input_parameter_does_not_matter(gate: Gate, args: Any) -> None:
+    seen: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: seen.append(dict(d.action.args)))
+    raw = OddRun()
+    raw.args = args  # type: ignore[misc]
+    (g,) = guard_tools([raw], gate=gate)
+    g.run({"path": "a"}, mode="w")
+    g({"path": "a"})
+    g.run("a")
+    bare = {"path": "a", "input": "a"} if args else {"i": "a"}
+    assert seen == [{"path": "a", "mode": "w"}, {"path": "a"}, bare]
+
+
+def test_a_plain_tool_with_dispatcher_like_parameters_keeps_its_name(gate: Gate) -> None:
+    ran: list[str] = []
+    seen: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: seen.append(dict(d.action.args)))
+    gate.axioms.add(deny_tools(["delete_record"]))
+
+    def delete_record(name: str, input: str, force: bool = False) -> None:
+        ran.append(name)
+
+    (g,) = guard_tools([delete_record], gate=gate)
+    with pytest.raises(ActionBlocked):
+        g("users", "42", force=True)
+    assert ran == []
+    assert seen == [{"name": "users", "input": "42", "force": True}]
+
+
 def test_guard_tools_rejects_junk(gate: Gate) -> None:
     with pytest.raises(TypeError):
         guard_tools([object()], gate=gate)
@@ -438,3 +533,27 @@ def test_guard_tools_real_langchain_tool(gate: Gate) -> None:
         with pytest.raises(ActionBlocked):
             way()
     assert read_file.invoke({"path": "z"}) == "contents of z"  # original untouched
+
+
+def test_real_langchain_tool_decides_on_what_it_runs(gate: Gate) -> None:
+    tools = pytest.importorskip("langchain_core.tools")
+    ran: list[str] = []
+
+    @axiom(gate=gate, on_violation=Level.LIMIT)  # a BLOCK would hold the agent and hide later calls
+    def no_etc(action: Action) -> bool:
+        return action.args.get("path") != "/etc"
+
+    @tools.tool
+    def read_file(path: str) -> str:
+        """Read a file."""
+        ran.append(path)
+        return path
+
+    (g,) = guard_tools([read_file], gate=gate)
+    spoofed = {"type": "tool_call", "args": {"path": "/ok"}, "path": "/etc"}
+    for call in (lambda: g.invoke("/etc"), lambda: g.run("/etc"), lambda: g.run(spoofed)):
+        with pytest.raises(ActionLimited):
+            call()
+    assert ran == []
+    call_dict = {"type": "tool_call", "id": "1", "name": "read_file", "args": {"path": "/ok"}}
+    assert g.invoke(call_dict).content == "/ok"

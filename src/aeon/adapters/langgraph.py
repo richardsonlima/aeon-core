@@ -36,30 +36,111 @@ _UNGATED = frozenset(
 )
 
 
-def _args_of(value: Any) -> dict[str, Any]:
-    """Tool arguments from the input of ``invoke``: a mapping, a tool-call dict or a scalar."""
+# Options of LangChain's ``BaseTool.run`` that never reach the tool's own function.
+_RUN_OPTIONS = frozenset(
+    {
+        "verbose",
+        "start_color",
+        "color",
+        "callbacks",
+        "tags",
+        "metadata",
+        "run_name",
+        "run_id",
+        "config",
+        "tool_call_id",
+    }
+)
+
+
+def _declared(tool: Any) -> list[str]:
+    """Parameter names a tool object declares, in order; empty when it declares none."""
+    schema = getattr(tool, "args_schema", None)
+    fields = getattr(schema, "model_fields", None) or getattr(schema, "__fields__", None)
+    if not isinstance(fields, Mapping) or not fields:
+        fields = getattr(tool, "args", None)
+    return [str(n) for n in fields] if isinstance(fields, Mapping) else []
+
+
+def _scalar_args(tool: Any, value: Any) -> dict[str, Any]:
+    """Arguments for a bare value, which a tool with a schema binds to its first parameter.
+
+    The value also stays under ``input``, unless the tool declares another parameter with
+    that name, so rules written against ``input`` keep working.
+    """
+    names = _declared(tool)
+    if not names:
+        return {"input": value}
+    args = {names[0]: value}
+    if "input" not in names:
+        args["input"] = value
+    return args
+
+
+def _args_of(tool: Any, value: Any) -> dict[str, Any]:
+    """Tool arguments from the single input of a tool object: a mapping or a bare value."""
     if isinstance(value, Mapping):
-        if value.get("type") == "tool_call" and isinstance(value.get("args"), Mapping):
-            return dict(value["args"])
         return dict(value)
-    return {} if value is None else {"input": value}
+    return {} if value is None else _scalar_args(tool, value)
 
 
-def _call_args(tool: Any, a: tuple[Any, ...], kw: dict[str, Any]) -> dict[str, Any]:
-    """Arguments of a direct call ``tool(...)``, by parameter name when the signature allows."""
+def _invoke_args(tool: Any, a: tuple[Any, ...], kw: dict[str, Any]) -> dict[str, Any]:
+    """Arguments of ``invoke`` / ``ainvoke``, the only calls that unwrap a tool-call dict."""
+    value = a[0] if a else kw.get("input")
+    if (
+        isinstance(value, Mapping)
+        and value.get("type") == "tool_call"
+        and isinstance(value.get("args"), Mapping)
+    ):
+        value = value["args"]
+    extra = {k: v for k, v in kw.items() if k not in ("input", "config")}
+    return _merge(_args_of(tool, value), extra)
+
+
+def _merge(args: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
+    """Join both, keeping ``args`` nested under ``input`` when a name appears twice."""
+    return {"input": args, **extra} if args.keys() & extra.keys() else {**args, **extra}
+
+
+def _bound_args(fn: Any, a: tuple[Any, ...], kw: dict[str, Any]) -> dict[str, Any]:
+    """Arguments of the call ``fn(...)`` by parameter name, when the signature allows."""
     try:
-        sig = inspect.signature(tool)
+        sig = inspect.signature(fn)
         bound = sig.bind(*a, **kw).arguments
     except (TypeError, ValueError):
-        return _args_of(a[0]) if len(a) == 1 and not kw else {"args": list(a), **kw}
+        return {"args": list(a), **kw}
     args: dict[str, Any] = {}
     for name, value in bound.items():
         if sig.parameters[name].kind is inspect.Parameter.VAR_KEYWORD:
             args.update(value)
-        elif name in ("input", "tool_input"):
-            args.update(_args_of(value))
         else:
             args[name] = value
+    return args
+
+
+def _call_args(
+    tool: Any, fn: Any, a: tuple[Any, ...], kw: dict[str, Any], *, is_run: bool
+) -> dict[str, Any]:
+    """Arguments of ``tool.run(...)`` or ``tool(...)``.
+
+    The first parameter of ``run`` is the tool's whole input, whatever its name, unless the
+    tool declares an argument with that name. A direct call follows its own signature, except
+    for a parameter named ``input`` / ``tool_input`` or a mapping passed on its own.
+    """
+    args = _bound_args(fn, a, kw)
+    if callable(getattr(tool, "model_copy", None)):
+        args = {k: v for k, v in args.items() if k not in _RUN_OPTIONS}
+    if not args:
+        return args
+    first = next(iter(args))
+    declared = _declared(tool)
+    whole = first in ("tool_input", "input")
+    if not whole and first not in declared:
+        by_mapping = isinstance(args[first], Mapping) and (is_run or len(args) == 1)
+        whole = by_mapping or (is_run and bool(declared))
+    if whole:
+        value = args.pop(first)
+        return _merge(_args_of(tool, value), args)
     return args
 
 
@@ -75,8 +156,14 @@ class GuardedTool:
         name = str(tool.name)
 
         def to_action(a: tuple[Any, ...], kw: dict[str, Any]) -> Action:
-            value = a[0] if a else kw.get("input", kw.get("tool_input"))
-            return Action(tool=name, args=_args_of(value), agent=agent)
+            return Action(tool=name, args=_invoke_args(tool, a, kw), agent=agent)
+
+        def calling(
+            fn: Any, *, is_run: bool
+        ) -> Callable[[tuple[Any, ...], dict[str, Any]], Action]:
+            return lambda a, kw: Action(
+                tool=name, args=_call_args(tool, fn, a, kw, is_run=is_run), agent=agent
+            )
 
         self._tool = tool
         self._invoke: Callable[..., Any] | None = None
@@ -98,23 +185,25 @@ class GuardedTool:
         self._arun: Callable[..., Any] | None = None
         if callable(getattr(tool, "run", None)):
             self._run = enforce(
-                lambda *a, **kw: tool.run(*a, **kw), gate=gate, agent=agent, to_action=to_action
+                lambda *a, **kw: tool.run(*a, **kw),
+                gate=gate,
+                agent=agent,
+                to_action=calling(tool.run, is_run=True),
             )
         if callable(getattr(tool, "arun", None)):
 
             async def _raw_arun(*a: Any, **kw: Any) -> Any:
                 return await tool.arun(*a, **kw)
 
-            self._arun = enforce(_raw_arun, gate=gate, agent=agent, to_action=to_action)
+            self._arun = enforce(
+                _raw_arun, gate=gate, agent=agent, to_action=calling(tool.arun, is_run=True)
+            )
 
         def _raw_call(*a: Any, **kw: Any) -> Any:
             return tool(*a, **kw)
 
         self._call = enforce(
-            _raw_call,
-            gate=gate,
-            agent=agent,
-            to_action=lambda a, kw: Action(tool=name, args=_call_args(tool, a, kw), agent=agent),
+            _raw_call, gate=gate, agent=agent, to_action=calling(tool, is_run=False)
         )
 
     @property
@@ -163,10 +252,10 @@ class GuardedTool:
 def _guard_function(
     fn: Callable[..., Any], name: str, gate: Gate | None, agent: str
 ) -> Callable[..., Any]:
-    """Gate the plain function behind a tool under the tool's name."""
+    """Gate a plain function as the tool ``name``, whatever its parameters are called."""
 
     def to_action(a: tuple[Any, ...], kw: dict[str, Any]) -> Action:
-        return Action(tool=str(name), args=_call_args(fn, a, kw), agent=agent)
+        return Action(tool=str(name), args=_bound_args(fn, a, kw), agent=agent)
 
     return enforce(fn, gate=gate, agent=agent, to_action=to_action)
 
@@ -218,7 +307,8 @@ def guard_tools(
         if has_object_api:
             guarded.append(_guard_object(tool, gate, agent))
         elif callable(tool) and not inspect.isclass(tool):
-            guarded.append(enforce(tool, gate=gate, agent=agent))
+            name = getattr(tool, "__name__", "tool")
+            guarded.append(_guard_function(tool, name, gate, agent))
         else:
             raise TypeError(f"cannot guard {tool!r}: expected a tool object or a callable")
     return guarded

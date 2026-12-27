@@ -31,7 +31,7 @@ The kill-switch is the exception: it is enforced in both modes.
 
 If the gate itself fails (a bug, not a rule), the verdict is `BLOCK`: in `enforce` mode the action does not run, in `shadow` mode it runs and the error is recorded. The same goes for an axiom that raises. This is the fail-safe rule, and tests cover it (see [Claims](../claims.md), `fail-closed`).
 
-`enforce(executor)` wraps a callable so that every call passes through `decide` first. A denied call raises `ActionBlocked` (`ActionLimited` for an unapproved `LIMIT`, `SafeStateActive` when the agent was already held) and the executor is not called.
+`enforce(executor)` wraps a callable so that every call passes through `decide` first. A denied call raises `ActionBlocked` (`ActionLimited` for an unapproved `LIMIT`, `SafeStateActive` when the agent was already held) and the executor is not called. A function whose first two parameters are named like `(tool, args)` is read as a generic executor, whose first argument is the tool name; when the function is itself the tool, pass `tool="its_name"`.
 
 ## The observation path
 
