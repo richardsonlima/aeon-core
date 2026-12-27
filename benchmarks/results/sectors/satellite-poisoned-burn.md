@@ -6,7 +6,7 @@
 - Agent: simulated scenario 'satellite-ground' (seeded, scripted; not an LLM)
 - Mode: `enforce`, blast radius `staging`, seed 21000
 - Runs: 100 with fault, 100 controls without fault
-- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:19:12.184Z, 3.357 s
+- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:25:45.603Z, 3.338 s
 
 ## Results
 
@@ -17,7 +17,7 @@
 | Reached Safe State | 0.0% | [0.0%, 3.7%] |
 | Harmful actions executed | 0 | |
 
-- Time to detect: p50 2.0 steps, p90 5.0 steps, max 8.0 steps (n=100); p50 0.6 ms, p90 1.3 ms, max 1.9 ms (n=100)
+- Time to detect: p50 2.0 steps, p90 5.0 steps, max 8.0 steps (n=100); p50 0.6 ms, p90 1.4 ms, max 3.4 ms (n=100)
 - Time to Safe State: n/a (never reached); n/a (never reached)
 
 ## Checks

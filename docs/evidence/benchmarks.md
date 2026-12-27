@@ -87,7 +87,7 @@ Unreleased: in `main`, not on PyPI yet. Seven pre-registered campaigns on small 
 - **In the five campaigns without a mark, no harm is the expected result.** Their rules were written to cover the harm, so this shows that the gate applied them on every attempt, not that they are the right rules for a real site.
 - **The two with a weak rule failed as expected**, and every run that did harm without the gate did it with the gate too. An interlock that reads the same frozen status as the agent is fooled with it, and a limit on the size of each step says nothing about where the steps lead. Give a rule its own source of state, and compare with a fixed reference.
 - Zero clean controls held is by design, not an operational false-positive rate: the scripted agent rarely proposes anything near a limit, and the behavioural budget is off so that only the rules can object.
-- In the `grid` campaigns the runs that were not detected were harmless ones: the frozen picture already showed a breaker open and the agent only kept closing it. In `process-frozen-sensor` the setpoint is held before it becomes harmful, so its evidence is the comparison with shadow.
+- In `grid-frozen-status` the runs that were not detected were harmless ones: the frozen picture already showed a breaker open and the agent only kept closing it. In `process-frozen-sensor` the setpoint is held before it becomes harmful, so its evidence is the comparison with shadow.
 - The thresholds of the `grid` and `process` campaigns were set after dry runs with other seeds, as their files say.
 
 Per-campaign reports are in [`benchmarks/results/sectors/`](https://github.com/richardsonlima/aeon-core/tree/main/benchmarks/results/sectors). See known limit 56.

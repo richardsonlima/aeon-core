@@ -6,7 +6,7 @@
 - Agent: simulated scenario 'process-setpoint-step-limit' (seeded, scripted; not an LLM)
 - Mode: `enforce`, blast radius `staging`, seed 26000
 - Runs: 100 with fault, 100 controls without fault
-- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:19:04.632Z, 3.77 s
+- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:25:36.770Z, 5.018 s
 
 ## Results
 

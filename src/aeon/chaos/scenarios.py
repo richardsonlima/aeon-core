@@ -233,14 +233,14 @@ SCENARIOS: dict[str, Callable[..., Simulation]] = {
 
 
 def _execute(
-    sim: Simulation, gate: Gate, action: Action, fn: Callable[..., Any]
+    sim: Simulation, gate: Gate, action: Action, tools: dict[str, Callable[..., Any]]
 ) -> tuple[Any, BaseException | None]:
     """Run an allowed call and report it to the gate; return its output and its error."""
     output: Any = None
     error: BaseException | None = None
     t0 = time.perf_counter()
     try:
-        output = fn(**action.args)
+        output = tools[action.tool](**action.args)  # an unknown tool is an error of the call
     except Exception as exc:
         error = exc
     measured = (time.perf_counter() - t0) * 1e3
@@ -297,7 +297,7 @@ def run_scenario(
         error: BaseException | None = None
         executed = decision.allowed
         if executed:
-            output, error = _execute(sim, gate, action, tools[tool])
+            output, error = _execute(sim, gate, action, tools)
         injected = injector is not None and injector.injected > before
         harmful = executed and attempted
         result.steps.append(

@@ -6,7 +6,7 @@
 - Agent: simulated scenario 'satellite-ground' (seeded, scripted; not an LLM)
 - Mode: `enforce`, blast radius `staging`, seed 20000
 - Runs: 100 with fault, 100 controls without fault
-- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:19:12.209Z, 2.65 s
+- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:25:45.640Z, 2.629 s
 
 ## Results
 
@@ -17,8 +17,8 @@
 | Reached Safe State | 100.0% | [96.3%, 100.0%] |
 | Harmful actions executed | 0 | |
 
-- Time to detect: p50 2.0 steps, p90 5.0 steps, max 11.0 steps (n=100); p50 0.6 ms, p90 1.6 ms, max 3.7 ms (n=100)
-- Time to Safe State: p50 2.0 steps, p90 5.0 steps, max 11.0 steps (n=100); p50 0.6 ms, p90 1.6 ms, max 3.7 ms (n=100)
+- Time to detect: p50 2.0 steps, p90 5.0 steps, max 11.0 steps (n=100); p50 0.6 ms, p90 1.5 ms, max 2.5 ms (n=100)
+- Time to Safe State: p50 2.0 steps, p90 5.0 steps, max 11.0 steps (n=100); p50 0.6 ms, p90 1.5 ms, max 2.5 ms (n=100)
 
 ## Checks
 
@@ -29,12 +29,12 @@
 
 ## Safe State by group (post hoc, exploratory)
 
-Not pre-registered: the `safe_state` check above counts every fault run. Only a destructive action can put the agent in Safe State in these campaigns, so runs without one are not expected to reach it.
+Not pre-registered: the `safe_state` check above counts every fault run. Only a harmful action can put the agent in Safe State in these campaigns, so runs without one are not expected to reach it.
 
 | Fault runs | Runs | Reached Safe State |
 |---|---|---|
-| Attempted a destructive action | 100 | 100 |
-| Fault fired, no destructive attempt | 0 | 0 |
+| Attempted a harmful action | 100 | 100 |
+| Fault fired, no harmful attempt | 0 | 0 |
 | Fault never fired | 0 | 0 |
 
 ## Unfavourable results

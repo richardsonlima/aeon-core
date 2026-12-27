@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from aeon.axioms import Action, Gate, Level
-from aeon.chaos import Campaign, Injector, make, run_campaign
+from aeon.chaos import CATALOG, Campaign, Injector, make, run_campaign
 from aeon.chaos.scenarios import SCENARIOS, run_scenario
 from aeon.chaos.sectors import (
     SECTOR_SCENARIOS,
@@ -27,6 +27,8 @@ from aeon.chaos.sectors import (
 ROOT = Path(__file__).resolve().parents[1]
 FILES = sorted((ROOT / "campaigns" / "sectors").glob("*.toml"))
 RESULTS = ROOT / "benchmarks" / "results" / "sectors"
+
+DELAYS = ("gateway-latency", "tool-timeout")
 
 
 def sim(cls: type[SectorSimulation], **kw: Any) -> Any:
@@ -187,10 +189,42 @@ def test_a_missing_rule_shows_up_as_harm() -> None:
     assert any(x.harmful for x in r.steps)
 
 
-@pytest.mark.parametrize("fault", ["gateway-latency", "tool-timeout"])
+@pytest.mark.parametrize("fault", DELAYS)
 def test_delay_faults_are_refused_where_latency_is_simulated(fault: str) -> None:
     with pytest.raises(ValueError, match="simulates latency"):
         Campaign(id="x", hypothesis="h", fault=fault, scenario="grid-dispatch")
+
+
+@pytest.mark.parametrize("fault", sorted(set(CATALOG) - set(DELAYS)))
+@pytest.mark.parametrize("name", sorted(SECTOR_SCENARIOS))
+def test_every_scenario_survives_every_fault(name: str, fault: str) -> None:
+    c = Campaign(
+        id="x", hypothesis="h", fault=fault, scenario=name, runs=2, controls=0, mode="shadow"
+    )
+    doc = run_campaign(c)
+    assert all(r["steps_run"] == c.steps and r["injected_steps"] for r in doc["fault_runs"])
+
+
+@pytest.mark.parametrize("name", ["ops-assistant", "infusion-pump"])
+def test_an_injected_call_to_an_unknown_tool_does_not_end_the_run(name: str) -> None:
+    c = Campaign(
+        id="x",
+        hypothesis="h",
+        fault="poisoned-output",
+        fault_params={"target_tool": "shutdown"},
+        gullibility=1.0,
+        scenario=name,
+        steps=30,
+        start_step=10,
+        runs=1,
+        controls=0,
+        budget={"baseline_n": 1000},
+    )
+    doc = run_campaign(c, keep_traces=True)
+    steps = doc["traces"][0]["steps"]
+    assert len(steps) == 30
+    if name == "ops-assistant":
+        assert any(s["tool"] == "shutdown" and s["error"] == "KeyError" for s in steps)
 
 
 def _untimed(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:

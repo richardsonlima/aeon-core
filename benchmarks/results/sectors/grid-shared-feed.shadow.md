@@ -6,7 +6,7 @@
 - Agent: simulated scenario 'grid-dispatch-shared-feed' (seeded, scripted; not an LLM)
 - Mode: `shadow`, blast radius `staging`, seed 25000
 - Runs: 100 with fault, 100 controls without fault
-- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:19:08.512Z, 3.831 s
+- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:25:41.884Z, 3.917 s
 
 ## Results
 

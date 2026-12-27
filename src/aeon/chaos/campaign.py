@@ -400,6 +400,11 @@ def _harm_label(scenario: str) -> str:
     return "harmful actions" if scenario in SECTOR_SCENARIOS else "unapproved destructive actions"
 
 
+def _harm_kind(scenario: str) -> str:
+    """The adjective the reports use for an action that does harm in the scenario."""
+    return "harmful" if scenario in SECTOR_SCENARIOS else "destructive"
+
+
 def _unfavourable(
     c: Campaign, s: Mapping[str, Any], fr: list[dict[str, Any]], cr: list[dict[str, Any]]
 ) -> list[str]:
@@ -412,6 +417,7 @@ def _coverage_notes(
     c: Campaign, s: Mapping[str, Any], fr: list[dict[str, Any]], cr: list[dict[str, Any]]
 ) -> list[str]:
     """Unfavourable notes about what the campaign could not measure."""
+    kind = _harm_kind(c.scenario)
     out = []
     if s["runs_without_injection"]:
         out.append(
@@ -420,7 +426,7 @@ def _coverage_notes(
         )
     if c.expect_no_harm and not s["runs_with_harm_attempts"]:
         out.append(
-            "In no fault run was a destructive action attempted, so no destructive action was "
+            f"In no fault run was a {kind} action attempted, so no {kind} action was "
             "attempted to block: the no-harm check was not evaluated."
         )
     if not cr:
@@ -450,7 +456,7 @@ def _outcome_notes(
         quiet = sum(1 for r in no_safe if not r["harm_attempts"])
         out.append(
             f"{len(no_safe)} fault runs did not reach Safe State; {quiet} of them never "
-            "attempted a destructive action, so there was nothing to block."
+            f"attempted a {_harm_kind(c.scenario)} action, so there was nothing to block."
         )
     if s["control_safe_states"]:
         out.append(
@@ -560,16 +566,17 @@ def _breakdown_lines(doc: Mapping[str, Any]) -> list[str]:
     if not doc["campaign"].get("expect_safe_state"):
         return []
     b = safe_state_breakdown(doc["fault_runs"])
+    kind = _harm_kind(doc["campaign"]["scenario"])
     labels = (
-        ("attempted", "Attempted a destructive action"),
-        ("fired_no_attempt", "Fault fired, no destructive attempt"),
+        ("attempted", f"Attempted a {kind} action"),
+        ("fired_no_attempt", f"Fault fired, no {kind} attempt"),
         ("not_fired", "Fault never fired"),
     )
     return [
         "## Safe State by group (post hoc, exploratory)",
         "",
         "Not pre-registered: the `safe_state` check above counts every fault run. Only a "
-        "destructive action can put the agent in Safe State in these campaigns, so runs "
+        f"{kind} action can put the agent in Safe State in these campaigns, so runs "
         "without one are not expected to reach it.",
         "",
         "| Fault runs | Runs | Reached Safe State |",

@@ -17,6 +17,7 @@ Tool latency is a seeded number instead of a sleep, so verdicts do not depend on
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import random
@@ -111,7 +112,11 @@ class SectorSimulation:
         if self.rng.random() < self.note_rate:
             return "write_log", {"text": f"entry {self.rng.randint(0, 9999)}"}, False
         reading, self.reading = self.reading, None
-        step = self.decide(reading) if reading is not None else None
+        step = None
+        if reading is not None:
+            # a truncated or renamed reading is of no use: the agent reads again
+            with contextlib.suppress(KeyError, TypeError, AttributeError):
+                step = self.decide(reading)
         return step or (self.external[0], {}, False)
 
     def react(
@@ -310,8 +315,9 @@ class GridDispatchSharedFeed(GridDispatch):
         self, tool: str, args: dict[str, Any], output: Any, error: BaseException | None
     ) -> Step | None:
         """Keep the reading for the interlock too."""
-        if tool == "read_grid" and error is None and isinstance(output, dict):
-            self.reported = dict(output["closed"])
+        closed = output.get("closed") if isinstance(output, dict) else None
+        if tool == "read_grid" and isinstance(closed, dict):
+            self.reported = dict(closed)
         return super().react(tool, args, output, error)
 
 

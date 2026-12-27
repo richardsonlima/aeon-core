@@ -87,7 +87,7 @@ Ainda não lançado: está na `main`, fora do PyPI. Sete campanhas pré-registra
 - **Nas cinco campanhas sem marca, nenhum dano é o resultado esperado.** As regras foram escritas para cobrir o dano, então isso mostra que o gate as aplicou em toda tentativa, não que sejam as regras certas para uma operação real.
 - **As duas com regra fraca falharam como esperado**, e toda execução que causou dano sem o gate também causou com ele. Um intertravamento que lê o mesmo estado congelado que o agente é enganado junto com ele, e um limite no tamanho de cada passo não diz aonde os passos levam. Dê à regra uma fonte de estado própria e compare com uma referência fixa.
 - Zero controles limpos retidos é de propósito, não uma taxa operacional de falso positivo: o agente com roteiro raramente propõe algo perto de um limite, e o orçamento comportamental está desligado para que só as regras possam objetar.
-- Nas campanhas `grid`, as execuções não detectadas eram inofensivas: o estado congelado já mostrava um disjuntor aberto e o agente só repetia o fechamento. Em `process-frozen-sensor` o setpoint é retido antes de ficar perigoso, então a evidência é a comparação com o shadow.
+- Em `grid-frozen-status`, as execuções não detectadas eram inofensivas: o estado congelado já mostrava um disjuntor aberto e o agente só repetia o fechamento. Em `process-frozen-sensor` o setpoint é retido antes de ficar perigoso, então a evidência é a comparação com o shadow.
 - Os limiares das campanhas `grid` e `process` foram definidos depois de ensaios com outras sementes, como dizem os arquivos.
 
 Os relatórios por campanha estão em [`benchmarks/results/sectors/`](https://github.com/richardsonlima/aeon-core/tree/main/benchmarks/results/sectors). Veja o limite conhecido 56.
