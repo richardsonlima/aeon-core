@@ -14,9 +14,9 @@ Você envolve a função pela qual o agente executa ferramentas. Antes de cada c
 
 | Implementado e testado | Não construído |
 |---|---|
-| Gate, axiomas, níveis de autonomia, Safe State, kill-switch, modo shadow | Registros de auditoria assinados e âncora externa para a cadeia |
-| Log de auditoria encadeado por hash (JSONL, SQLite) e `aeon audit verify` | Backend de auditoria Postgres |
-| Baseline de comportamento, score de desvio, CUSUM e envelope | Dados de campo, e uma taxa medida de qualquer coisa num LLM real |
+| Gate, axiomas, níveis de autonomia, Safe State, kill-switch, modo shadow | Registros de auditoria assinados com chave assimétrica |
+| Log de auditoria encadeado por hash (JSONL, SQLite), selado com chave se você fornecer uma, com âncoras guardadas fora dele; `aeon audit verify` | Backend de auditoria Postgres |
+| Baseline de comportamento, score de desvio, CUSUM e envelope | Dados de implantações reais; os testes em modelos reais são poucos e pequenos |
 | Oito falhas com guarda de raio de impacto, campanhas pré-registradas | Escritores de auditoria em vários processos |
 | Adaptadores para Python simples, OpenAI, Anthropic e LangGraph (duck typing) | Certificação de qualquer tipo (IEC 61508, DO-178C e semelhantes são só inspiração e roteiro) |
 | Runtime HTTP local, painel de controle, servidores MCP para o gate e para a documentação | Uma imagem de contêiner publicada |
