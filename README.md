@@ -14,9 +14,9 @@ You wrap the function through which your agent runs tools. Before each call, a s
 
 | Implemented and tested | Not built |
 |---|---|
-| Gate, axioms, autonomy levels, Safe State, kill-switch, shadow mode | Signed audit records and an external anchor for the chain |
-| Hash-chained audit log (JSONL, SQLite) and `aeon audit verify` | A Postgres audit backend |
-| Behavioural baseline, deviation score, CUSUM and envelope | Field data, and a measured rate of anything on a real LLM |
+| Gate, axioms, autonomy levels, Safe State, kill-switch, shadow mode | Audit records signed with an asymmetric key |
+| Hash-chained audit log (JSONL, SQLite), sealed with a key if you give it one, with anchors kept outside it; `aeon audit verify` | A Postgres audit backend |
+| Behavioural baseline, deviation score, CUSUM and envelope | Data from real deployments; tests on real models are few and small |
 | Eight faults with a blast-radius guard, pre-registered campaigns | Multi-process audit writers |
 | Adapters for plain Python, OpenAI, Anthropic and LangGraph (duck-typed) | Certification of any kind (IEC 61508, DO-178C and similar are inspiration and roadmap only) |
 | Local HTTP runtime, control plane UI, MCP servers for the gate and the docs | A published container image |

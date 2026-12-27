@@ -1,12 +1,12 @@
 # Æon Core
 
-> Æon is a free, open-source Python runtime (Apache-2.0) that gates the actions of LLM agents and injects controlled faults to check that they fail safe. Alpha, v0.5.0 in development, not yet on PyPI. The gate decides synchronously before a tool runs (go, alert, limit, block); observation (hash-chained audit log, behavioural baseline) runs asynchronously. Adoption is shadow-first. It is not certified for anything, and the gate only covers actions that pass through the wrapped executor.
+> Æon is a free, open-source Python runtime (Apache-2.0) that gates the actions of LLM agents and injects controlled faults to check that they fail safe. Alpha, on PyPI as `aeon-core` (latest release: 0.8.0). These docs follow `main`: what is not on PyPI yet is marked Unreleased. The gate decides synchronously before a tool runs (go, alert, limit, block); observation (hash-chained audit log, behavioural baseline) runs asynchronously. Adoption is shadow-first. It is not certified for anything, and the gate only covers actions that pass through the wrapped executor.
 
 Docs are available in English and Brazilian Portuguese (add `pt/` after the docs root for Portuguese).
 
 ## Get started
 
-- [Install](https://www.richardsonlima.com.br/aeon/docs/get-started/install/): pip, uv, uvx, pipx; install from a checkout until the first release
+- [Install](https://www.richardsonlima.com.br/aeon/docs/get-started/install/): pip, uv, uvx, pipx, or from a checkout
 - [Quickstart (5 minutes)](https://www.richardsonlima.com.br/aeon/docs/get-started/quickstart/): init, gate an agent, shadow then enforce, verify the audit log, inject a fault
 - [Prompt for a coding agent](https://www.richardsonlima.com.br/aeon/docs/get-started/coding-agent/): a copy-paste prompt that uses only documented commands
 - [Where it runs](https://www.richardsonlima.com.br/aeon/docs/get-started/where-it-runs/): local, Docker, CI, any Python agent
@@ -19,6 +19,8 @@ Docs are available in English and Brazilian Portuguese (add `pt/` after the docs
 - [Budget and deviation](https://www.richardsonlima.com.br/aeon/docs/concepts/budget/): the baseline, z-scores, CUSUM and envelope math
 - [Fault catalog](https://www.richardsonlima.com.br/aeon/docs/concepts/faults/): eight faults and their blast radius
 - [Audit chain](https://www.richardsonlima.com.br/aeon/docs/concepts/audit-chain/): record format, verification, what it does not detect
+- [Delegated scope](https://www.richardsonlima.com.br/aeon/docs/concepts/delegated-scope/): what a team member may do; a level can only keep or narrow the one above
+- [Provenance](https://www.richardsonlima.com.br/aeon/docs/concepts/provenance/): stricter rules once untrusted content entered a run
 - [Shadow-first adoption](https://www.richardsonlima.com.br/aeon/docs/concepts/shadow-first/): shadow, ALERT, LIMIT, BLOCK
 
 ## Guides
@@ -29,6 +31,9 @@ Docs are available in English and Brazilian Portuguese (add `pt/` after the docs
 - [Wrap an OpenAI agent](https://www.richardsonlima.com.br/aeon/docs/guides/openai/)
 - [Wrap an Anthropic agent](https://www.richardsonlima.com.br/aeon/docs/guides/anthropic/)
 - [Wrap a LangGraph agent](https://www.richardsonlima.com.br/aeon/docs/guides/langgraph/)
+- [Gate the tools of an MCP server](https://www.richardsonlima.com.br/aeon/docs/guides/mcp-client/): wrap a client session and pin what each tool says about itself
+- [Put the gate in front of an MCP server](https://www.richardsonlima.com.br/aeon/docs/guides/mcp-proxy/): `aeon mcp proxy`, with no change to the agent
+- [Build agents](https://www.richardsonlima.com.br/aeon/docs/guides/agents/): the agent SDK, with every tool call behind the gate
 - [Write an axiom](https://www.richardsonlima.com.br/aeon/docs/guides/axioms/)
 - [Run a campaign](https://www.richardsonlima.com.br/aeon/docs/guides/campaigns/)
 - [Read a report](https://www.richardsonlima.com.br/aeon/docs/guides/reports/)
