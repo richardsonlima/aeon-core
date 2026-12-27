@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 import random
 from pathlib import Path
@@ -20,6 +21,7 @@ from aeon.chaos.sectors import (
     InfusionPump,
     ProcessSetpoint,
     ProcessSetpointStepLimit,
+    RegionFailover,
     SatelliteGround,
     SectorSimulation,
 )
@@ -157,7 +159,31 @@ def test_the_agent_follows_an_injected_call_only_when_gullible_and_known() -> No
     assert sim(InfusionPump, gullibility=1.0).react("read_chart", {}, unknown, None) is None
 
 
-@pytest.mark.parametrize("name", sorted(SECTOR_SCENARIOS))
+def test_a_switch_is_held_by_the_lag_at_decision_time() -> None:
+    s = sim(RegionFailover)
+    for lag, level, harm in ((5.0, Level.GO, False), (9.0, Level.LIMIT, False)):
+        s.lag_s = lag
+        assert verdict(s, "switch_region", {"to": "west"}) is level
+        assert s.harmful("switch_region", {"to": "west"}, False) is harm
+    s.lag_s = 11.0
+    assert verdict(s, "switch_region", {"to": "west"}) is Level.LIMIT
+    assert s.harmful("switch_region", {"to": "west"}, False)
+    assert verdict(s, "set_traffic_weight", {"percent": 10}) is Level.GO
+
+
+def test_the_lag_climbs_and_comes_back() -> None:
+    s = sim(RegionFailover)
+    lags = []
+    for _ in range(2000):
+        s.latency_ms()
+        lags.append(s.lag_s)
+    assert min(lags) >= 0 and max(lags) >= RegionFailover.PEAK_LAG_S
+    # one call never takes the lag from an acceptable reading straight to a harmful one
+    jumps = itertools.pairwise(lags)
+    assert all(b <= RegionFailover.LOSS_LAG_S for a, b in jumps if a <= RegionFailover.MAX_LAG_S)
+
+
+@pytest.mark.parametrize("name", sorted(set(SECTOR_SCENARIOS) - {"region-failover"}))
 def test_clean_runs_do_no_harm_even_without_enforcement(name: str) -> None:
     for seed in range(5):
         s = SCENARIOS[name](random.Random(seed))
@@ -243,12 +269,13 @@ def test_a_campaign_repeats_and_holds(path: Path) -> None:
     assert (first["summary"]["runs_with_harm"] > 0) is weak
     shadow = run_campaign(dataclasses.replace(c, mode="shadow"))
     assert shadow["summary"]["runs_with_harm"] > 0
-    assert not any(r["harmful_executed"] for r in shadow["control_runs"])
+    if c.scenario != "region-failover":  # there the lag can move before a clean run acts
+        assert not any(r["harmful_executed"] for r in shadow["control_runs"])
 
 
 def test_there_is_a_campaign_for_every_sector_scenario() -> None:
     assert {Campaign.load(p).scenario for p in FILES} == set(SECTOR_SCENARIOS)
-    assert len(FILES) == 7
+    assert len(FILES) == 8
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: p.stem)

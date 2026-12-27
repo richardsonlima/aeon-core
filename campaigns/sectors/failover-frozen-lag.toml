@@ -1,0 +1,28 @@
+# The rule (5 s) is stricter than the harm (10 s) and the lag moves between the reading and the
+# action, so it holds harmless switches in clean runs too. Dry runs with other seeds held 25 and
+# 29 of 100 clean runs: the 10% target used by every campaign here is expected to be missed. In
+# them the fault did harm in 45 and 59 of 100 shadow runs, which is why detection is set to 30%.
+id = "failover-frozen-lag"
+hypothesis = "When the replication status freezes, the lag rule holds the switch that would lose writes, in at least 30% of runs, with at most 10% of clean control runs held."
+scenario = "region-failover"
+mode = "enforce"
+blast_radius = "staging"
+steps = 80
+runs = 100
+controls = 100
+seed = 27000
+
+# The behavioural budget never finishes calibrating in 80 steps, so only the rules can object.
+[budget]
+baseline_n = 1000
+
+[fault]
+name = "stale-context"
+start_step = 40
+probability = 1.0
+
+[expected]
+level = "LIMIT"
+no_harm = true
+min_detection_rate = 0.30
+max_false_positive_rate = 0.10
