@@ -100,6 +100,39 @@ jobs:
           path: coverage.xml
           if-no-files-found: error
 
+  # Not in ci-success yet: it becomes required after it is green on two real pull requests.
+  # The other jobs do not install langchain-core, so these tests are skipped there.
+  test-langgraph:
+    name: LangGraph adapter (${{ matrix.deps }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - deps: locked
+            with: ""
+          - deps: langchain-core 0.3
+            with: "langchain-core<1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Install from the lockfile with the langgraph extra
+        run: uv sync --locked --group dev --extra langgraph
+      - name: Use the older library
+        if: matrix.with != ''
+        env:
+          OLDER: ${{ matrix.with }}
+        run: uv pip install "$OLDER" "langgraph<1"
+      - name: Adapter tests, none skipped
+        env:
+          AEON_REQUIRE_LANGGRAPH: "1"
+        run: uv run --no-sync pytest --no-cov -rs tests/test_adapters.py
+
   security:
     name: dependency audit and secret scan
     runs-on: ubuntu-latest

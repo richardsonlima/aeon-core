@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import importlib
 import json
+import os
 from types import SimpleNamespace
 from typing import Any, ClassVar
 
@@ -246,6 +249,13 @@ def test_anthropic_specs_and_usage(box: ToolBox) -> None:
 
 
 # -- langgraph --------------------------------------------------------------------------
+
+
+def _library(name: str) -> Any:
+    """Import part of the real library, or skip; CI sets a variable that forbids the skip."""
+    if os.environ.get("AEON_REQUIRE_LANGGRAPH"):
+        return importlib.import_module(name)
+    return pytest.importorskip(name)
 
 
 class FakeTool:
@@ -574,7 +584,7 @@ def test_guard_tools_proxy_delegates_attributes(gate: Gate) -> None:
 
 
 def test_guard_tools_real_langchain_tool(gate: Gate) -> None:
-    tools = pytest.importorskip("langchain_core.tools")
+    tools = _library("langchain_core.tools")
     gate.axioms.add(deny_tools(["delete_file"]))
 
     @tools.tool
@@ -604,7 +614,7 @@ def test_guard_tools_real_langchain_tool(gate: Gate) -> None:
 
 
 def test_real_langchain_tool_decides_on_what_it_runs(gate: Gate) -> None:
-    tools = pytest.importorskip("langchain_core.tools")
+    tools = _library("langchain_core.tools")
     ran: list[str] = []
 
     @axiom(gate=gate, on_violation=Level.LIMIT)  # a BLOCK would hold the agent and hide later calls
@@ -628,8 +638,8 @@ def test_real_langchain_tool_decides_on_what_it_runs(gate: Gate) -> None:
 
 
 def test_a_real_runnable_has_no_way_around_the_proxy(gate: Gate) -> None:
-    runnables = pytest.importorskip("langchain_core.runnables")
-    tools = pytest.importorskip("langchain_core.tools")
+    runnables = _library("langchain_core.runnables")
+    tools = _library("langchain_core.tools")
     gate.axioms.add(deny_tools(["wipe"]))
     ran: list[Any] = []
     raw = runnables.RunnableLambda(ran.append, name="wipe")
@@ -662,3 +672,43 @@ def test_a_real_runnable_has_no_way_around_the_proxy(gate: Gate) -> None:
         with pytest.raises(ActionBlocked):
             call()
     assert ran == []
+
+
+@pytest.mark.parametrize("run_async", [False, True])
+def test_a_real_tool_node_runs_only_what_the_gate_allows(gate: Gate, run_async: bool) -> None:
+    tools = _library("langchain_core.tools")
+    messages = _library("langchain_core.messages")
+    graph = _library("langgraph.graph")
+    prebuilt = _library("langgraph.prebuilt")
+    ran: list[str] = []
+    seen: list[tuple[str, dict[str, Any]]] = []
+    gate.subscribe(lambda d: seen.append((d.action.tool, dict(d.action.args))))
+    gate.axioms.add(deny_tools(["wipe"]))
+
+    @tools.tool
+    def read(path: str) -> str:
+        """Read a path."""
+        ran.append(path)
+        return path
+
+    @tools.tool
+    def wipe(path: str) -> str:
+        """Wipe a path."""
+        ran.append("wiped")
+        return path
+
+    g = graph.StateGraph(graph.MessagesState)
+    g.add_node("tools", prebuilt.ToolNode(guard_tools([read, wipe], gate=gate)))
+    g.add_edge(graph.START, "tools")
+    app = g.compile()
+
+    def call(name: str) -> Any:
+        ask = {"name": name, "args": {"path": "p"}, "id": "1", "type": "tool_call"}
+        state = {"messages": [messages.AIMessage(content="", tool_calls=[ask])]}
+        return asyncio.run(app.ainvoke(state)) if run_async else app.invoke(state)
+
+    assert call("read")["messages"][-1].content == "p"
+    with contextlib.suppress(ActionBlocked):  # older versions answer with an error message
+        assert "Æon blocked" in call("wipe")["messages"][-1].content
+    assert ran == ["p"]
+    assert seen == [("read", {"path": "p"}), ("wipe", {"path": "p"})]
