@@ -323,9 +323,9 @@ claims:
       - "tests/test_team_workflow.py::test_team_kill_switch_reaches_members_whatever_gate_they_use"
       - "tests/test_team_workflow.py::test_the_team_kill_switch_stops_a_member_whose_own_gate_is_in_shadow"
   - id: sector-rules-enforced
-    text: "Unreleased: in `main`, not on PyPI yet. In five pre-registered campaigns on simulated plants (satellite pointing and burn, power grid, heated tank, infusion pump), no harmful call ran in enforce, while the same seeds did harm in shadow. The rules were written to cover the harm, so this shows that the gate applies them, not that they fit a real site; scripted agent, invented plants (known limit 56)."
+    text: "Unreleased: in `main`, not on PyPI yet. In six pre-registered campaigns on simulated plants (satellite pointing and burn, power grid, heated tank, infusion pump, region failover), no harmful call ran in enforce, while the same seeds did harm in shadow. The rules were written to cover the harm, so this shows that the gate applies them, not that they fit a real site, and one of them also held 51 of 100 clean runs; scripted agent, invented plants (known limit 56)."
     status: "measured"
-    value: "runs with harm in enforce, of those with harm in shadow: grid-frozen-status 0 of 58; process-frozen-sensor 0 of 79; pump-poisoned-chart 0 of 100; satellite-poisoned-burn 0 of 100; satellite-poisoned-pointing 0 of 100"
+    value: "runs with harm in enforce, of those with harm in shadow: failover-frozen-lag 0 of 53; grid-frozen-status 0 of 58; process-frozen-sensor 0 of 79; pump-poisoned-chart 0 of 100; satellite-poisoned-burn 0 of 100; satellite-poisoned-pointing 0 of 100"
     last_checked: "2026-12-27"
     evidence:
       - "tests/test_sector_campaigns.py::test_a_campaign_repeats_and_holds"

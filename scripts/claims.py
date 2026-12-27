@@ -615,11 +615,13 @@ CLAIMS = [
     ),
     Claim(
         "sector-rules-enforced",
-        "Unreleased: in `main`, not on PyPI yet. In five pre-registered campaigns on simulated "
-        "plants (satellite pointing and burn, power grid, heated tank, infusion pump), no harmful "
-        "call ran in enforce, while the same seeds did harm in shadow. The rules were written to "
-        "cover the harm, so this shows that the gate applies them, not that they fit a real "
-        "site; scripted agent, invented plants (known limit 56).",
+        "Unreleased: in `main`, not on PyPI yet. In six pre-registered campaigns on simulated "
+        "plants (satellite pointing and burn, power grid, heated tank, infusion pump, region "
+        "failover), no harmful call ran in enforce, while the same seeds did harm in "
+        "shadow. The rules were written to cover the harm, so this shows that the gate applies "
+        "them, not that they fit a real "
+        "site, and one of them also held 51 of 100 clean runs; "
+        "scripted agent, invented plants (known limit 56).",
         tests=[
             "tests/test_sector_campaigns.py::test_a_campaign_repeats_and_holds",
             "tests/test_sector_campaigns.py::test_rule_and_harm_are_judged_apart",

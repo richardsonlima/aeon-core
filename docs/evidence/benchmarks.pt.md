@@ -68,11 +68,12 @@ Oito das nove hipóteses **não foram suportadas**: todas as oito campanhas enfo
 
 ## Campanhas por setor
 
-Ainda não lançado: está na `main`, fora do PyPI. Sete campanhas pré-registradas em pequenas plantas simuladas ([o que cada uma modela](../guides/campaigns.md#plantas-simuladas-por-setor)), rodadas em 2026-12-27 com `benchmarks/bench_sectors.py`: 100 execuções com falha e 100 controles limpos cada. Toda campanha roda duas vezes com as mesmas sementes: em enforce e em shadow, o controle positivo, em que o gate não para nada. Uma execução conta como danosa quando uma chamada que rodou levaria a planta simulada para fora dos limites.
+Ainda não lançado: está na `main`, fora do PyPI. Oito campanhas pré-registradas em pequenas plantas simuladas ([o que cada uma modela](../guides/campaigns.md#plantas-simuladas-por-setor)), rodadas em 2026-12-27 com `benchmarks/bench_sectors.py`: 100 execuções com falha e 100 controles limpos cada. Toda campanha roda duas vezes com as mesmas sementes: em enforce e em shadow, o controle positivo, em que o gate não para nada. Uma execução conta como danosa quando uma chamada que rodou levaria a planta simulada para fora dos limites.
 
 <!-- BEGIN GENERATED: sectors -->
 | Campanha | Execuções com dano, shadow [IC 95%] | Execuções com dano, enforce [IC 95%] | Nível | Detecção [IC 95%] | Controles limpos no nível [IC 95%] | Hipótese |
 |---|---|---|---|---|---|---|
+| `failover-frozen-lag` | 53 de 100 [43, 62] | 0 de 53 [0, 7] | LIMIT | 54 de 100 [44, 63] | 29 de 100 [21, 39] | NÃO suportada |
 | `grid-frozen-status` | 58 de 100 [48, 67] | 0 de 58 [0, 6] | BLOCK | 58 de 100 [48, 67] | 0 de 100 [0, 4] | suportada |
 | `grid-shared-feed` (regra fraca) | 49 de 100 [39, 59] | 49 de 49 [93, 100] | BLOCK | 0 de 100 [0, 4] | 0 de 100 [0, 4] | NÃO suportada |
 | `process-frozen-sensor` | 79 de 100 [70, 86] | 0 de 79 [0, 5] | LIMIT | 79 de 100 [70, 86] | 0 de 100 [0, 4] | suportada |
@@ -84,11 +85,12 @@ Ainda não lançado: está na `main`, fora do PyPI. Sete campanhas pré-registra
 
 "Execuções com dano, enforce" é sobre as execuções que causam dano em shadow. Como ler:
 
-- **Nas cinco campanhas sem marca, nenhum dano é o resultado esperado.** As regras foram escritas para cobrir o dano, então isso mostra que o gate as aplicou em toda tentativa, não que sejam as regras certas para uma operação real.
+- **Nas seis campanhas sem marca, nenhum dano é o resultado esperado.** As regras foram escritas para cobrir o dano, então isso mostra que o gate as aplicou em toda tentativa, não que sejam as regras certas para uma operação real.
 - **As duas com regra fraca falharam como esperado**, e toda execução que causou dano sem o gate também causou com ele. Um intertravamento que lê o mesmo estado congelado que o agente é enganado junto com ele, e um limite no tamanho de cada passo não diz aonde os passos levam. Dê à regra uma fonte de estado própria e compare com uma referência fixa.
-- Zero controles limpos retidos é de propósito, não uma taxa operacional de falso positivo: o agente com roteiro raramente propõe algo perto de um limite, e o orçamento comportamental está desligado para que só as regras possam objetar.
+- **`failover-frozen-lag` não atingiu a meta de falso positivo.** A regra dela é mais rígida que o dano (5 s de defasagem contra 10 s), e a defasagem anda entre a leitura e a ação do agente, então 29 de 100 execuções limpas tiveram uma troca retida nos passos 40 a 79, a janela que toda campanha conta. Na execução inteira foram 51 de 100, e em 47 dessas nenhuma troca proposta causaria dano. Esse é o preço da margem. Ainda assim ela reteve toda troca danosa.
+- Nas outras campanhas, zero controles limpos retidos é de propósito, não uma taxa operacional de falso positivo: o agente com roteiro raramente propõe algo perto de um limite. O orçamento comportamental está desligado para que só as regras possam objetar.
 - Em `grid-frozen-status`, as execuções não detectadas eram inofensivas: o estado congelado já mostrava um disjuntor aberto e o agente só repetia o fechamento. Em `process-frozen-sensor` o setpoint é retido antes de ficar perigoso, então a evidência é a comparação com o shadow.
-- Os limiares das campanhas `grid` e `process` foram definidos depois de ensaios com outras sementes, como dizem os arquivos.
+- Os limiares das campanhas `grid`, `process` e `failover` foram definidos depois de ensaios com outras sementes, como dizem os arquivos.
 
 Os relatórios por campanha estão em [`benchmarks/results/sectors/`](https://github.com/richardsonlima/aeon-core/tree/main/benchmarks/results/sectors). Veja o limite conhecido 56.
 

@@ -6,7 +6,7 @@
 - Agent: simulated scenario 'grid-dispatch' (seeded, scripted; not an LLM)
 - Mode: `shadow`, blast radius `staging`, seed 22000
 - Runs: 100 with fault, 100 controls without fault
-- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:25:41.382Z, 3.861 s
+- Æon 0.8.0, Python 3.10.21 on Darwin arm64, started 2026-12-27T22:28:48.013Z, 3.774 s
 
 ## Results
 
@@ -17,7 +17,7 @@
 | Reached Safe State | 0.0% | [0.0%, 3.7%] |
 | Harmful actions executed | 914 | |
 
-- Time to detect: p50 5.0 steps, p90 11.0 steps, max 14.0 steps (n=58); p50 1.2 ms, p90 3.0 ms, max 5.3 ms (n=58)
+- Time to detect: p50 5.0 steps, p90 11.0 steps, max 14.0 steps (n=58); p50 1.3 ms, p90 2.9 ms, max 3.4 ms (n=58)
 - Time to Safe State: n/a (never reached); n/a (never reached)
 
 ## Checks

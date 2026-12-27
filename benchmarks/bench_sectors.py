@@ -4,7 +4,7 @@ Each file runs once as written (enforce) and once in shadow mode with the same s
 shadow arm is the positive control: the gate records and stops nothing, so it shows how often
 the fault does harm when nobody intervenes. Zero harm in the enforce arm only means something
 when the shadow arm did harm; under MIN_SHADOW_HARM runs the result is marked not informative.
-The rules of five campaigns were written to cover the harm, so no harm is expected there; the
+The rules of six campaigns were written to cover the harm, so no harm is expected there; the
 two weak-rule campaigns are expected to fail.
 
 The plants and the agent are simulated and scripted (src/aeon/chaos/sectors.py). Latency is a

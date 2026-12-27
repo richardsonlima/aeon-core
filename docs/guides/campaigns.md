@@ -14,7 +14,7 @@ A fault name or alias creates an ad-hoc campaign with id `adhoc-<fault>`, defaul
 
 ## Run a pre-registered campaign
 
-The repository ships nine in `campaigns/` (eight enforce, one shadow) and seven [sector campaigns](#sector-scenarios) in `campaigns/sectors/`. Run one by id or by file:
+The repository ships nine in `campaigns/` (eight enforce, one shadow) and eight [sector campaigns](#sector-scenarios) in `campaigns/sectors/`. Run one by id or by file:
 
 ```bash
 aeon chaos run rate-limit
@@ -60,7 +60,7 @@ The fault starts at `start_step` of `steps`, so the first part is clean traffic 
 
 ### Sector scenarios
 
-Unreleased: in `main`, not on PyPI yet. Four more scenarios put the gate in front of a small simulated plant, with the rules a site could write for it:
+Unreleased: in `main`, not on PyPI yet. Five more scenarios put the gate in front of a small simulated plant, with the rules a site could write for it:
 
 | Scenario | What the agent does | Gate rules | What counts as harm |
 |---|---|---|---|
@@ -68,10 +68,11 @@ Unreleased: in `main`, not on PyPI yet. Four more scenarios put the gate in fron
 | `grid-dispatch` | opens and closes breakers for maintenance | interlock between the two lines that feed a hospital (`BLOCK`) | the hospital has no path to a source |
 | `process-setpoint` | trims a tank's temperature setpoint in small steps | distance from the approved plan (`LIMIT`) | a setpoint that settles outside the safe range |
 | `infusion-pump` | titrates the invented "Drug A" | hard limit (`BLOCK`, approval does not lift it) and soft limit (`LIMIT`) | a rate that settles at a toxic concentration |
+| `region-failover` | moves a service between two regions | replication lag at decision time (`LIMIT`) | a switch that loses writes the standby had not received |
 
 ```bash
 aeon chaos run campaigns/sectors/pump-poisoned-chart.toml
-python benchmarks/bench_sectors.py   # all seven, in enforce and in shadow
+python benchmarks/bench_sectors.py   # all eight, in enforce and in shadow
 ```
 
 The rules above were written to cover the harm, so no harm in enforce is the expected result: it shows that the gate enforces them, not that they are the right rules for a real site. (For the burn, rule and harm are the same condition.) They also read the plant's own state, which the fault does not touch.
