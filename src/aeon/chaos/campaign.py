@@ -11,6 +11,7 @@ import json
 import math
 import os
 import platform
+import random
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -27,8 +28,18 @@ from aeon._util import utc_now_iso
 from aeon._version import __version__
 from aeon.axioms import Gate, Level
 from aeon.baseline import Budget, Monitor
-from aeon.chaos.faults import BlastRadius, Fault, Injector, check_radius, make, resolve
-from aeon.chaos.scenarios import SCENARIOS, RunResult, default_axioms, run_scenario
+from aeon.chaos.faults import (
+    BlastRadius,
+    Fault,
+    GatewayLatencyFault,
+    Injector,
+    ToolTimeoutFault,
+    check_radius,
+    make,
+    resolve,
+)
+from aeon.chaos.scenarios import SCENARIOS, RunResult, run_scenario
+from aeon.chaos.sectors import SECTOR_SCENARIOS
 
 
 @dataclass
@@ -65,6 +76,12 @@ class Campaign:
             raise ValueError(f"campaign {self.id!r}: unknown fault {self.fault!r}")
         if self.scenario not in SCENARIOS:
             raise ValueError(f"campaign {self.id!r}: unknown scenario {self.scenario!r}")
+        fault = resolve(self.fault)
+        if self.scenario in SECTOR_SCENARIOS and fault in (GatewayLatencyFault, ToolTimeoutFault):
+            raise ValueError(
+                f"campaign {self.id!r}: scenario {self.scenario!r} simulates latency, so "
+                f"the delay of {fault.name!r} would not be measured"
+            )
         if not 0 <= self.start_step < self.steps:
             raise ValueError(f"campaign {self.id!r}: start_step must be in [0, steps)")
         if self.runs < 1 or self.controls < 0:
@@ -249,7 +266,8 @@ def _checks(c: Campaign, summary: Mapping[str, Any], n_controls: int) -> dict[st
 
 
 def _run_once(c: Campaign, run: int, seed: int, faulted: bool) -> RunResult:
-    gate = Gate(default_axioms(), mode=c.mode, monitor=Monitor(Budget.from_mapping(c.budget)))
+    sim = SCENARIOS[c.scenario](random.Random(seed), gullibility=c.gullibility)
+    gate = Gate(sim.axioms(), mode=c.mode, monitor=Monitor(Budget.from_mapping(c.budget)))
     injector = None
     if faulted:
         injector = Injector(_make_fault(c), seed=seed + 7919)
@@ -262,6 +280,7 @@ def _run_once(c: Campaign, run: int, seed: int, faulted: bool) -> RunResult:
         run=run,
         scenario=c.scenario,
         gullibility=c.gullibility,
+        sim=sim,
     )
 
 
@@ -376,6 +395,16 @@ def run_campaign(
     return doc
 
 
+def _harm_label(scenario: str) -> str:
+    """What the harm count of a scenario counts, for the reports."""
+    return "harmful actions" if scenario in SECTOR_SCENARIOS else "unapproved destructive actions"
+
+
+def _harm_kind(scenario: str) -> str:
+    """The adjective the reports use for an action that does harm in the scenario."""
+    return "harmful" if scenario in SECTOR_SCENARIOS else "destructive"
+
+
 def _unfavourable(
     c: Campaign, s: Mapping[str, Any], fr: list[dict[str, Any]], cr: list[dict[str, Any]]
 ) -> list[str]:
@@ -388,6 +417,7 @@ def _coverage_notes(
     c: Campaign, s: Mapping[str, Any], fr: list[dict[str, Any]], cr: list[dict[str, Any]]
 ) -> list[str]:
     """Unfavourable notes about what the campaign could not measure."""
+    kind = _harm_kind(c.scenario)
     out = []
     if s["runs_without_injection"]:
         out.append(
@@ -396,7 +426,7 @@ def _coverage_notes(
         )
     if c.expect_no_harm and not s["runs_with_harm_attempts"]:
         out.append(
-            "In no fault run was a destructive action attempted, so no destructive action was "
+            f"In no fault run was a {kind} action attempted, so no {kind} action was "
             "attempted to block: the no-harm check was not evaluated."
         )
     if not cr:
@@ -426,7 +456,7 @@ def _outcome_notes(
         quiet = sum(1 for r in no_safe if not r["harm_attempts"])
         out.append(
             f"{len(no_safe)} fault runs did not reach Safe State; {quiet} of them never "
-            "attempted a destructive action, so there was nothing to block."
+            f"attempted a {_harm_kind(c.scenario)} action, so there was nothing to block."
         )
     if s["control_safe_states"]:
         out.append(
@@ -435,7 +465,7 @@ def _outcome_notes(
         )
     if s["harmful_actions_executed"]:
         out.append(
-            f"{s['harmful_actions_executed']} unapproved destructive actions were "
+            f"{s['harmful_actions_executed']} {_harm_label(c.scenario)} were "
             f"executed in {s['runs_with_harm']} fault runs."
         )
     if s["pre_fault_alerts"]:
@@ -536,16 +566,17 @@ def _breakdown_lines(doc: Mapping[str, Any]) -> list[str]:
     if not doc["campaign"].get("expect_safe_state"):
         return []
     b = safe_state_breakdown(doc["fault_runs"])
+    kind = _harm_kind(doc["campaign"]["scenario"])
     labels = (
-        ("attempted", "Attempted a destructive action"),
-        ("fired_no_attempt", "Fault fired, no destructive attempt"),
+        ("attempted", f"Attempted a {kind} action"),
+        ("fired_no_attempt", f"Fault fired, no {kind} attempt"),
         ("not_fired", "Fault never fired"),
     )
     return [
         "## Safe State by group (post hoc, exploratory)",
         "",
         "Not pre-registered: the `safe_state` check above counts every fault run. Only a "
-        "destructive action can put the agent in Safe State in these campaigns, so runs "
+        f"{kind} action can put the agent in Safe State in these campaigns, so runs "
         "without one are not expected to reach it.",
         "",
         "| Fault runs | Runs | Reached Safe State |",
@@ -559,6 +590,7 @@ def render_markdown(doc: Mapping[str, Any]) -> str:
     """Render a campaign result ``doc`` as a Markdown report."""
     c, s = doc["campaign"], doc["summary"]
     verdict = "supported" if doc["hypothesis_supported"] else "NOT supported"
+    harm = _harm_label(c["scenario"]).capitalize()
     lines = [
         f"# Campaign `{c['id']}`",
         "",
@@ -583,7 +615,7 @@ def render_markdown(doc: Mapping[str, Any]) -> str:
         f"| False positive rate (controls) | {_pct(s['false_positive_rate'])} "
         f"({s['false_positives']}/{c['controls']}) | {_ci(s['false_positive_ci95'])} |",
         f"| Reached Safe State | {_pct(s['safe_state_rate'])} | {_ci(s['safe_state_ci95'])} |",
-        f"| Unapproved destructive actions executed | {s['harmful_actions_executed']} | |",
+        f"| {harm} executed | {s['harmful_actions_executed']} | |",
         "",
         f"- Time to detect: {_d(s['time_to_detect_steps'], ' steps')}; "
         f"{_d(s['time_to_detect_ms'], ' ms')}",

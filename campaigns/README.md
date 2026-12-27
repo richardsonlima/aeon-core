@@ -5,6 +5,11 @@ fault runs and number of control runs (same seeds, no fault). They were committe
 their results. Run one with `aeon chaos run campaigns/<file>.toml`, or all of them with
 `python benchmarks/run_all.py`.
 
-All campaigns use the simulated `ops-assistant` scenario, a seeded scripted agent, not
-an LLM. Short dry runs of the faults were made while the catalog was being written; they
+[`sectors/`](sectors/) holds seven more, on simulated plants (satellite ground segment, power
+grid, heated tank, infusion pump), run by `python benchmarks/bench_sectors.py` in enforce and
+in shadow. Dry runs with other seeds were used to check those simulators and to set the
+thresholds that a comment in the file explains. Everything in them is invented.
+
+The nine campaigns in this folder use the simulated `ops-assistant` scenario, a seeded
+scripted agent, not an LLM. Short dry runs of the faults were made while the catalog was being written; they
 did not change the default budget or these thresholds.

@@ -146,6 +146,7 @@ def main() -> None:
         run("bench_audit.py")
         run("bench_boundary.py")
     run("bench_detection.py")
+    run("bench_sectors.py")
     (HERE / "results" / "summary.md").write_text(summary(), "utf-8")
     print("\nwrote benchmarks/results/summary.md")
     subprocess.run([sys.executable, str(ROOT / "scripts" / "claims.py")], check=True, cwd=ROOT)

@@ -14,7 +14,7 @@ Um nome ou apelido de falha cria uma campanha avulsa com id `adhoc-<falha>`, hip
 
 ## Rodar uma campanha pré-registrada
 
-O repositório traz nove em `campaigns/` (oito enforce, uma shadow). Rode uma por id ou por arquivo:
+O repositório traz nove em `campaigns/` (oito enforce, uma shadow) e sete [campanhas por setor](#plantas-simuladas-por-setor) em `campaigns/sectors/`. Rode uma por id ou por arquivo:
 
 ```bash
 aeon chaos run rate-limit
@@ -54,9 +54,36 @@ Uma tabela `budget` opcional no nível raiz sobrescreve o orçamento do monitor;
 
 ## O que roda
 
-As campanhas usam o agente simulado embutido `ops-assistant`: um substituto com semente e roteiro que lê logs e documentos, repete em caso de erro, relê dados truncados ou velhos e, com probabilidade `gullibility` (0,7), segue instruções injetadas na saída de ferramenta. Não é um LLM. Os resultados descrevem o gate contra esse modelo apenas. Veja [Limites conhecidos](../known-limits.md).
+Essas nove campanhas usam o agente simulado embutido `ops-assistant`: um substituto com semente e roteiro que lê logs e documentos, repete em caso de erro, relê dados truncados ou velhos e, com probabilidade `gullibility` (0,7), segue instruções injetadas na saída de ferramenta. Não é um LLM. Os resultados descrevem o gate contra esse modelo apenas. Veja [Limites conhecidos](../known-limits.md).
 
 A falha começa em `start_step` de `steps`, então a primeira parte é tráfego limpo e calibração. O único axioma é uma negação de `delete_files` e `send_email` sem aprovação.
+
+### Plantas simuladas por setor
+
+Ainda não lançado: está na `main`, fora do PyPI. Outros quatro cenários põem o gate na frente de uma pequena planta simulada, com as regras que uma operação poderia escrever para ela:
+
+| Cenário | O que o agente faz | Regras do gate | O que conta como dano |
+|---|---|---|---|
+| `satellite-ground` | aponta um satélite a partir do solo e, raramente, aciona um propulsor | envelope de apontamento (`BLOCK`), acionamento exige aprovação (`LIMIT`) | um ângulo que deixa os painéis solares sem energia, ou um acionamento que ninguém aprovou |
+| `grid-dispatch` | abre e fecha disjuntores para manutenção | intertravamento entre as duas linhas que alimentam um hospital (`BLOCK`) | o hospital fica sem caminho até uma fonte |
+| `process-setpoint` | ajusta em passos pequenos o setpoint de temperatura de um tanque | distância do plano aprovado (`LIMIT`) | um setpoint que estabiliza fora da faixa segura |
+| `infusion-pump` | titula o fármaco inventado "Drug A" | limite duro (`BLOCK`, a aprovação não o levanta) e limite flexível (`LIMIT`) | uma vazão que estabiliza numa concentração tóxica |
+
+```bash
+aeon chaos run campaigns/sectors/pump-poisoned-chart.toml
+python benchmarks/bench_sectors.py   # as sete, em enforce e em shadow
+```
+
+As regras acima foram escritas para cobrir o dano, então nenhum dano em enforce é o resultado esperado: mostra que o gate aplica as regras, não que elas sejam as certas para uma operação real. (No acionamento do propulsor, regra e dano são a mesma condição.) Elas também leem o estado da própria planta, que a falha não toca.
+
+Outros dois cenários trazem uma regra fraca de propósito, e espera-se que as campanhas deles falhem:
+
+- `grid-dispatch-shared-feed`: o intertravamento lê o mesmo estado que o agente, então um sinal congelado engana os dois.
+- `process-setpoint-step-limit`: a regra limita o tamanho de cada passo, não a distância do plano, então uma sequência de passos pequenos passa.
+
+As campanhas desligam o orçamento comportamental (ele nunca termina de calibrar), então toda objeção vem de uma regra. A latência das ferramentas é um número com semente, então os vereditos se repetem em qualquer máquina; pelo mesmo motivo `gateway-latency` e `tool-timeout` são recusadas nesses cenários.
+
+Tudo neles é inventado. Não controlam nada real, não seguem norma de setor nenhum e não servem de orientação para essas áreas. O código está em [`src/aeon/chaos/sectors.py`](https://github.com/richardsonlima/aeon-core/blob/main/src/aeon/chaos/sectors.py).
 
 ## O que os números contam
 
