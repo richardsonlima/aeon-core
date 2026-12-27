@@ -27,9 +27,9 @@ agent = create_react_agent(model, tools)
 ```
 
 - A denied call raises `ActionBlocked` and the tool body never runs.
-- Pydantic tools (LangChain `BaseTool`) come back as copies with guarded `invoke`, `ainvoke`, `run`, `arun` and function, so they are still `BaseTool` instances and `ToolNode` keeps working. `batch` and `stream` go through those.
+- LangChain tools (`BaseTool`) come back as copies with guarded `invoke`, `ainvoke`, `run`, `arun` and function, so they are still `BaseTool` instances and `ToolNode` keeps working. `batch` and `stream` go through those.
 - Up to 0.8.0 only `invoke` and `ainvoke` are guarded: `run`, a direct call and the tool's `func` skip the gate. The rest is in `main`, not on PyPI yet. `ToolNode` uses `invoke`, so it is guarded in every version.
-- On a tool object that is not a pydantic model, `batch`, `stream`, `func` and similar raise `AttributeError`, because they would run the original without the gate.
+- On any other tool object, `batch`, `stream`, `func`, and methods that build another runnable (`bind`, `with_retry`, `pipe`), raise `AttributeError`, because they would run the original without the gate.
 - With `handle_tool_errors=True`, the node turns `ActionBlocked` into a tool message the model can read. Without it the exception propagates out of the graph.
 - Plain callables are wrapped with `enforce` and keep their own name.
 

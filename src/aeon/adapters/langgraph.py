@@ -32,6 +32,24 @@ _UNGATED = frozenset(
         "coroutine",
         "_run",
         "_arun",
+        "stream_events",
+        # these return another runnable, or a copy, built around the original
+        "as_tool",
+        "assign",
+        "bind",
+        "configurable_alternatives",
+        "configurable_fields",
+        "copy",
+        "map",
+        "model_copy",
+        "pick",
+        "pipe",
+        "with_alisteners",
+        "with_config",
+        "with_fallbacks",
+        "with_listeners",
+        "with_retry",
+        "with_types",
     }
 )
 
@@ -51,6 +69,14 @@ _RUN_OPTIONS = frozenset(
         "tool_call_id",
     }
 )
+
+
+def _is_langchain_tool(tool: Any) -> bool:
+    """Whether ``tool`` is a real ``BaseTool``, told by its class names, with no import."""
+    return any(
+        c.__name__ == "BaseTool" and c.__module__.startswith("langchain_core.")
+        for c in type(tool).__mro__
+    )
 
 
 def _declared(tool: Any) -> list[str]:
@@ -128,18 +154,26 @@ def _call_args(
     for a parameter named ``input`` / ``tool_input`` or a mapping passed on its own.
     """
     args = _bound_args(fn, a, kw)
-    if callable(getattr(tool, "model_copy", None)):
+    if _is_langchain_tool(tool):
         args = {k: v for k, v in args.items() if k not in _RUN_OPTIONS}
-    if not args:
+    try:
+        param = next(iter(inspect.signature(fn).parameters.values()), None)
+    except (TypeError, ValueError):
         return args
-    first = next(iter(args))
+    if param is None or param.kind is inspect.Parameter.VAR_KEYWORD or param.name not in args:
+        return args
+    first, value = param.name, args[param.name]
+    if param.kind is inspect.Parameter.VAR_POSITIONAL:
+        if len(value) != 1:
+            return args
+        value = value[0]
     declared = _declared(tool)
     whole = first in ("tool_input", "input")
     if not whole and first not in declared:
-        by_mapping = isinstance(args[first], Mapping) and (is_run or len(args) == 1)
+        by_mapping = isinstance(value, Mapping) and (is_run or len(args) == 1)
         whole = by_mapping or (is_run and bool(declared))
     if whole:
-        value = args.pop(first)
+        del args[first]
         return _merge(_args_of(tool, value), args)
     return args
 
@@ -148,8 +182,8 @@ class GuardedTool:
     """A thin proxy over a tool object: ``invoke``, ``run`` and direct calls pass the gate.
 
     Other attributes are delegated to the original, except the ones that would run the tool
-    without the gate (``batch``, ``stream``, ``func`` and similar), which raise
-    ``AttributeError``.
+    without the gate (``batch``, ``stream``, ``func`` and similar) or build another runnable
+    around it (``bind``, ``with_retry``, ``pipe`` and similar), which raise ``AttributeError``.
     """
 
     def __init__(self, tool: Any, gate: Gate | None = None, agent: str = "default") -> None:
@@ -242,7 +276,9 @@ class GuardedTool:
         if item == "arun" and self._arun is not None:
             return self._arun
         if item in _UNGATED and hasattr(self._tool, item):
-            raise AttributeError(f"{item!r} would run the tool without the gate; use invoke")
+            raise AttributeError(
+                f"{item!r} would run the tool without the gate; use invoke, or guard the result"
+            )
         return getattr(self._tool, item)
 
     def __repr__(self) -> str:
@@ -263,13 +299,14 @@ def _guard_function(
 def _guard_object(tool: Any, gate: Gate | None, agent: str) -> Any:
     """Guard a tool object.
 
-    Pydantic tools (LangChain ``BaseTool``) are shallow-copied with guarded ``invoke``,
+    LangChain tools (``BaseTool``) are shallow-copied with guarded ``invoke``,
     ``ainvoke``, ``run`` and ``arun`` so they stay real tool instances for ``ToolNode``. Their
     ``batch``, ``stream`` and direct call go through those four, and the copy's ``func`` and
-    ``coroutine`` are guarded too. Anything else gets a proxy.
+    ``coroutine`` are guarded too. Anything else gets a proxy, pydantic or not: nothing says
+    how its other methods run it.
     """
     proxy = GuardedTool(tool, gate, agent)
-    if not callable(getattr(tool, "model_copy", None)):
+    if not _is_langchain_tool(tool):
         return proxy
     try:
         clone = tool.model_copy()
@@ -281,7 +318,7 @@ def _guard_object(tool: Any, gate: Gate | None, agent: str) -> Any:
             fn = getattr(tool, attr, None)
             if callable(fn):
                 object.__setattr__(clone, attr, _guard_function(fn, tool.name, gate, agent))
-    except Exception:  # not a pydantic model we can copy: the proxy still guards calls
+    except Exception:  # a tool we cannot copy: the proxy still guards calls
         logger.debug("could not copy tool %r; using a proxy", tool, exc_info=True)
         return proxy
     return clone
@@ -293,7 +330,7 @@ def guard_tools(
     """Wrap each tool so invoking it is checked by the gate first.
 
     Tool objects (``name`` plus ``invoke``/``ainvoke``) become :class:`GuardedTool`
-    proxies, except pydantic tools such as LangChain's ``BaseTool``: those are copied with
+    proxies, except LangChain's ``BaseTool``: those are copied with
     guarded ``invoke``, ``ainvoke``, ``run`` and ``arun`` so ``isinstance`` checks and
     ``ToolNode`` keep working.
     Plain callables are wrapped with ``enforce`` and keep their own name. A denied call

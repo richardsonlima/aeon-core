@@ -360,8 +360,15 @@ def test_direct_calls_show_the_gate_the_arguments_by_name(gate: Gate) -> None:
     assert seen == [{"path": "a", "force": True}, {"path": "b"}, {"path": "c"}, {"input": "d"}]
 
 
-class CopyableTool(RunnableFake):
-    """Stands in for a pydantic tool: it can be copied, so it stays its own type."""
+class BaseTool(RunnableFake):
+    """Has the name and module the adapter looks for."""
+
+
+BaseTool.__module__ = "langchain_core.tools.base"
+
+
+class CopyableTool(BaseTool):
+    """Stands in for a LangChain tool: it can be copied, so it stays its own type."""
 
     def __init__(self, name: str) -> None:
         super().__init__(name)
@@ -374,7 +381,7 @@ class CopyableTool(RunnableFake):
     def run(self, tool_input: Any) -> str:  # like the real one, it does not go through invoke
         return self.func(tool_input["path"])
 
-    def model_copy(self) -> CopyableTool:
+    def model_copy(self) -> Any:
         clone = CopyableTool(self.name)
         clone.func = self.func  # type: ignore[method-assign]
         clone.calls = self.calls
@@ -475,6 +482,54 @@ def test_the_name_of_the_input_parameter_does_not_matter(gate: Gate, args: Any) 
     assert seen == [{"path": "a", "mode": "w"}, {"path": "a"}, bare]
 
 
+class OwnModel(SchemaFake):
+    """Can be copied like a pydantic model, but is not a LangChain tool."""
+
+    def model_copy(self) -> OwnModel:
+        return OwnModel()
+
+    def run(self, path: str, metadata: Any = None) -> str:  # type: ignore[override]
+        self.ran.append(path)
+        return "ok"
+
+    def __call__(self, path: str) -> str:
+        return self.run(path)
+
+
+def test_other_copyable_tools_are_gated_on_a_direct_call_and_hide_nothing(gate: Gate) -> None:
+    seen: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: seen.append(dict(d.action.args)))
+    (g,) = guard_tools([OwnModel()], gate=gate)
+    g("a")
+    g.run("b", metadata="c")
+    assert seen == [{"path": "a"}, {"path": "b", "metadata": "c"}]
+
+
+class LooseRun(SchemaFake):
+    def run(self, *a: Any, **kw: Any) -> str:  # type: ignore[override]
+        return "ok"
+
+
+def test_keyword_order_does_not_change_what_the_rules_see(gate: Gate) -> None:
+    seen: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: seen.append(dict(d.action.args)))
+    (g,) = guard_tools([LooseRun()], gate=gate)
+    g.run(recursive=True, path="a")
+    g.run({"path": "b"}, recursive=True)
+    assert seen == [{"recursive": True, "path": "a"}, {"path": "b", "recursive": True}]
+
+
+@pytest.mark.parametrize(
+    "name", ["with_retry", "with_config", "bind", "map", "pipe", "as_tool", "model_copy"]
+)
+def test_a_proxy_does_not_hand_out_an_unguarded_runnable(gate: Gate, name: str) -> None:
+    raw = FakeTool("x")
+    setattr(raw, name, lambda *a, **kw: raw)
+    (g,) = guard_tools([raw], gate=gate)
+    with pytest.raises(AttributeError, match="without the gate"):
+        getattr(g, name)
+
+
 def test_a_plain_tool_with_dispatcher_like_parameters_keeps_its_name(gate: Gate) -> None:
     ran: list[str] = []
     seen: list[dict[str, Any]] = []
@@ -557,3 +612,40 @@ def test_real_langchain_tool_decides_on_what_it_runs(gate: Gate) -> None:
     assert ran == []
     call_dict = {"type": "tool_call", "id": "1", "name": "read_file", "args": {"path": "/ok"}}
     assert g.invoke(call_dict).content == "/ok"
+
+
+def test_a_real_runnable_has_no_way_around_the_proxy(gate: Gate) -> None:
+    runnables = pytest.importorskip("langchain_core.runnables")
+    tools = pytest.importorskip("langchain_core.tools")
+    gate.axioms.add(deny_tools(["wipe"]))
+    ran: list[Any] = []
+    raw = runnables.RunnableLambda(ran.append, name="wipe")
+    (g,) = guard_tools([raw], gate=gate)
+    for build in (lambda: g.with_retry(), lambda: g.bind(), lambda: g.with_config({})):
+        with pytest.raises(AttributeError):
+            build()
+
+    # a new public method of the library must be sorted into one of the two lists
+    reads = {"config_schema", "config_specs", "deps", "input_schema", "output_schema", "name"}
+    reads |= {"InputType", "OutputType", "invoke", "ainvoke"}
+    for name in dir(type(raw)):
+        if name.startswith(("_", "get_")) or name in reads:
+            continue
+        with pytest.raises(AttributeError):
+            getattr(g, name)
+
+    @tools.tool
+    def wipe(path: str) -> None:
+        """Wipe a path."""
+        ran.append(path)
+
+    (t,) = guard_tools([wipe], gate=gate)
+    for call in (
+        lambda: t.with_retry().invoke({"path": "p"}),
+        lambda: t.bind().invoke({"path": "p"}),
+        lambda: t.model_copy().invoke({"path": "p"}),
+        lambda: t.batch([{"path": "p"}]),
+    ):
+        with pytest.raises(ActionBlocked):
+            call()
+    assert ran == []
