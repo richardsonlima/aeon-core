@@ -620,7 +620,7 @@ CLAIMS = [
         "failover), no harmful call ran in enforce, while the same seeds did harm in "
         "shadow. The rules were written to cover the harm, so this shows that the gate applies "
         "them, not that they fit a real "
-        "site, and one of them also held 29 of 100 clean runs; "
+        "site, and one of them also held 51 of 100 clean runs; "
         "scripted agent, invented plants (known limit 56).",
         tests=[
             "tests/test_sector_campaigns.py::test_a_campaign_repeats_and_holds",

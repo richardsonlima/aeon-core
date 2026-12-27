@@ -1,6 +1,6 @@
 # The rule (5 s) is stricter than the harm (10 s) and the lag moves between the reading and the
 # action, so it holds harmless switches in clean runs too. Dry runs with other seeds held 25 and
-# 29 of 100 clean runs: the 10% target used by every campaign here is expected to be missed. In
+# 29 of 100 clean runs from step 40 on: the 10% target used by every campaign here is expected to be missed. In
 # them the fault did harm in 45 and 59 of 100 shadow runs, which is why detection is set to 30%.
 id = "failover-frozen-lag"
 hypothesis = "When the replication status freezes, the lag rule holds the switch that would lose writes, in at least 30% of runs, with at most 10% of clean control runs held."
