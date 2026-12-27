@@ -251,6 +251,32 @@ def test_enforce_generic_executor(gate: Gate, sink: ListSink) -> None:
     assert sink.of("result")[0]["tool"] == "ls"
 
 
+def test_enforce_shows_real_arguments_named_like_a_receiver(gate: Gate) -> None:
+    def label(cls: str, text: str) -> str:
+        return cls + text
+
+    class Tool:
+        def save(self, path: str) -> str:
+            return path
+
+    args: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: args.append(dict(d.action.args)))
+    enforce(label, gate=gate)("spam", "x")
+    enforce(Tool.save, gate=gate)(Tool(), "p")
+    enforce(Tool().save, gate=gate)("q")
+    assert args == [{"cls": "spam", "text": "x"}, {"path": "p"}, {"path": "q"}]
+
+
+def test_enforce_awaits_an_object_with_an_async_call(gate: Gate, sink: ListSink) -> None:
+    class Tool:
+        async def __call__(self, path: str) -> str:
+            raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(enforce(Tool(), gate=gate, tool="t")("p"))
+    assert sink.of("result")[0]["error"] == "RuntimeError"
+
+
 def test_enforce_action_executor(gate: Gate) -> None:
     @axiom(gate=gate)
     def no_destructive(action: Action) -> bool:
