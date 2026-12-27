@@ -530,6 +530,19 @@ def test_a_proxy_does_not_hand_out_an_unguarded_runnable(gate: Gate, name: str) 
         getattr(g, name)
 
 
+def test_an_extra_keyword_does_not_replace_a_positional_only_argument(gate: Gate) -> None:
+    seen: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: seen.append(dict(d.action.args)))
+
+    def read(path: str, /, **opts: Any) -> str:
+        return path
+
+    (g,) = guard_tools([read], gate=gate)
+    assert g("real", path="fake") == "real"
+    assert g("real", mode="r") == "real"
+    assert seen == [{"path": "real", "opts": {"path": "fake"}}, {"path": "real", "mode": "r"}]
+
+
 def test_a_plain_tool_with_dispatcher_like_parameters_keeps_its_name(gate: Gate) -> None:
     ran: list[str] = []
     seen: list[dict[str, Any]] = []

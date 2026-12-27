@@ -137,7 +137,9 @@ def _bound_args(fn: Any, a: tuple[Any, ...], kw: dict[str, Any]) -> dict[str, An
         return {"args": list(a), **kw}
     args: dict[str, Any] = {}
     for name, value in bound.items():
-        if sig.parameters[name].kind is inspect.Parameter.VAR_KEYWORD:
+        var_keyword = sig.parameters[name].kind is inspect.Parameter.VAR_KEYWORD
+        # an extra key can repeat a positional-only name; it must not replace the real value
+        if var_keyword and not (args.keys() & value.keys()):
             args.update(value)
         else:
             args[name] = value
