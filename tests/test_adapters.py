@@ -309,6 +309,79 @@ def test_guard_tools_plain_callables(gate: Gate) -> None:
         g_delete(path="a")
 
 
+class RunnableFake(FakeTool):
+    """A tool object with every other way to run it, all ending in ``calls``."""
+
+    def run(self, tool_input: Any) -> str:
+        return self.invoke(tool_input)
+
+    async def arun(self, tool_input: Any) -> str:
+        return self.invoke(tool_input)
+
+    def __call__(self, path: str, force: bool = False) -> str:
+        return self.invoke({"path": path, "force": force})
+
+    def batch(self, inputs: list[Any]) -> list[str]:
+        return [self.invoke(i) for i in inputs]
+
+    def func(self, path: str) -> str:
+        return self.invoke({"path": path})
+
+
+@pytest.mark.parametrize("way", ["run", "arun", "call", "batch", "func"])
+def test_no_way_of_running_a_guarded_tool_skips_the_gate(
+    gate: Gate, sink: ListSink, way: str
+) -> None:
+    gate.axioms.add(deny_tools(["delete_file"]))
+    raw = RunnableFake("delete_file")
+    (g,) = guard_tools([raw], gate=gate)
+    ways = {
+        "run": lambda: g.run({"path": "p"}),
+        "arun": lambda: asyncio.run(g.arun({"path": "p"})),
+        "call": lambda: g("p"),
+        "batch": lambda: g.batch([{"path": "p"}]),
+        "func": lambda: g.func("p"),
+    }
+    gated = way in ("run", "arun", "call")
+    with pytest.raises(ActionBlocked if gated else AttributeError):
+        ways[way]()
+    assert raw.calls == []
+    assert len(sink.of("decision")) == (1 if gated else 0)
+
+
+def test_direct_calls_show_the_gate_the_arguments_by_name(gate: Gate) -> None:
+    seen: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: seen.append(dict(d.action.args)))
+    (g,) = guard_tools([RunnableFake("read_file")], gate=gate)
+    assert g("a", force=True) == "read_file:{'path': 'a', 'force': True}"
+    assert g.run({"path": "b"}) == "read_file:{'path': 'b'}"
+    assert g.run(tool_input={"path": "c"}) == "read_file:{'path': 'c'}"
+    assert asyncio.run(g.arun("d")) == "read_file:d"
+    assert seen == [{"path": "a", "force": True}, {"path": "b"}, {"path": "c"}, {"input": "d"}]
+
+
+class CopyableTool(RunnableFake):
+    """Stands in for a pydantic tool: it can be copied, so it stays its own type."""
+
+    def model_copy(self) -> CopyableTool:
+        return CopyableTool(self.name)
+
+
+def test_a_copied_tool_gates_run_and_its_function_once(gate: Gate, sink: ListSink) -> None:
+    raw = CopyableTool("read_file")
+    (g,) = guard_tools([raw], gate=gate)
+    assert isinstance(g, CopyableTool)
+    g.run({"path": "a"})
+    g.func("b")
+    g.batch([{"path": "c"}])
+    assert len(raw.calls) == 3 and g.calls == []  # only the original ran, through the gate
+    assert len(sink.of("decision")) == 3
+    gate.axioms.add(deny_tools(["read_file"]))
+    with pytest.raises(ActionBlocked):
+        g.func("d")
+    assert len(raw.calls) == 3
+
+
 def test_guard_tools_rejects_junk(gate: Gate) -> None:
     with pytest.raises(TypeError):
         guard_tools([object()], gate=gate)
@@ -341,6 +414,13 @@ def test_guard_tools_real_langchain_tool(gate: Gate) -> None:
     assert isinstance(g_read, tools.BaseTool)
     assert g_read.invoke({"path": "a"}) == "contents of a"
     assert asyncio.run(g_read.ainvoke({"path": "b"})) == "contents of b"
-    with pytest.raises(ActionBlocked):
-        g_delete.invoke({"path": "p"})
+    for way in (
+        lambda: g_delete.invoke({"path": "p"}),
+        lambda: g_delete.run({"path": "p"}),
+        lambda: g_delete.batch([{"path": "p"}]),
+        lambda: list(g_delete.stream({"path": "p"})),
+        lambda: g_delete.func("p"),
+    ):
+        with pytest.raises(ActionBlocked):
+            way()
     assert read_file.invoke({"path": "z"}) == "contents of z"  # original untouched

@@ -27,7 +27,9 @@ agent = create_react_agent(model, tools)
 ```
 
 - Uma chamada negada levanta `ActionBlocked` e o corpo da ferramenta nunca roda.
-- Ferramentas Pydantic (`BaseTool` do LangChain) voltam como cópias com `invoke` e `ainvoke` protegidos, então continuam sendo instâncias de `BaseTool` e o `ToolNode` segue funcionando.
+- Ferramentas Pydantic (`BaseTool` do LangChain) voltam como cópias com `invoke`, `ainvoke`, `run`, `arun` e a função protegidos, então continuam sendo instâncias de `BaseTool` e o `ToolNode` segue funcionando. `batch` e `stream` passam por eles.
+- Até a 0.8.0 só `invoke` e `ainvoke` são protegidos: `run`, uma chamada direta e o `func` da ferramenta passam por fora do gate. O resto está na `main`, ainda fora do PyPI. O `ToolNode` usa `invoke`, então é protegido em todas as versões.
+- Num objeto de ferramenta que não é um modelo pydantic, `batch`, `stream`, `func` e similares lançam `AttributeError`, porque rodariam o original sem o gate.
 - Com `handle_tool_errors=True`, o nó transforma `ActionBlocked` numa mensagem de ferramenta que o modelo lê. Sem isso a exceção sobe para fora do grafo.
 - Callables comuns são envolvidos com `enforce` e mantêm o próprio nome.
 
