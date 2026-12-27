@@ -31,7 +31,7 @@ O kill-switch é a exceção: vale nos dois modos.
 
 Se o próprio gate falhar (um bug, não uma regra), o veredito é `BLOCK`: em `enforce` a ação não roda, em `shadow` ela roda e o erro é registrado. O mesmo vale para um axioma que levanta exceção. É a regra de falha segura, coberta por testes (veja [Alegações](../claims.md), `fail-closed`).
 
-`enforce(executor)` envolve um callable para que toda chamada passe por `decide` antes. Uma chamada negada levanta `ActionBlocked` (`ActionLimited` para um `LIMIT` sem aprovação, `SafeStateActive` quando o agente já estava retido) e o executor não é chamado.
+`enforce(executor)` envolve um callable para que toda chamada passe por `decide` antes. Uma chamada negada levanta `ActionBlocked` (`ActionLimited` para um `LIMIT` sem aprovação, `SafeStateActive` quando o agente já estava retido) e o executor não é chamado. Uma função cujos dois primeiros parâmetros têm nomes como `(tool, args)` é lida como um executor genérico, cujo primeiro argumento é o nome da ferramenta; quando a função é a própria ferramenta, passe `tool="nome_dela"`.
 
 ## O caminho de observação
 
