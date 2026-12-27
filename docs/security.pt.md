@@ -1,6 +1,6 @@
 # Segurança
 
-Esta página é o modelo de ameaças do próprio Æon: o que ele protege, de quem, e o que você precisa fazer se rodar o runtime além do seu notebook. Para reportar uma vulnerabilidade, veja o [`SECURITY.md`](https://github.com/richardsonlima/aeon-core/blob/main/SECURITY.md): só advisories privados, sem issues públicas.
+Esta página trata do próprio Æon como software: o que ele protege, de quem, e o que você precisa fazer se rodar o runtime além do seu notebook. As ameaças a um agente que age através do gate estão no [Modelo de ameaças](threat-model.md). Para reportar uma vulnerabilidade, veja o [`SECURITY.md`](https://github.com/richardsonlima/aeon-core/blob/main/SECURITY.md): só advisories privados, sem issues públicas.
 
 ## Ativos
 
@@ -65,4 +65,4 @@ O Æon **não envia telemetria**. Nada sai da máquina a menos que o seu própri
 
 ## Não coberto
 
-Sem verificação formal, sem teste de intrusão, sem auditoria de terceiros. A imagem de contêiner é construída localmente a partir do repositório, e nenhuma imagem é publicada. O pipeline de release prevê SBOM e proveniência de build, mas nada foi lançado ainda. Veja [Limites conhecidos](known-limits.md).
+Sem verificação formal, sem teste de intrusão, sem auditoria de terceiros. A imagem de contêiner é construída localmente a partir do repositório, e nenhuma imagem é publicada. Cada release no GitHub traz um SBOM CycloneDX, e o wheel e o sdist têm um atestado de proveniência de build (`gh attestation verify <arquivo> --repo richardsonlima/aeon-core`). Veja [Limites conhecidos](known-limits.md).

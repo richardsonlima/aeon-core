@@ -1,6 +1,6 @@
 # Security
 
-This page is the threat model of Æon itself: what it protects, from whom, and what you must do if you run the runtime beyond your own laptop. To report a vulnerability, see [`SECURITY.md`](https://github.com/richardsonlima/aeon-core/blob/main/SECURITY.md): private advisories only, no public issues.
+This page is about Æon itself as software: what it protects, from whom, and what you must do if you run the runtime beyond your own laptop. The threats to an agent that acts through the gate are in the [Threat model](threat-model.md). To report a vulnerability, see [`SECURITY.md`](https://github.com/richardsonlima/aeon-core/blob/main/SECURITY.md): private advisories only, no public issues.
 
 ## Assets
 
@@ -65,4 +65,4 @@ Do not expose the runtime to a network until every box is ticked.
 
 ## Not covered
 
-No formal verification, no penetration test, no third-party audit. The container image is built locally from the repository, and no image is published. The release pipeline plans an SBOM and build provenance, but nothing has been released yet. See [Known limits](known-limits.md).
+No formal verification, no penetration test, no third-party audit. The container image is built locally from the repository, and no image is published. Each GitHub release carries a CycloneDX SBOM, and its wheel and sdist have a build provenance attestation (`gh attestation verify <file> --repo richardsonlima/aeon-core`). See [Known limits](known-limits.md).

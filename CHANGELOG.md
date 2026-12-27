@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Docs: new [Threat model](https://www.richardsonlima.com.br/aeon/docs/threat-model/) page with the scope of the gate, how to deploy it so that the agent has no way around it, and nine threats with what exists, what is planned and what stays open. The security page no longer says that nothing has been released: releases carry an SBOM and a build provenance attestation.
 - Axioms: a gate with no audit log no longer builds the audit record it would throw away, and the origin of a root action is reused. The delegation fields added in 0.8.0 had made each decision about 30% slower than in 0.7.2. In side-by-side runs on one machine a decision with no audit log now takes about 40% less time than in 0.8.0; with an audit log attached it is still about 25% slower than in 0.7.2, because the record holds more. An argument whose text form raises no longer keeps subscribers from hearing the decision when there is no audit log. New `benchmarks/bench_versions.py` and claim `gate-cost-by-version`.
 
 ## [0.8.0] - 2026-12-20

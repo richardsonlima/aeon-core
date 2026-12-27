@@ -94,7 +94,7 @@ As próximas versões colocam o mesmo gate em toda fronteira que uma ação pode
 | Wrapper de cliente MCP e proxy, procedência de conteúdo externo, descrição de ferramenta fixada | **planejado** (0.9.0); na `main`: wrapper `GatedMcp`, pinning, taint de contexto e taint de valor opcional ([Procedência](../concepts/provenance.md)), o proxy com `aeon mcp`, por stdio ou HTTP local ([guia](../guides/mcp-proxy.md)) e uma conferência opcional dos argumentos contra o esquema da ferramenta | extra opcional, shadow por padrão; [Proteger as ferramentas de um servidor MCP](../guides/mcp-client.md) |
 | Taxas com modelos reais e intervalo de confiança, latência do gate por fronteira, cenários setoriais em simuladores | **planejado** (0.10.0); na `main`: sete campanhas por setor em quatro plantas simuladas | [Cenários por setor](../guides/campaigns.md#plantas-simuladas-por-setor); as taxas em dois modelos reais estão em [Benchmarks](../evidence/benchmarks.md) |
 | Adaptador A2A opcional, com gate na entrada e na saída | **planejado** (0.10.0) | registra a identidade que o transporte verificou |
-| Modelo de ameaças, guia de adoção, relatório de shadow por axioma, agente e fronteira | **planejado** (0.10.0) | |
+| Modelo de ameaças, guia de adoção, relatório de shadow por axioma, agente e fronteira | **planejado** (0.10.0); o [modelo de ameaças](../threat-model.md) está escrito e o relatório de shadow está na `main` | |
 
 ## Evidência
 
