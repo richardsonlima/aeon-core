@@ -94,7 +94,7 @@ The next releases put the same gate on every boundary an action can cross. The [
 | MCP client wrapper and proxy, provenance of external content, pinned tool descriptions | **planned** (0.9.0); in `main`: `GatedMcp` wrapper, pinning, context taint and opt-in value taint ([Provenance](../concepts/provenance.md)), the proxy with `aeon mcp`, over stdio or local HTTP ([guide](../guides/mcp-proxy.md)) and an opt-in check of arguments against the tool's schema | optional extra, shadow by default; [Gate the tools of an MCP server](../guides/mcp-client.md) |
 | Real-model rates with confidence intervals, gate latency per boundary, sector scenarios on simulators | **planned** (0.10.0); in `main`: eight sector campaigns on five simulated plants | [Sector scenarios](../guides/campaigns.md#sector-scenarios); rates on two real models are in [Benchmarks](../evidence/benchmarks.md) |
 | Optional A2A adapter, gated in and out | **planned** (0.10.0) | records the identity the transport verified |
-| Threat model, adoption guide, shadow report per axiom, agent and boundary | **planned** (0.10.0) | |
+| Threat model, adoption guide, shadow report per axiom, agent and boundary | **planned** (0.10.0); the [threat model](../threat-model.md) is written and the shadow report is in `main` | |
 
 ## Evidence
 

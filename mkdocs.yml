@@ -113,6 +113,7 @@ plugins:
             Benchmarks: Benchmarks
             Claims: Alegações
             Known limits: Limites conhecidos
+            Threat model: Modelo de ameaças
             Security: Segurança
             Project: Projeto
             Audit of v0.4: Auditoria da v0.4
@@ -209,6 +210,7 @@ nav:
       - Benchmarks: evidence/benchmarks.md
       - Claims: claims.md
       - Known limits: known-limits.md
+      - Threat model: threat-model.md
       - Security: security.md
   - Project:
       - Audit of v0.4: audit.md

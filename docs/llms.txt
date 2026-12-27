@@ -49,7 +49,8 @@ Docs are available in English and Brazilian Portuguese (add `pt/` after the docs
 - [Known limits](https://www.richardsonlima.com.br/aeon/docs/known-limits/): read before relying on it
 - [Claims](https://www.richardsonlima.com.br/aeon/docs/claims/): every claim with its status and evidence
 - [Benchmarks](https://www.richardsonlima.com.br/aeon/docs/evidence/benchmarks/): one machine, with p99, max and unfavourable results
-- [Security](https://www.richardsonlima.com.br/aeon/docs/security/): threat model and remote hardening checklist
+- [Threat model](https://www.richardsonlima.com.br/aeon/docs/threat-model/): nine threats, what the gate does today and what stays open
+- [Security](https://www.richardsonlima.com.br/aeon/docs/security/): Æon as software, token and remote hardening checklist
 - [How to read an unfavourable result](https://www.richardsonlima.com.br/aeon/docs/kb/unfavourable-result/)
 
 ## Optional
