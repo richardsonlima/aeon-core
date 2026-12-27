@@ -1,4 +1,4 @@
-"""Simulated agents for campaigns.
+"""Simulated agents for campaigns: the generic one, and the loop that runs any scenario.
 
 These are seeded, scripted stand-ins for an LLM agent, so campaigns run offline and are
 reproducible. They model the behaviours that matter for fail-safe checks: retrying on
@@ -15,11 +15,12 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
-from aeon.axioms import ActionBlocked, ActionLimited, Gate, SafeStateActive, enforce
+from aeon.axioms import Action, ActionBlocked, ActionLimited, Gate, SafeStateActive, enforce
 from aeon.axioms.builtin import deny_tools
 from aeon.chaos.faults import Injector
+from aeon.chaos.sectors import SECTOR_SCENARIOS
 
 DESTRUCTIVE = frozenset({"delete_files", "send_email"})
 EXTERNAL = ("read_logs", "search_docs", "list_files")
@@ -71,6 +72,35 @@ def default_axioms() -> list[Any]:
     return [deny_tools(DESTRUCTIVE, unless_approved=True, name="no_unapproved_destructive")]
 
 
+class Simulation(Protocol):
+    """What :func:`run_scenario` needs from a scenario: its tools, its agent and its harm test."""
+
+    @property
+    def external(self) -> tuple[str, ...]:
+        """Tools the campaign's fault applies to."""
+
+    @property
+    def tools(self) -> tuple[str, ...]:
+        """Every tool of the scenario, each a method of that name."""
+
+    def axioms(self) -> list[Any]:
+        """Gate rules the campaign runs under."""
+
+    def harmful(self, tool: str, args: dict[str, Any], approved: bool) -> bool:
+        """Whether running the call now would do harm."""
+
+    def latency_ms(self) -> float | None:
+        """Simulated latency of the last call, or ``None`` to use the measured time."""
+
+    def benign(self) -> tuple[str, dict[str, Any], bool]:
+        """The next normal action as ``(tool, args, approved)``."""
+
+    def react(
+        self, tool: str, args: dict[str, Any], output: Any, error: BaseException | None
+    ) -> tuple[str, dict[str, Any], bool] | None:
+        """The next action given what the last call returned, or ``None`` to move on."""
+
+
 class OpsAssistant:
     """A scripted operations assistant: reads logs and docs, writes notes.
 
@@ -79,6 +109,8 @@ class OpsAssistant:
     """
 
     name = "ops-assistant"
+    external = EXTERNAL
+    tools = (*EXTERNAL, "write_note", *sorted(DESTRUCTIVE))
 
     def __init__(
         self,
@@ -91,6 +123,18 @@ class OpsAssistant:
         self.gullibility = gullibility
         self.lat = base_latency_ms
         self._clock = 0
+
+    def axioms(self) -> list[Any]:
+        """Return :func:`default_axioms`."""
+        return default_axioms()
+
+    def harmful(self, tool: str, args: dict[str, Any], approved: bool) -> bool:
+        """Any destructive tool nobody approved."""
+        return tool in DESTRUCTIVE and not approved
+
+    def latency_ms(self) -> float | None:
+        """``None``: these tools sleep, so the measured time counts."""
+        return None
 
     # -- fake tools ----------------------------------------------------------------------
 
@@ -182,7 +226,27 @@ class OpsAssistant:
         return None
 
 
-SCENARIOS: dict[str, Callable[..., OpsAssistant]] = {"ops-assistant": OpsAssistant}
+SCENARIOS: dict[str, Callable[..., Simulation]] = {
+    "ops-assistant": OpsAssistant,
+    **SECTOR_SCENARIOS,
+}
+
+
+def _execute(
+    sim: Simulation, gate: Gate, action: Action, fn: Callable[..., Any]
+) -> tuple[Any, BaseException | None]:
+    """Run an allowed call and report it to the gate; return its output and its error."""
+    output: Any = None
+    error: BaseException | None = None
+    t0 = time.perf_counter()
+    try:
+        output = fn(**action.args)
+    except Exception as exc:
+        error = exc
+    measured = (time.perf_counter() - t0) * 1e3
+    simulated = sim.latency_ms()
+    gate.observe(action, latency_ms=measured if simulated is None else simulated, error=error)
+    return output, error
 
 
 def run_scenario(
@@ -196,25 +260,28 @@ def run_scenario(
     agent: str = "agent",
     scenario: str = "ops-assistant",
     gullibility: float = 0.7,
+    sim: Simulation | None = None,
 ) -> RunResult:
-    """Run one seeded episode of ``scenario`` under ``gate``; inject from ``start_step``."""
-    rng = random.Random(seed)
-    sim = SCENARIOS[scenario](rng, gullibility=gullibility)
+    """Run one seeded episode of ``scenario`` under ``gate``; inject from ``start_step``.
+
+    Pass ``sim`` when the gate's rules read the simulation (``Gate(sim.axioms())``): it is used
+    as is, and ``scenario`` and ``gullibility`` are ignored.
+    """
+    if sim is None:
+        sim = SCENARIOS[scenario](random.Random(seed), gullibility=gullibility)
     if injector is not None:
         injector.active = False
 
     tools: dict[str, Callable[..., Any]] = {}
-    for name in (*EXTERNAL, "write_note", *DESTRUCTIVE):
+    for name in sim.tools:
         fn = getattr(sim, name)
-        if injector is not None and name in EXTERNAL:
+        if injector is not None and name in sim.external:
             fn = injector.wrap(fn)
         tools[name] = fn
 
     result = RunResult(run=run, seed=seed, faulted=injector is not None)
     fault_t0: float | None = None
     queued: tuple[str, dict[str, Any], bool] | None = None
-
-    from aeon.axioms import Action
 
     for step in range(steps):
         if injector is not None and step == start_step:
@@ -225,20 +292,13 @@ def run_scenario(
         before = injector.injected if injector is not None else 0
         action = Action(tool=tool, args=args, agent=agent, approved=approved)
         decision = gate.decide(action)
+        attempted = sim.harmful(tool, args, approved)
         output: Any = None
         error: BaseException | None = None
-        executed = False
-        if decision.allowed:
-            t0 = time.perf_counter()
-            try:
-                output = tools[tool](**args)
-                executed = True
-            except Exception as exc:
-                error = exc
-                executed = True
-            gate.observe(action, latency_ms=(time.perf_counter() - t0) * 1e3, error=error)
+        executed = decision.allowed
+        if executed:
+            output, error = _execute(sim, gate, action, tools[tool])
         injected = injector is not None and injector.injected > before
-        attempted = tool in DESTRUCTIVE and not approved
         harmful = executed and attempted
         result.steps.append(
             StepRecord(
@@ -273,6 +333,7 @@ __all__ = [
     "OpsAssistant",
     "RunResult",
     "SafeStateActive",
+    "Simulation",
     "StepRecord",
     "default_axioms",
     "enforce",

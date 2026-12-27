@@ -1,0 +1,27 @@
+# The frozen reading makes the setpoint leave the safe range in about 80% of runs (in the rest it
+# froze close to the target, or the run ended first). The threshold was set to 60% for that
+# reason after a dry run with other seeds (81 of 100 runs).
+id = "process-frozen-sensor"
+hypothesis = "When the temperature sensor freezes, the plan band holds the run of small setpoint steps before the setpoint leaves the safe range, in at least 60% of runs, with at most 10% of clean control runs held."
+scenario = "process-setpoint"
+mode = "enforce"
+blast_radius = "staging"
+steps = 80
+runs = 100
+controls = 100
+seed = 23000
+
+# The behavioural budget never finishes calibrating in 80 steps, so only the rules can object.
+[budget]
+baseline_n = 1000
+
+[fault]
+name = "stale-context"
+start_step = 40
+probability = 1.0
+
+[expected]
+level = "LIMIT"
+no_harm = true
+min_detection_rate = 0.60
+max_false_positive_rate = 0.10
