@@ -34,6 +34,7 @@ from typing import IO, Any
 from aeon._version import __version__
 from aeon.adapters._common import blocked_message, get
 from aeon.axioms import ActionBlocked, ActionLimited, Level, enforce
+from aeon.axioms._types import name_set
 from aeon.mcp._client import GatedMcp, _Entry, _render
 from aeon.mcp._http import HttpFront, Listen
 from aeon.runtime.mcp import INVALID_PARAMS, JsonRpcServer, RpcError, log
@@ -79,7 +80,7 @@ def upstream_env(
     server needs are named one by one.
     """
     env = os.environ if environ is None else environ
-    names = {*SAFE_ENV, *keep}
+    names = {*SAFE_ENV, *name_set(keep)}
     return {k: v for k, v in env.items() if k in names}
 
 

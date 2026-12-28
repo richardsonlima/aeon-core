@@ -30,6 +30,7 @@ from aeon.axioms._types import (
     Mode,
     SafeStateActive,
     Violation,
+    name_set,
 )
 
 if TYPE_CHECKING:
@@ -583,7 +584,7 @@ def axiom(
             name=name or str(getattr(f, "__name__", "axiom")),
             fn=f,
             level=level,
-            tools=frozenset(tools) if tools is not None else None,
+            tools=name_set(tools) if tools is not None else None,
             description=description or (inspect.getdoc(f) or "").split("\n", 1)[0],
         )
         (gate.axioms if gate is not None else _current_registry()).add(spec)

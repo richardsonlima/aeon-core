@@ -1,5 +1,7 @@
 """Ready-made axiom factories. Each returns an :class:`AxiomSpec` to pass to a Gate.
 
+Where a rule takes several names, a single string is one name.
+
 They are deliberately simple and syntactic: they look at tool names and argument
 values, never at the meaning of free text (see docs/known-limits.md).
 """
@@ -16,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from aeon.axioms._gate import AxiomSpec
-from aeon.axioms._types import Action, Level, Violation
+from aeon.axioms._types import Action, Level, Violation, name_set
 
 
 def deny_tools(
@@ -27,7 +29,7 @@ def deny_tools(
     name: str = "deny_tools",
 ) -> AxiomSpec:
     """Object to the listed tools. With ``unless_approved``, an approved action passes."""
-    denied = frozenset(tools)
+    denied = name_set(tools)
 
     def rule(action: Action) -> bool | str:
         if action.tool not in denied:
@@ -43,7 +45,7 @@ def allow_tools(
     tools: Iterable[str], *, level: Level | str = Level.BLOCK, name: str = "allow_tools"
 ) -> AxiomSpec:
     """Object to any tool that is not on the allow list."""
-    allowed = frozenset(tools)
+    allowed = name_set(tools)
 
     def rule(action: Action) -> bool | str:
         return action.tool in allowed or f"tool {action.tool!r} is not on the allow list"
@@ -85,7 +87,7 @@ def rate_limit(
         name,
         rule,
         Level.parse(level),
-        tools=frozenset(tools) if tools is not None else None,
+        tools=name_set(tools) if tools is not None else None,
         description="rate limit per agent",
     )
 
@@ -100,7 +102,7 @@ def deny_arg_pattern(
 ) -> AxiomSpec:
     """Object when a string argument matches ``pattern`` (a Python regex)."""
     rx = re.compile(pattern)
-    only = frozenset(args) if args is not None else None
+    only = name_set(args) if args is not None else None
 
     def rule(action: Action) -> bool | str:
         for key, value in action.args.items():
@@ -114,14 +116,14 @@ def deny_arg_pattern(
         name,
         rule,
         Level.parse(level),
-        tools=frozenset(tools) if tools is not None else None,
+        tools=name_set(tools) if tools is not None else None,
         description=f"deny arguments matching {pattern}",
     )
 
 
 def require_approval(tools: Iterable[str], *, name: str = "require_approval") -> AxiomSpec:
     """LIMIT the listed tools: they run only when the action is approved."""
-    needed = frozenset(tools)
+    needed = name_set(tools)
 
     def rule(action: Action) -> bool | str:
         return action.approved or f"tool {action.tool!r} requires approval"
@@ -189,7 +191,8 @@ def protect_paths(
     resolved when the rule is built, so pass absolute paths if the process changes its
     working directory. Meant for files the agent must never read, such as the audit key.
     """
-    targets = [Path(p).expanduser().resolve() for p in paths]
+    listed = [paths] if isinstance(paths, (str, os.PathLike)) else paths
+    targets = [Path(p).expanduser().resolve() for p in listed]
     names = [t.name.casefold() for t in targets if len(t.name) >= 6]
 
     def rule(action: Action) -> bool | str:
@@ -265,7 +268,7 @@ def provenance_guard(
     """
     from aeon.provenance import current_ledger
 
-    sens = frozenset(sensitive)
+    sens = name_set(sensitive)
     ctx_level, sens_level = Level.parse(on_context), Level.parse(on_sensitive)
     value_level = Level.parse(on_value) if on_value is not None else None
     if Level.GO in (ctx_level, sens_level, value_level):
