@@ -29,10 +29,12 @@ from aeon._util import canonical_json, sha256_hex, text_of
 GENESIS = "0" * 64
 FIELDS = ("seq", "ts", "type", "data", "prev")
 VERSION = 2
+_KNOWN = frozenset((*FIELDS, "hash", "v", "kid", "mac"))
 _MAC_LABEL = b"aeon-audit-v2\n"
 _ANCHOR_LABEL = b"aeon-audit-anchor-v1\n"
 _KID_LABEL = b"aeon-audit-kid\n"
 _KID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_MAC_RE = re.compile(r"[0-9a-f]{64}")
 MIN_KEY_BYTES = 16
 _SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
@@ -175,9 +177,10 @@ changes with the Python version and with the depth of the caller."""
 
 
 def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build an object; refuse a repeated key, of which a reader would see only one value."""
     obj = dict(pairs)
-    if len(obj) != len(pairs):  # {1: ..., "1": ...}: storing it would lose a value
-        raise ValueError("two keys have the same JSON form")
+    if len(obj) != len(pairs):
+        raise ValueError("a key appears twice in the same object")
     return obj
 
 
@@ -245,14 +248,16 @@ def _deeper_than(obj: Any, limit: int) -> bool:
     return True
 
 
-def decode_record(text: str | bytes) -> dict[str, Any] | ParseFailure:
+def decode_record(text: object) -> dict[str, Any] | ParseFailure:
     """Decode one stored record, or say why it cannot be decoded."""
+    if not isinstance(text, str):  # a database column can hold another type
+        return ParseFailure(f"record is stored as {type(text).__name__}, not as text")
     try:
-        obj = json.loads(text)
+        obj = _DECODER.decode(text)
     except json.JSONDecodeError as exc:
         return ParseFailure(f"invalid JSON: {exc.msg} at column {exc.colno}")
     except (ValueError, RecursionError) as exc:  # a number too long, or nesting too deep
-        return ParseFailure(f"invalid JSON: {exc}")
+        return ParseFailure(f"invalid JSON: {exc}")  # or a key that hides another
     return obj if isinstance(obj, dict) else ParseFailure("record is not a JSON object")
 
 
@@ -269,6 +274,8 @@ def _link_failure(rec: dict[str, Any], prev: str, expected_seq: int) -> tuple[An
     if missing:
         return rec.get("seq"), f"missing fields: {', '.join(missing)}"
     seq = rec["seq"]
+    if len(rec) > len(FIELDS) + 1 and (extra := sorted(rec.keys() - _KNOWN)):
+        return seq, f"fields the hash does not cover: {', '.join(map(ascii, extra))}"
     if seq != expected_seq:
         return seq, f"sequence gap: expected {expected_seq}, found {seq}"
     if rec["prev"] != prev:
@@ -324,6 +331,18 @@ def _mac_equal(expected: str, got: object) -> bool:
     if not isinstance(got, str):
         return False
     return hmac.compare_digest(expected.encode("ascii"), got.encode("utf-8", "replace"))
+
+
+def _seal_shape_failure(rec: dict[str, Any]) -> str | None:
+    """Refuse a ``kid`` or ``mac`` that no log writes: the hash does not cover them."""
+    if "kid" not in rec and "mac" not in rec:
+        return None
+    kid, mac = rec.get("kid"), rec.get("mac")
+    if not isinstance(kid, str) or not _KID_RE.fullmatch(kid):
+        return "malformed or missing key id"
+    if not isinstance(mac, str) or not _MAC_RE.fullmatch(mac):
+        return "malformed or missing MAC"
+    return None
 
 
 def _version_failure(rec: dict[str, Any], seen_v2: bool) -> str | None:
@@ -407,6 +426,14 @@ class _Walk:
         r.ok, r.first_bad_line, r.first_bad_seq, r.reason = False, lineno, seq, reason
         return r
 
+    def _seal_failure(self, rec: dict[str, Any]) -> str | None:
+        """Check what the hash does not cover: the version, the key id and the MAC."""
+        bad = _version_failure(rec, self.seen_v2)
+        if bad is None and self.ks is not None:
+            bad = _mac_failure(rec, self.ks)
+            self.report.macs_checked += "mac" in rec and bad is None
+        return bad or _seal_shape_failure(rec)
+
     def step(self, rec: dict[str, Any] | ParseFailure) -> tuple[Any, str] | None:
         """Check one record; return ``(seq, reason)`` if it breaks the chain."""
         if isinstance(rec, ParseFailure):
@@ -414,10 +441,7 @@ class _Walk:
         broken = _link_failure(rec, self.prev, self.seq)
         if broken is not None:
             return broken
-        bad = _version_failure(rec, self.seen_v2)
-        if bad is None and self.ks is not None:
-            bad = _mac_failure(rec, self.ks)
-            self.report.macs_checked += "mac" in rec and bad is None
+        bad = self._seal_failure(rec)
         if bad is not None:
             return rec["seq"], bad
         if self.ks is None and "mac" in rec:

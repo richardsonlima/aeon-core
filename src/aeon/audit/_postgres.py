@@ -14,7 +14,7 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 from aeon.audit.backends import BackendError
-from aeon.audit.chain import GENESIS, Entry, ParseFailure
+from aeon.audit.chain import GENESIS, Entry, ParseFailure, decode_record
 
 TABLE = "aeon_audit"
 COLUMNS = ("ts", "type", "agent", "tool", "verdict", "run_id", "chain_id", "decision_id")
@@ -103,12 +103,9 @@ def _row(rec: Mapping[str, Any]) -> tuple[Any, ...]:
 
 
 def _parse(row_number: int, row: tuple[Any, ...]) -> dict[str, Any] | ParseFailure:
-    try:
-        rec = json.loads(row[0])
-    except (ValueError, RecursionError) as exc:  # a number too long or nesting too deep, too
-        return ParseFailure(f"invalid JSON in row {row_number}: {exc}")
-    if not isinstance(rec, dict):
-        return ParseFailure("record is not a JSON object")
+    rec = decode_record(row[0])
+    if isinstance(rec, ParseFailure):
+        return ParseFailure(f"row {row_number}: {rec.error}")
     for name, stored, sealed in zip(("seq", "hash", *COLUMNS), row[1:], _row(rec), strict=True):
         if stored != sealed:
             return ParseFailure(f"column {name} of row {row_number} does not match its record")

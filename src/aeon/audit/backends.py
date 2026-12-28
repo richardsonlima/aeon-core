@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Protocol
 
-from aeon.audit.chain import Entry, decode_record, parse_jsonl
+from aeon.audit.chain import Entry, ParseFailure, decode_record, parse_jsonl
 
 POSTGRES_SCHEMES = ("postgresql://", "postgres://")
 
@@ -264,9 +264,13 @@ class SqliteBackend:
         if not self.path.exists():
             return
         with self._lock:
-            rows = self._db().execute("SELECT seq, body FROM audit ORDER BY seq").fetchall()
-        for i, (_seq, body) in enumerate(rows, start=1):
-            yield i, decode_record(body)
+            rows = self._db().execute("SELECT seq, hash, body FROM audit ORDER BY seq").fetchall()
+        for i, (seq, record_hash, body) in enumerate(rows, start=1):
+            rec = decode_record(body)
+            if isinstance(rec, dict) and (rec.get("seq"), rec.get("hash")) != (seq, record_hash):
+                # the next append continues from the columns
+                rec = ParseFailure(f"the seq or hash column of row {i} does not match its record")
+            yield i, rec
 
     def close(self) -> None:
         """Close the connection if one is open."""
