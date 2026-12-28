@@ -300,7 +300,7 @@ def _check_mcp_config(path: Path, label: str) -> Check:
     Only server names are shown: commands, arguments, URLs, headers and variables may
     hold secrets.
     """
-    from aeon.cli.mcp import show_text
+    from aeon._util import show_text
 
     name = f"mcp config {label}"
     try:

@@ -15,6 +15,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from aeon._util import show_text
+
 __all__ = ["NoiseRule", "load_noise", "render_shadow_markdown", "shadow_report"]
 
 _STOPPING = ("BLOCK", "LIMIT")
@@ -242,14 +244,14 @@ _MD_ESCAPE = str.maketrans({c: "\\" + c for c in "\\|`*_[]<>"})
 
 def _md(s: Any) -> str:
     """Escape a value for a Markdown table cell: one line, no markup, no HTML."""
-    return " ".join(str(s).split()).translate(_MD_ESCAPE)
+    return show_text(" ".join(str(s).split())).translate(_MD_ESCAPE)
 
 
 def _code(s: Any) -> str:
     """A value in a code span, or ``-`` when it is missing."""
     if s is None or s == "":
         return "-"
-    return "`" + " ".join(str(s).split()).replace("`", "'") + "`"
+    return "`" + show_text(" ".join(str(s).split())).replace("`", "'") + "`"
 
 
 def render_shadow_markdown(report: Mapping[str, Any], *, source: str | None = None) -> str:
@@ -260,7 +262,7 @@ def render_shadow_markdown(report: Mapping[str, Any], *, source: str | None = No
         "# Shadow report",
         "",
         *([f"- Audit log: {_code(source)}"] if source else []),
-        f"- Period: {report['first_ts'] or 'n/a'} to {report['last_ts'] or 'n/a'}",
+        f"- Period: {_md(report['first_ts'] or 'n/a')} to {_md(report['last_ts'] or 'n/a')}",
         f"- Integrity: {_md(report.get('integrity', 'not checked'))}",
         "",
         "## Summary",

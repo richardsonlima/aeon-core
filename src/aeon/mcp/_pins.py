@@ -360,7 +360,7 @@ class PinStore:
             raise ValueError(f"cannot read lock file {path}: {type(exc).__name__}") from None
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise ValueError(f"lock file {path} is not valid JSON") from None
         if not isinstance(data, dict) or data.get("version") != _LOCK_VERSION:
             raise ValueError(f"lock file {path} is not a version {_LOCK_VERSION} lock file")

@@ -58,7 +58,7 @@ def parse_arguments(raw: Any) -> dict[str, Any]:
         return dict(raw)
     try:
         value = json.loads(raw)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, RecursionError) as exc:  # RecursionError: nested too deep
         raise ValueError(f"invalid JSON arguments: {exc}") from None
     if not isinstance(value, dict):
         raise ValueError(f"arguments must be a JSON object, got {type(value).__name__}")

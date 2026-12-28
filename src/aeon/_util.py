@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import time
+import unicodedata
 import uuid
 from collections.abc import Iterator, Mapping
 from typing import Any
@@ -118,3 +119,63 @@ def text_of(value: Any, limit: int = 2000) -> str:
         while len(text) < limit and (piece := next(pieces, None)) is not None:
             text += piece
         return text[:limit]
+
+
+_BIDI = {chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200E, 0x200F)}
+
+
+def show_text(text: str) -> str:
+    """``text`` with every invisible, control or direction character shown as ``<U+XXXX>``.
+
+    A description that hides instructions from a human reviewer in such characters shows
+    them here. Newlines and tabs are kept.
+    """
+    if text.isprintable():
+        return text
+    out = []
+    for ch in text:
+        if ch in "\n\t":
+            out.append(ch)
+        elif ch in _BIDI or unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp"):
+            out.append(f"<U+{ord(ch):04X}>")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def show_line(value: Any) -> str:
+    """``value`` as ``show_text`` on one line, so that a name cannot pass for another line."""
+    return show_text(str(value)).replace("\n", "<U+000A>").replace("\t", "<U+0009>")
+
+
+def show_answer(text: str) -> str:
+    """A model's answer for a terminal: only control codes are shown as ``<U+XXXX>``.
+
+    Joiners and direction marks stay, since emoji and several scripts need them.
+    """
+    text = text.replace("\r\n", "\n")
+    if text.isprintable():
+        return text
+    return "".join(
+        f"<U+{ord(ch):04X}>"
+        if ch not in "\n\t" and unicodedata.category(ch) in ("Cc", "Cs")
+        else ch
+        for ch in text
+    )
+
+
+def show_call(name: Any, args: Any) -> str:
+    """A tool call on one line, for a person to read or approve."""
+    try:
+        text = json.dumps(args, ensure_ascii=False, default=str)
+    except Exception:  # a prompt with odd arguments is better than none
+        text = text_of(args) + " [no JSON form, may be cut]"
+    return f"{show_line(name)}({show_line(text)})"
+
+
+def pretty_json(obj: Any) -> str:
+    """``obj`` as indented JSON, or on one line when it nests too deep to indent."""
+    try:
+        return json.dumps(obj, indent=2, ensure_ascii=False, default=str)
+    except RecursionError:  # indenting recurses in Python; the compact form does not
+        return json.dumps(obj, ensure_ascii=False, default=str)
