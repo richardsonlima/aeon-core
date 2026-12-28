@@ -214,10 +214,10 @@ def test_deep_values_are_still_printed() -> None:
 
 
 def test_an_error_text_from_outside_is_shown_escaped(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["--config", "no\x1b[2Jsuch.toml", "audit", "tail"]) != 0
+    assert main(["--config", "no\u202esuch.toml", "audit", "tail"]) != 0
     err = capsys.readouterr().err
-    assert "\x1b" not in err
-    assert "no<U+001B>[2Jsuch.toml" in err
+    assert "\u202e" not in err
+    assert "no<U+202E>such.toml" in err
 
 
 def test_show_line_leaves_ordinary_text_alone() -> None:
