@@ -430,12 +430,18 @@ def test_a_writer_does_not_end_the_session_of_another(url: str) -> None:
 
 @needs_server
 def test_the_server_is_told_to_notice_a_dead_writer(url: str) -> None:
-    be = open_backend(url)
-    be.head()
-    for name in ("tcp_keepalives_idle", "statement_timeout", "lock_timeout"):
-        shown = be._conn.execute(f"SHOW {name}").fetchone()[0]  # type: ignore[attr-defined]
-        assert shown == _postgres._SETTINGS[name]
-    be.close()
+    def shown(where: str, name: str) -> str:
+        be: Any = open_backend(where)
+        be.head()
+        value = str(be._conn.execute(f"SHOW {name}").fetchone()[0])
+        be.close()
+        return value
+
+    assert shown(url, "tcp_keepalives_idle") == "10"
+    assert shown(url, "lock_timeout") == "5s"
+    assert shown(url, "statement_timeout") == "1min"
+    own = f"{url}%20-cstatement_timeout%3D90s"
+    assert shown(own, "statement_timeout") == "90s"
 
 
 def _head_or_error(be: Any) -> Any:

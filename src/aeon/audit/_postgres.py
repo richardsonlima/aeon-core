@@ -31,14 +31,17 @@ _END_LOST = (
 )
 _SESSION = "SELECT pid, backend_start FROM pg_stat_activity WHERE pid = pg_backend_pid()"
 # The server must notice a writer whose host is gone, or its lock would outlive it for
-# hours; and a statement that cannot finish must fail, or the outage would go unnoticed.
+# hours; and a statement that waits on a lock must fail, or the outage would go unnoticed.
+# Neither timeout bounds a commit that waits for a synchronous replica.
 _SETTINGS = {
     "tcp_keepalives_idle": "10",
     "tcp_keepalives_interval": "5",
     "tcp_keepalives_count": "3",
-    "statement_timeout": "10s",
+    "statement_timeout": "60s",
     "lock_timeout": "5s",
 }
+# a value set in the URL, for the role, for the database or in the server's file wins
+_SET = "SELECT set_config(name, %s, false) FROM pg_settings WHERE name = %s AND source = 'default'"
 _HEAD = f"SELECT seq, hash, body FROM {TABLE} ORDER BY seq DESC LIMIT 1"  # noqa: S608
 _SCAN = f"SELECT body, seq, hash, {', '.join(COLUMNS)} FROM {TABLE} ORDER BY seq"  # noqa: S608
 _HOLDS = f"SELECT 1 FROM {TABLE} WHERE seq = %s AND hash = %s"  # noqa: S608
@@ -158,7 +161,7 @@ class PostgresBackend:
             if not _table_exists(conn):  # not IF NOT EXISTS: that needs CREATE even if it does
                 _create(conn)
             for name, value in _SETTINGS.items():
-                conn.execute("SELECT set_config(%s, %s, false)", (name, value))
+                conn.execute(_SET, (value, name))
             if not conn.execute(_LOCK).fetchone()[0]:
                 if self._session is not None:
                     conn.execute(_END_LOST, self._session)
