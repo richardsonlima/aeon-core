@@ -26,7 +26,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 | Token streaming | **shipped** (0.7.1) | `run(stream=True, stream_tokens=True)`: `RunContent` deltas; tool calls gated on complete arguments; stdlib Server-Sent Events parsing |
 | Structured output (`output_schema`) | **shipped** (0.5.1) | JSON schema from a dataclass or a Pydantic model, validated, one retry on bad JSON |
 | Async (`arun`) | **shipped** (0.7.0) | `arun`, `acontinue_run`, `arun(stream=True)`; async clients awaited, sync clients and tools in a thread; `Team.arun`, `Workflow.arun` |
-| Interactive CLI (`cli_app`) | **shipped** (0.5.1) | `Agent.cli_app()` and `aeon agent chat` |
+| Interactive CLI (`cli_app`) | **shipped** (0.5.1) | `Agent.cli_app()` |
 | Debug mode | **shipped** (0.5.1) | `debug=True` or `AEON_DEBUG_AGENT=1` prints messages and token use per step |
 | Reasoning models | **shipped** | provider reasoning fields (`reasoning_details`) are sent back unchanged |
 
@@ -69,7 +69,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 
 | Capability | Status | Notes |
 |---|---|---|
-| Project scaffold | planned | `aeon create agent` writes a runnable agent project |
+| Project scaffold | **next** (0.9.0), in main | `aeon agent create` writes a small agent project with rules, an audit log and offline tests |
 | Serve agents over HTTP | planned | the runtime already serves the gate; agents next |
 | Control plane | **shipped** for the gate | decisions, campaigns, audit and claims at `/ui/` |
 | Docs over MCP for coding agents | **shipped** | `aeon docs mcp` |

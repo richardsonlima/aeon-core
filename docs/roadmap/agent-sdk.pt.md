@@ -26,7 +26,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 | Streaming de tokens | **entregue** (0.7.1) | `run(stream=True, stream_tokens=True)`: deltas `RunContent`; chamadas de ferramenta julgadas com os argumentos completos; leitura de Server-Sent Events com a biblioteca padrão |
 | Saída estruturada (`output_schema`) | **entregue** (0.5.1) | JSON schema a partir de dataclass ou modelo Pydantic, validado, uma nova tentativa se o JSON vier errado |
 | Async (`arun`) | **entregue** (0.7.0) | `arun`, `acontinue_run`, `arun(stream=True)`; clientes async aguardados, clientes e ferramentas síncronos numa thread; `Team.arun`, `Workflow.arun` |
-| CLI interativo (`cli_app`) | **entregue** (0.5.1) | `Agent.cli_app()` e `aeon agent chat` |
+| CLI interativo (`cli_app`) | **entregue** (0.5.1) | `Agent.cli_app()` |
 | Modo debug | **entregue** (0.5.1) | `debug=True` ou `AEON_DEBUG_AGENT=1` mostra mensagens e tokens por etapa |
 | Modelos de raciocínio | **entregue** | os campos de raciocínio do provedor (`reasoning_details`) voltam sem alteração |
 
@@ -69,7 +69,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 
 | Capacidade | Status | Notas |
 |---|---|---|
-| Gerador de projeto | planejado | `aeon create agent` grava um projeto de agente pronto para rodar |
+| Gerador de projeto | **próximo** (0.9.0), na main | `aeon agent create` grava um projeto pequeno de agente com regras, log de auditoria e testes offline |
 | Servir agentes por HTTP | planejado | o runtime já serve o gate; agentes em seguida |
 | Painel de controle | **entregue** para o gate | decisões, campanhas, auditoria e alegações em `/ui/` |
 | Docs por MCP para agentes de código | **entregue** | `aeon docs mcp` |

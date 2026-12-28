@@ -352,11 +352,25 @@ usage: aeon docs mcp [-h] [--docs-dir DOCS_DIR]
 
 ## `aeon agent`
 
-run a real LLM agent with its tools behind the gate
+create and run LLM agents with their tools behind the gate
 
 ```text
 usage: aeon agent [-h] <subcommand> ...
 ```
+
+### `aeon agent create`
+
+write a small agent project, with offline tests
+
+```text
+usage: aeon agent create [-h] [--json] [--force] path
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--json` |  | print JSON |
+| `path` |  | project directory (created if missing) |
+| `--force` |  | overwrite the project's files |
 
 ### `aeon agent run`
 
