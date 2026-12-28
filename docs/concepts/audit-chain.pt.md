@@ -22,6 +22,8 @@ Um log com chave (veja abaixo) grava registros da versão 2. Eles acrescentam tr
 
 Por padrão só um digest dos argumentos (`args_sha256`) e os nomes dos argumentos são gravados. Use `include_args = true` para gravar os argumentos brutos, pensando no que isso coloca em disco.
 
+Um campo que não cabe em JSON (um valor sem forma de texto, um inteiro muito longo) ou com mais de 200 níveis de aninhamento é gravado como `{"unserialisable": true, "repr": "..."}`, com no máximo 2000 caracteres do texto dele, e o `data` do registro ganha `"unserialisable": true`. Os outros campos ficam como estão, então a ferramenta e o veredito estão sempre lá.
+
 ## Cadeia de delegação
 
 Todo registro `decision` também diz de onde a ação veio. Os campos são escritos pelo gate, não pelo agente:

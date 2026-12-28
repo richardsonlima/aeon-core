@@ -7,6 +7,7 @@ a fix hint and exit with a non-zero code; they never print a stack trace.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import runpy
@@ -1020,6 +1021,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not getattr(args, "func", None):
         parser.print_help()
         return EXIT_USAGE
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # a log can hold text the terminal cannot encode; show it escaped instead of failing
+        sys.stdout.reconfigure(errors="backslashreplace")
     try:
         return int(args.func(args))
     except CLIError as exc:

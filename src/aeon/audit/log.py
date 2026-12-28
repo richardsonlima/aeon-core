@@ -41,6 +41,7 @@ from aeon.audit.chain import (
     check_key,
     make_anchor,
     seal,
+    storable_fields,
     verify_records,
 )
 
@@ -316,30 +317,16 @@ class AuditLog:
             raise RuntimeError("audit chain head was not initialised")
         if isinstance(data, _Rotation):
             data["from_kid"] = self._kid
-        try:
-            rec = seal(
-                self._seq,
-                ts,
-                kind,
-                dict(data),
-                self._prev,
-                version=self._version,
-                key=self._key,
-                kid=self._kid,
-            )
-        except (TypeError, ValueError, RecursionError):
-            # keep the chain moving: record that the event could not be serialised
-            safe = {"unserialisable": True, "repr": repr(data)[:2000]}
-            rec = seal(
-                self._seq,
-                ts,
-                kind,
-                safe,
-                self._prev,
-                version=self._version,
-                key=self._key,
-                kid=self._kid,
-            )
+        rec = seal(
+            self._seq,
+            ts,
+            kind,
+            storable_fields(data),
+            self._prev,
+            version=self._version,
+            key=self._key,
+            kid=self._kid,
+        )
         if isinstance(data, _Rotation):
             self._key, self._kid = data.key, data["to_kid"]
         self._seq += 1
@@ -403,12 +390,15 @@ class AuditLog:
         events = self._pending[: self._batch]
         with self._lock:
             dropped = self.stats.dropped
-        sealed = self._own_records(dropped, events[0][1] if events else None)
-        sealed.extend(self._seal(ts, type_, data) for (_t0, ts, type_, data) in events)
+        sealed: list[dict[str, Any]] = []
+        sent = False
         try:
+            sealed.extend(self._own_records(dropped, events[0][1] if events else None))
+            sealed.extend(self._seal(ts, type_, data) for (_t0, ts, type_, data) in events)
+            sent = True
             self.backend.append(sealed)
         except Exception as exc:
-            if callable(getattr(self.backend, "holds", None)):
+            if sent and callable(getattr(self.backend, "holds", None)):
                 after = (self._seq, self._prev, self._key, self._kid)
                 self._unsure = _Batch(events, sealed, dropped, after)
             self._seq, self._prev, self._key, self._kid = seq0, prev0, key0, kid0
