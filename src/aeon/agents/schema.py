@@ -61,7 +61,7 @@ class OutputSchema:
             raw = fenced.group(1)
         try:
             value = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise ValueError("The answer was not valid JSON") from None
         if not isinstance(value, dict):
             raise ValueError("The answer was JSON but not an object")

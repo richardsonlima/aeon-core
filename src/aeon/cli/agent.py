@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import inspect
-import json
 import os
 import runpy
 import sys
@@ -19,6 +18,7 @@ from typing import Any
 
 __all__ = ["PROVIDERS", "add_parser", "cmd_agent_run", "load_tools", "make_client"]
 
+from aeon._util import pretty_json, show_answer, show_call, show_text
 from aeon.agents.models import PROVIDERS
 from aeon.cli.scaffold import cmd_agent_create
 
@@ -127,7 +127,7 @@ def cmd_agent_run(args: argparse.Namespace) -> int:
 
     data = _as_data(run, provider, model, gate)
     if args.json:
-        print(json.dumps(data, indent=2, ensure_ascii=False, default=str))
+        print(pretty_json(data))
     else:
         _print_run(run, gate)
     return 0
@@ -159,9 +159,9 @@ def _as_data(run: Any, provider: str, model: str, gate: Any) -> dict[str, Any]:
 def _print_run(run: Any, gate: Any) -> None:
     for c in run.tool_calls:
         mark = " BLOCKED" if c.blocked else (" error" if c.is_error else "")
-        print(f"-> {c.name}({json.dumps(c.args, ensure_ascii=False)}){mark}")
-        print(f"   {c.result[:300]}")
-    print(run.text if run.text is not None else f"[stopped: {run.stop_reason}]")
+        print(f"-> {show_call(c.name, c.args)}{mark}")
+        print(f"   {show_text(c.result[:300])}")
+    print(show_answer(run.text) if run.text is not None else f"[stopped: {run.stop_reason}]")
     k = gate.counters
     print(
         f"\n[aeon] stop={run.stop_reason} steps={run.steps} tokens={run.tokens} "
@@ -171,7 +171,7 @@ def _print_run(run: Any, gate: Any) -> None:
 
 
 def _approve_at_prompt(call: Any) -> bool:
-    answer = input(f"approve {call.name}({json.dumps(call.args, ensure_ascii=False)})? [y/N] ")
+    answer = input(f"approve {show_call(call.name, call.args)}? [y/N] ")
     return answer.strip().lower() in ("y", "yes", "s", "sim")
 
 

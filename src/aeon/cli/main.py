@@ -16,7 +16,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from aeon._util import csv_safe
+from aeon._util import csv_safe, show_line, show_text
 from aeon._version import __version__
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
@@ -125,8 +125,8 @@ def _read_anchors(path: str) -> list[dict[str, Any]]:
             continue
         try:
             obj = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise CLIError(f"{path}:{n}: invalid JSON: {exc.msg}") from None
+        except (ValueError, RecursionError) as exc:
+            raise CLIError(f"{path}:{n}: invalid JSON: {exc}") from None
         if not isinstance(obj, dict):
             raise CLIError(f"{path}:{n}: an anchor is a JSON object")
         anchors.append(obj)
@@ -617,7 +617,11 @@ def cmd_audit_tail(args: argparse.Namespace) -> int:
     spec = _audit_spec(args)
     recs = [r for r in read(spec) if not args.type or r.get("type") == args.type]
     recs = recs[-args.n :] if args.n > 0 else []
-    out(args, recs, lambda: "\n".join(_fmt_record(r) for r in recs) or "audit log is empty")
+    out(
+        args,
+        recs,
+        lambda: "\n".join(show_line(_fmt_record(r)) for r in recs) or "audit log is empty",
+    )
     return EXIT_OK
 
 
@@ -652,7 +656,7 @@ def _fmt_chain(path: dict[str, Any]) -> str:
         )
     for missing in path["missing"]:
         lines.append(f"warning: decision {missing} is not in this log")
-    return "\n".join(lines)
+    return "\n".join(map(show_line, lines))
 
 
 def _fmt_record(r: dict[str, Any]) -> str:
@@ -685,7 +689,7 @@ def cmd_audit_shadow(args: argparse.Namespace) -> int:
             if not isinstance(raw, list):
                 raise ValueError("expected a JSON array of objects")
             noise = load_noise(raw)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
             raise CLIError(
                 f"cannot read noise file: {exc}",
                 'a JSON array like [{"axiom": "budget", "tool": "search", "reason": "..."}]',
@@ -1022,12 +1026,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return int(args.func(args))
     except CLIError as exc:
-        print(f"aeon: error: {exc}", file=sys.stderr)
+        print(f"aeon: error: {show_text(str(exc))}", file=sys.stderr)
         if exc.hint:
             print(f"aeon: fix: {exc.hint}", file=sys.stderr)
         return exc.code
     except BackendError as exc:
-        print(f"aeon: error: {exc}", file=sys.stderr)
+        print(f"aeon: error: {show_text(str(exc))}", file=sys.stderr)
         return EXIT_FAIL
     except KeyboardInterrupt:
         return 130
@@ -1036,7 +1040,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Exception as exc:  # last resort: still no stack trace for users
         if os.environ.get("AEON_DEBUG"):
             raise
-        print(f"aeon: unexpected error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(
+            f"aeon: unexpected error: {type(exc).__name__}: {show_text(str(exc))}", file=sys.stderr
+        )
         print(
             "aeon: fix: rerun with AEON_DEBUG=1 for a traceback and report it at "
             "https://github.com/richardsonlima/aeon-core/issues",

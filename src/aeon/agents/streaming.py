@@ -199,7 +199,7 @@ class AnthropicAssembler:
         block = self.blocks.get(index, {})
         try:
             block["input"] = json.loads(raw) if raw.strip() else {}
-        except ValueError:
+        except (ValueError, RecursionError):
             block["input"] = raw  # the loop reports bad arguments to the model
 
     def _delta(self, index: int, delta: Any) -> str:

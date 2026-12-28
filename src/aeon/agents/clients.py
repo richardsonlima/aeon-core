@@ -124,7 +124,7 @@ class EventStream:
     def _decode(self, text: str) -> dict[str, Any]:
         try:
             value = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise ProviderError(
                 f"{self._url} sent a chunk that is not JSON", body=text[:500]
             ) from None
@@ -158,7 +158,7 @@ def post_json(
         raise ProviderError(f"could not reach {url}: {reason}") from None
     try:
         value = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ProviderError(
             f"{url} did not return JSON", body=raw[:500].decode("utf-8", "replace")
         ) from None

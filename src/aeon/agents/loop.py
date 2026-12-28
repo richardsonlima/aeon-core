@@ -31,6 +31,7 @@ from enum import Enum
 from functools import partial
 from typing import Any, Literal
 
+from aeon._util import pretty_json, show_answer, show_call, show_text
 from aeon.adapters._common import (
     as_text,
     blocked_message,
@@ -1461,14 +1462,15 @@ def _print_event(ev: Event) -> None:
     d = ev.data
     if ev.event in (RunEvent.tool_call_completed, RunEvent.tool_call_blocked):
         mark = " BLOCKED" if ev.event is RunEvent.tool_call_blocked else ""
-        print(f"-> {d['name']}({json.dumps(d['args'], ensure_ascii=False)}){mark}")
-        print(f"   {str(d['result'])[:300]}")
+        print(f"-> {show_call(d['name'], d['args'])}{mark}")
+        print(f"   {show_text(str(d['result'])[:300])}")
     elif ev.event is RunEvent.tool_call_approval_required:
-        print(f"-> {d['name']}({json.dumps(d['args'], ensure_ascii=False)}) needs approval")
+        print(f"-> {show_call(d['name'], d['args'])} needs approval")
     elif ev.run is not None and ev.event is not RunEvent.run_paused:
         run = ev.run
         if run.status == "completed":
-            print(run.content if isinstance(run.content, str) else _pretty(run.content))
+            content = run.content if isinstance(run.content, str) else _pretty(run.content)
+            print(show_answer(content))
         else:
             print(f"[stopped: {run.stop_reason}]")
 
@@ -1481,12 +1483,12 @@ def _pretty(obj: Any) -> str:
         from dataclasses import asdict
 
         obj = asdict(obj)
-    return json.dumps(obj, indent=2, ensure_ascii=False, default=str)
+    return pretty_json(obj)
 
 
 def _ask(call: ToolCall) -> bool:
     try:
-        answer = input(f"approve {call.name}({json.dumps(call.args, ensure_ascii=False)})? [y/N] ")
+        answer = input(f"approve {show_call(call.name, call.args)}? [y/N] ")
     except EOFError:
         return False
     return answer.strip().lower() in ("y", "yes", "s", "sim")

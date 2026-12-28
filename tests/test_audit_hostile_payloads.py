@@ -281,7 +281,7 @@ def test_a_forged_record_that_cannot_be_hashed_is_a_broken_chain(tmp_path: Path)
         env={"PYTHONIOENCODING": "utf-8", "PATH": "", "SYSTEMROOT": "C:\\Windows"},
     )
     assert done.returncode == 0, done.stderr
-    assert b"\\udfff" in done.stdout
+    assert b"<U+DFFF>" in done.stdout
 
 
 def test_decode_record_accepts_an_object() -> None:

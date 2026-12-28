@@ -11,32 +11,15 @@ import json
 import os
 import re
 import sys
-import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from aeon._util import show_line, show_text
+
 __all__ = ["add_parser", "show_text"]
 
 DEFAULT_LOCK = "aeon-mcp.lock.json"
-_BIDI = {chr(c) for c in (*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200E, 0x200F)}
-
-
-def show_text(text: str) -> str:
-    """``text`` with every invisible, control or direction character shown as ``<U+XXXX>``.
-
-    A description that hides instructions from a human reviewer in such characters shows
-    them here. Newlines and tabs are kept.
-    """
-    out = []
-    for ch in text:
-        if ch in "\n\t":
-            out.append(ch)
-        elif ch in _BIDI or unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp"):
-            out.append(f"<U+{ord(ch):04X}>")
-        else:
-            out.append(ch)
-    return "".join(out)
 
 
 def _error(message: str, hint: str | None = None) -> Exception:
@@ -261,7 +244,7 @@ def cmd_mcp_list(args: argparse.Namespace) -> int:
         print(json.dumps({"server": args.server, "tools": rows}, indent=2))
     else:
         for r in rows:
-            print(f"{r['status']:<9} {r['tool']}")
+            print(f"{r['status']:<9} {show_line(r['tool'])}")
         print(f"{len(rows)} tools", file=sys.stderr)
     return 0
 
@@ -284,7 +267,7 @@ def _print_change(change: Any, out: Any = None) -> None:
     """Every field a pin covers: in full for a new tool, old and new for a changed one."""
     out = out or sys.stdout
     fields = ", ".join(change.changed) if change.changed else "new tool"
-    print(f"== {change.tool}: {change.kind} ({fields})", file=out)
+    print(f"== {show_line(change.tool)}: {change.kind} ({show_line(fields)})", file=out)
     new = change.new.definition
     old = change.old.definition if change.old is not None else None
     for key in _FIELDS:
@@ -351,7 +334,7 @@ def _accept(pins: Any, server: str, changes: list[Any], unreviewed: list[Any]) -
 
 
 def _print_unreviewed(pin: Any, out: Any) -> None:
-    print(f"== {show_text(pin.tool)}: pinned at first sight, not reviewed", file=out)
+    print(f"== {show_line(pin.tool)}: pinned at first sight, not reviewed", file=out)
     for key in _FIELDS:
         if pin.definition.get(key) is not None:
             print(f"{key}: {_field_text(pin.definition.get(key))}", file=out)
@@ -423,9 +406,10 @@ def cmd_mcp_status(args: argparse.Namespace) -> int:
         for r in rows:
             note = "" if r["reviewed"] else "  not reviewed (pinned at first sight)"
             digests = f"{r['desc_sha256'][:12]} {r['schema_sha256'][:12]}"
-            print(f"{r['server']}/{r['tool']}  {digests}{note}")
+            print(f"{show_line(r['server'])}/{show_line(r['tool'])}  {digests}{note}")
         for i in invalid:
-            print(f"{i['server']}/{i['tool']}  INVALID (digests do not match the definition)")
+            name = f"{show_line(i['server'])}/{show_line(i['tool'])}"
+            print(f"{name}  INVALID (digests do not match the definition)")
         waiting = sum(1 for r in rows if not r["reviewed"])
         print(
             f"{len(rows)} pins ({waiting} not reviewed), {len(invalid)} invalid in {pins.path}",

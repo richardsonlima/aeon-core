@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from aeon._util import show_answer
 from aeon.agents.loop import Agent, CarriedState, RunOutput
 from aeon.agents.team import Team
 from aeon.provenance import _model_prompt
@@ -130,9 +131,8 @@ class Workflow:
         out = self.run(input, **kwargs)
         for s in out.steps:
             print(f"== {s.name} ({s.status})")
-            print(
-                s.content if s.content is not None else f"[stopped: {s.run and s.run.stop_reason}]"
-            )
+            stopped = f"[stopped: {s.run and s.run.stop_reason}]"
+            print(show_answer(str(s.content)) if s.content is not None else stopped)
         return out
 
     @staticmethod

@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import IO, Any
 
+from aeon._util import show_line
 from aeon._version import __version__
 from aeon.axioms import Gate
 from aeon.config import Config
@@ -76,7 +77,7 @@ class Tool:
 
 def log(message: str) -> None:
     """Write a diagnostic line to stderr (stdout carries the protocol)."""
-    print(f"aeon-mcp: {message}", file=sys.stderr, flush=True)
+    print(f"aeon-mcp: {show_line(message)}", file=sys.stderr, flush=True)
 
 
 class JsonRpcServer:
