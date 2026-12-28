@@ -880,6 +880,23 @@ def test_an_approval_carries_over_only_for_the_same_arguments() -> None:
     mcp.close()
 
 
+def test_an_approval_reaches_the_server_when_the_agent_names_differ() -> None:
+    from aeon.adapters import ToolBox
+    from aeon.axioms.builtin import require_approval
+
+    mcp, session, gate = build(axioms=False)  # this wrapper decides for "default"
+    gate.axioms.add(require_approval(["files__read"]))
+    run(mcp.refresh())
+    box = ToolBox(gate=gate, agent="planner")
+    for fn in mcp.tools():
+        box.add(fn.__name__, fn)
+    with pytest.raises(ActionLimited):
+        box.call("files__read", {"path": "a"})
+    assert box.call("files__read", {"path": "a"}, approved=True) == "hello"
+    assert session.calls == [("read", {"path": "a"})]
+    mcp.close()
+
+
 def test_record_mode_never_re_pins_a_tampered_entry(tmp_path: Path) -> None:
     store = PinStore()
     store.pin(ToolPin.from_tool("files", v2_tool("read")))

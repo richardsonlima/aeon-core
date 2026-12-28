@@ -537,11 +537,12 @@ class GatedMcp:
         entry: _Entry = a[0]
         arguments: Mapping[str, Any] = a[1]
         current = running()
+        # the outer decision of this same call, made by an Agent or a ToolBox whose agent
+        # name can differ from this wrapper's
         approved = (
             current is not None
             and current[0].approved
             and current[0].tool == entry.qualified
-            and current[0].agent == self.agent
             and current[0].boundary == "mcp"
             and dict(current[0].args) == dict(arguments)
         )
