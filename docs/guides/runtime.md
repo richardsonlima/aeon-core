@@ -87,4 +87,4 @@ I have not run the container build in the environment where I wrote this page (n
 
 ## Limits
 
-The decisions page, stream and counters only see decisions made through this runtime process; decisions made elsewhere appear only in the audit log. One gate per process, one audit writer per log file, no Postgres backend. A campaign started over HTTP runs on one worker thread, one at a time. See [Known limits](../known-limits.md).
+The decisions page, stream and counters only see decisions made through this runtime process; decisions made elsewhere appear only in the audit log. One gate per process, one audit writer per log file or Postgres table. A campaign started over HTTP runs on one worker thread, one at a time. See [Known limits](../known-limits.md).

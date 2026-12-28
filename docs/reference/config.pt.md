@@ -17,7 +17,7 @@ axioms = ["aeon_axioms.py"]      # um caminho ou uma lista; arquivos Python que 
 include_args = false             # true grava os argumentos brutos das ferramentas na auditoria
 
 [aeon.audit]
-path = ".aeon/audit.jsonl"       # ou "sqlite:.aeon/audit.db", "memory" ou "off"
+path = ".aeon/audit.jsonl"       # ou "sqlite:.aeon/audit.db", "postgresql://user@host/db" (não lançado), "memory" ou "off"
 fsync = false                    # true torna cada lote durável antes de a escrita continuar
 # key_file = "/etc/aeon/audit.key"   # sela os registros com uma chave HMAC (AEON_AUDIT_KEY_FILE)
 # require_key = true             # recusa iniciar sem a chave

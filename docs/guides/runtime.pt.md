@@ -87,4 +87,4 @@ Não executei o build do contêiner no ambiente em que escrevi esta página (sem
 
 ## Limites
 
-A página de decisões, o stream e os contadores só enxergam decisões feitas por este processo do runtime; decisões feitas em outro lugar aparecem só no log de auditoria. Um gate por processo, um escritor de auditoria por arquivo de log, sem backend Postgres. Uma campanha iniciada por HTTP roda em uma thread de trabalho, uma por vez. Veja [Limites conhecidos](../known-limits.md).
+A página de decisões, o stream e os contadores só enxergam decisões feitas por este processo do runtime; decisões feitas em outro lugar aparecem só no log de auditoria. Um gate por processo, um escritor de auditoria por arquivo de log ou tabela Postgres. Uma campanha iniciada por HTTP roda em uma thread de trabalho, uma por vez. Veja [Limites conhecidos](../known-limits.md).

@@ -52,8 +52,10 @@ class Config:
 
     def audit_location(self) -> str:
         """The audit spec with relative paths resolved against the config's directory."""
+        from aeon.audit.backends import POSTGRES_SCHEMES
+
         a = self.audit
-        if a == "memory" or not self.audit_enabled:
+        if a == "memory" or not self.audit_enabled or a.startswith(POSTGRES_SCHEMES):
             return a
         prefix = ""
         if a.startswith("sqlite:"):
@@ -234,6 +236,7 @@ def _protect_key(cfg: Config, registry: AxiomRegistry) -> None:
 def build_gate(cfg: Config, *, axioms: AxiomRegistry | None = None) -> Gate:
     """Build a Gate from config: mode, audit log, budget monitor and axiom files."""
     from aeon.audit import AuditLog, load_key
+    from aeon.audit.backends import POSTGRES_SCHEMES, BackendError
     from aeon.baseline import Budget, Monitor
 
     registry = axioms if axioms is not None else AxiomRegistry()
@@ -252,9 +255,18 @@ def build_gate(cfg: Config, *, axioms: AxiomRegistry | None = None) -> Gate:
             raise ConfigError(
                 "[aeon.audit] require_key = true, but no key_file (or AEON_AUDIT_KEY_FILE) is set"
             )
-        audit = AuditLog(
-            cfg.audit_location(), fsync=cfg.fsync, key=key, require_key=cfg.audit_require_key
-        )
+        location = cfg.audit_location()
+        try:
+            audit = AuditLog(
+                location,
+                # each batch costs several round trips to a server, so send fewer, larger ones
+                batch=2048 if location.startswith(POSTGRES_SCHEMES) else 256,
+                fsync=cfg.fsync,
+                key=key,
+                require_key=cfg.audit_require_key,
+            )
+        except BackendError as exc:
+            raise ConfigError(f"[aeon.audit] path: {exc}") from None
         atexit.register(audit.close)
     if cfg.audit_protect_key:
         _protect_key(cfg, registry)

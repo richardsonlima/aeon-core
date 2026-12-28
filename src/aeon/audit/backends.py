@@ -1,4 +1,4 @@
-"""Storage backends for the audit chain: JSONL (default), SQLite and in-memory."""
+"""Storage backends for the audit chain: JSONL (default), SQLite, Postgres and in-memory."""
 
 from __future__ import annotations
 
@@ -13,9 +13,20 @@ from typing import Any, Protocol
 
 from aeon.audit.chain import Entry, ParseFailure, parse_jsonl
 
+POSTGRES_SCHEMES = ("postgresql://", "postgres://")
+
+
+class BackendError(RuntimeError):
+    """An audit backend cannot be used as configured, or cannot be read."""
+
 
 class Backend(Protocol):
-    """Append-only storage. Only the audit writer thread calls ``append``."""
+    """Append-only storage. Only the audit writer thread calls ``append``.
+
+    A backend whose ``append`` can fail after the records were stored (a connection lost
+    during the commit) also has ``holds(seq, hash) -> bool``. The log calls it before it
+    sends the same events again.
+    """
 
     def head(self) -> tuple[int, str] | None:
         """Return ``(seq, hash)`` of the last stored record, or ``None`` if empty."""
@@ -271,8 +282,18 @@ class SqliteBackend:
 
 
 def open_backend(spec: str | os.PathLike[str], *, fsync: bool = False) -> Backend:
-    """``memory``, ``sqlite:<path>``, a path ending in ``.db``/``.sqlite``, or a JSONL path."""
+    """Open ``memory``, ``sqlite:<path>``, a ``.db``/``.sqlite`` path, a JSONL path or a URL.
+
+    A ``postgresql://`` URL needs the ``postgres`` extra and must not contain a password.
+
+    Raises:
+        BackendError: The URL is refused, or the extra is not installed.
+    """
     s = str(spec)
+    if s.startswith(POSTGRES_SCHEMES):
+        from aeon.audit._postgres import PostgresBackend
+
+        return PostgresBackend(s)
     if s == "memory":
         return MemoryBackend()
     if s.startswith("sqlite:"):

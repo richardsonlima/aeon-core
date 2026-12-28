@@ -180,8 +180,42 @@ A chave protege contra quem tem o arquivo mas não a chave: o disco, um coletor 
 - Se a fila encher, o evento é descartado, contado, e um registro `audit.gap` é escrito depois. No teste de rajada versionado (50.000 eventos sem pausa) 2.081 foram descartados. A 1.000 eventos/s nenhum foi.
 - Se o armazenamento falhar, os registros esperam em memória (limitada), a thread tenta de novo com espera crescente e, quando o armazenamento volta, ela escreve primeiro um registro `audit.backend_error`, então a queda fica na cadeia.
 - Acréscimos JSONL são tudo ou nada: se uma escrita ou fsync falhar, o lote parcial é truncado. Uma quebra de linha final ausente é reparada quando o arquivo é reaberto, e arquivos novos são criados com modo `0600`.
-- Um processo de escrita por arquivo de log. Dois processos acrescentando ao mesmo arquivo bifurcam a cadeia.
+- Um processo de escrita por arquivo de log. Dois processos acrescentando ao mesmo arquivo bifurcam a cadeia. O Postgres recusa o segundo.
 
 ## Backends
 
-JSONL (padrão, `.aeon/audit.jsonl`), SQLite (`sqlite:.aeon/audit.db` ou um caminho `.db`) e um backend em memória para testes. `aeon audit tail` (`-n 0` não imprime nada) e `aeon audit export --format jsonl|csv` leem qualquer um. A exportação CSV neutraliza células que começam como fórmulas de planilha. Não há backend Postgres.
+JSONL (padrão, `.aeon/audit.jsonl`), SQLite (`sqlite:.aeon/audit.db` ou um caminho `.db`), Postgres (uma URL `postgresql://`, abaixo) e um backend em memória para testes. `aeon audit tail` (`-n 0` não imprime nada) e `aeon audit export --format jsonl|csv` leem qualquer um. A exportação CSV neutraliza células que começam como fórmulas de planilha.
+
+### Postgres
+
+!!! note "Ainda não lançado"
+    Está na `main`, não no PyPI.
+
+```bash
+pip install "aeon-core[postgres]"
+export PGPASSWORD=...            # ou um arquivo ~/.pgpass
+```
+
+```toml
+[aeon.audit]
+path = "postgresql://aeon@db.internal/ops"
+```
+
+A mesma URL vale em `AuditLog(...)` e no `--file` de todo comando `aeon audit`. Ela não pode conter senha: a URL aparece em relatórios e mensagens de erro, então uma URL com senha é recusada. Os registros têm o mesmo formato do arquivo, e MACs, âncoras, `verify` e `export` funcionam do mesmo jeito.
+
+- **Tabela.** Os registros vão para `aeon_audit`, no primeiro schema do search path da conexão. A tabela é criada no primeiro uso. Para manter vários logs num banco, dê um schema a cada um: `postgresql://aeon@db.internal/ops?options=-csearch_path%3Dbilling`.
+- **Um escritor por tabela.** O escritor segura um advisory lock. Um segundo processo guarda seus eventos em memória, mostra o erro no status da auditoria e assume quando o primeiro termina; se a memória dele encher antes, ele descarta os eventos mais antigos e os conta. Conecte direto ou por um pooler em modo de sessão. Um pooler em modo de transação não é suportado: o lock fica numa conexão compartilhada e pode parar o escritor. A chave primária recusa uma bifurcação em qualquer caso.
+- **Conexão perdida.** Se a conexão cair durante um commit, o escritor pergunta ao banco se o lote foi gravado antes de enviar os eventos de novo, então eles não se perdem nem se repetem. Um escritor que reconecta encerra a própria sessão perdida, se ela ainda segurar o lock. Se a máquina de um escritor sumir, o servidor é instruído a perceber em cerca de 25 segundos, e aí o próximo escritor assume. Uma escrita que leva mais de 60 segundos, ou espera mais de 5 por um lock de tabela, falha e conta como queda; `statement_timeout` e `lock_timeout` definidos na URL ou para o papel prevalecem. Um commit que espera uma réplica síncrona não tem esse limite.
+- **Permissões.** Com a tabela criada, o escritor só precisa de `SELECT` e `INSERT`. Crie a tabela com outro papel e o processo que escreve o log não consegue alterar nem apagar um registro. O dono da tabela ainda consegue, e é para isso que servem a chave e as âncoras.
+- **Lotes.** Pelo `aeon.toml` o log grava até 2.048 registros por vez. Em código, passe `AuditLog(url, batch=2048)`: com o padrão de 256, uma rajada sem pausa enche a fila antes do que encheria com um arquivo.
+
+As colunas `ts`, `type`, `agent`, `tool`, `verdict`, `run_id`, `chain_id` e `decision_id` repetem campos do registro (os primeiros 200 caracteres), para que você possa consultar o log. Todas têm índice, menos `ts` e `type`. `body` é o próprio registro.
+
+```sql
+SELECT body FROM aeon_audit WHERE run_id = '...' ORDER BY seq;       -- eventos de uma execução
+SELECT body FROM aeon_audit WHERE agent = 'billing' ORDER BY seq;    -- por agente
+SELECT body FROM aeon_audit WHERE tool = 'delete_file' ORDER BY seq; -- por ação
+SELECT body FROM aeon_audit WHERE verdict = 'BLOCK' ORDER BY seq;    -- por veredicto
+```
+
+Registros de decisão não têm `run_id`: siga uma decisão pelo `chain_id` ou com `aeon audit chain`. Uma consulta não confere nada. `aeon audit verify` confere, e também acusa uma coluna que não corresponde mais ao seu registro.

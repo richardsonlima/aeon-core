@@ -4,8 +4,9 @@
 waits on storage. A single writer thread seals records into the hash chain and appends
 them to the backend. If the backend fails, records stay pending (bounded) and the writer
 retries with backoff; when it recovers it first writes an ``audit.backend_error`` record,
-so the outage itself is part of the chain. Events that do not fit in the queue are
-counted and reported in an ``audit.gap`` record.
+so the outage itself is part of the chain. If the backend cannot tell whether a failed
+batch was stored, the writer asks it before sending the events again. Events that do not
+fit in the queue are counted and reported in an ``audit.gap`` record.
 
 With a ``key``, every record carries an HMAC of its hash (see ``aeon.audit.chain``) and
 ``v: 2``; with neither a key nor an anchor, records keep the version 1 shape. A new
@@ -70,6 +71,16 @@ class AuditStats:
             "lag_ms_last": round(self.lag_ms_last, 4),
             "lag_ms_max": round(self.lag_ms_max, 4),
         }
+
+
+@dataclass
+class _Batch:
+    """An append that failed on a backend that may have stored it all the same."""
+
+    events: list[tuple[float, str, str, dict[str, Any]]]
+    sealed: list[dict[str, Any]]
+    dropped: int
+    after: tuple[int, str, bytes | None, str | None]
 
 
 _STOP = object()
@@ -186,6 +197,7 @@ class AuditLog:
         self._lock = threading.Lock()
         self._closed = False
         self._outage: dict[str, Any] | None = None
+        self._unsure: _Batch | None = None
         self._opening: dict[str, Any] | None = None
         self._key_missing: dict[str, Any] | None = None
         self.log_id: str | None = None
@@ -379,6 +391,7 @@ class AuditLog:
     def _write(self) -> bool:
         """Seal pending events and append them. On failure nothing is consumed."""
         try:
+            self._confirm()
             if self._seq is None:
                 self._init_head()
         except Exception as exc:
@@ -395,15 +408,50 @@ class AuditLog:
         try:
             self.backend.append(sealed)
         except Exception as exc:
+            if callable(getattr(self.backend, "holds", None)):
+                after = (self._seq, self._prev, self._key, self._kid)
+                self._unsure = _Batch(events, sealed, dropped, after)
             self._seq, self._prev, self._key, self._kid = seq0, prev0, key0, kid0
             self._fail(exc)
             return False
 
-        self._opening = self._key_missing = None
         del self._pending[: len(events)]
         if self._outage is not None:
             logger.warning("audit backend %s recovered", self.backend.location)
         self._outage = None
+        self._stored(events, sealed, dropped)
+        self._settle(len(events))
+        return True
+
+    def _confirm(self) -> None:
+        """Settle a batch whose append failed: if it was stored, do not send it again.
+
+        The outage stays open, so the next append still records it.
+        """
+        batch = self._unsure
+        if batch is None:
+            return
+        last = batch.sealed[-1]
+        if self.backend.holds(last["seq"], last["hash"]):  # type: ignore[attr-defined]
+            self._seq, self._prev, self._key, self._kid = batch.after
+            ids = {id(e) for e in batch.events}
+            kept = [e for e in self._pending if id(e) not in ids]
+            waiting = len(self._pending) - len(kept)
+            self._pending = kept
+            with self._lock:  # the ones dropped while in doubt were stored after all
+                self.stats.dropped -= len(batch.events) - waiting
+            self._stored(batch.events, batch.sealed, batch.dropped)
+            self._settle(waiting)
+        self._unsure = None
+
+    def _stored(
+        self,
+        events: list[tuple[float, str, str, dict[str, Any]]],
+        sealed: list[dict[str, Any]],
+        dropped: int,
+    ) -> None:
+        """Account for a batch that is in the backend."""
+        self._opening = self._key_missing = None
         self._reported_dropped = dropped
         now = time.perf_counter()
         with self._lock:
@@ -417,8 +465,6 @@ class AuditLog:
         self._since_anchor += sum(r["type"] != "audit.anchor_error" for r in sealed)
         if self._anchor_every and self._since_anchor >= self._anchor_every:
             self._checkpoint()
-        self._settle(len(events))
-        return True
 
     # -- anchors -------------------------------------------------------------------------
 
@@ -609,7 +655,7 @@ def verify(
     require_mac: bool = False,
     anchors: Iterable[Mapping[str, Any]] | None = None,
 ) -> VerifyReport:
-    """Verify the chain stored at ``spec`` (a JSONL path, ``sqlite:<path>`` or ``.db`` path).
+    """Verify the chain stored at ``spec`` (anything ``open_backend`` takes).
 
     The keyword arguments are those of ``verify_records``.
     """
