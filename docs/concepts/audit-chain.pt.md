@@ -165,6 +165,8 @@ O verificador da 0.7 continua lendo logs da versão 2 (ele ignora os campos novo
 | Alteração | Detectada |
 |---|---|
 | um registro editado | sim, hash não confere |
+| uma chave repetida ou um campo desconhecido acrescentado a um registro | sim |
+| um `kid` e um `mac` bem formados acrescentados ou trocados | com a chave; sem ela, o `verify` avisa que os MACs não foram conferidos |
 | um registro removido do meio | sim, lacuna na sequência |
 | registros reordenados | sim |
 | uma linha corrompida | sim |

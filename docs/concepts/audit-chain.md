@@ -165,6 +165,8 @@ The 0.7 verifier still reads version 2 logs (it ignores the new fields), and thi
 | Change | Detected |
 |---|---|
 | a record edited | yes, hash mismatch |
+| a repeated key or an unknown field added to a record | yes |
+| a well-formed `kid` and `mac` added or replaced | with the key; without it, `verify` warns that MACs were not checked |
 | a record removed from the middle | yes, sequence gap |
 | records reordered | yes |
 | a corrupted line | yes |

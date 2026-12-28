@@ -123,7 +123,7 @@ def test_a_surrogate_in_a_name_is_kept_as_its_escape(make_gate: Any, spec: Path)
 
 def test_keys_that_become_one_are_not_merged() -> None:
     value = {1: "a", "1": "b"}
-    with pytest.raises(ValueError, match="same JSON form"):
+    with pytest.raises(ValueError, match="appears twice"):
         storable({"x": value})
     kept = storable_fields({"x": value, "y": 1})
     assert kept == {
