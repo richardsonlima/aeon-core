@@ -5,7 +5,7 @@ O Æon é um runtime Python gratuito e de código aberto que **controla as açõ
 Você envolve a função pela qual o agente executa ferramentas. Antes de cada chamada, um gate pequeno e síncrono decide: seguir, alertar, limitar ou bloquear. Depois da chamada, um caminho assíncrono grava um log de auditoria encadeado por hash e compara o agente com a sua própria baseline. Campanhas de caos então quebram coisas de propósito (um timeout, uma saída de ferramenta envenenada, um 429) e informam se o gate pegou, com falsos positivos e falhas impressos ao lado dos acertos.
 
 !!! warning "Status: alfa"
-    Alfa, publicado no PyPI como `aeon-core`. O gate, a cadeia de auditoria, o orçamento, o catálogo de falhas, as campanhas, os adaptadores, o runtime e os servidores MCP estão implementados e testados. Registros de auditoria assinados com chave assimétrica e um backend Postgres **não foram construídos**, não há dados de implantações reais, e os testes em modelos reais são poucos e pequenos. Leia [Limites conhecidos](known-limits.md) antes de depender dele.
+    Alfa, publicado no PyPI como `aeon-core`. O gate, a cadeia de auditoria, o orçamento, o catálogo de falhas, as campanhas, os adaptadores, o runtime e os servidores MCP estão implementados e testados. Registros de auditoria assinados com chave assimétrica **não foram construídos**, não há dados de implantações reais, e os testes em modelos reais são poucos e pequenos. Leia [Limites conhecidos](known-limits.md) antes de depender dele.
 
 ## Comece aqui
 

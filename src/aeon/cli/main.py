@@ -67,6 +67,24 @@ def _audit_spec(args: argparse.Namespace) -> str:
     return str(cfg.audit_location())
 
 
+def _require_log(spec: str) -> None:
+    """Raise if there is no log at ``spec``; an empty result must not look like a clean one."""
+    from aeon.audit.backends import POSTGRES_SCHEMES, open_backend
+
+    if spec.startswith(POSTGRES_SCHEMES):
+        entries = open_backend(spec).entries()
+        found = next(entries, None) is not None
+        entries.close()  # type: ignore[attr-defined]
+        target = spec
+    else:
+        target = spec.removeprefix("sqlite:")
+        found = Path(target).exists()
+    if not found:
+        raise CLIError(
+            f"no audit log at {target}", "run an agent under the gate first, or pass --file"
+        )
+
+
 def _audit_keys(args: argparse.Namespace) -> list[bytes] | None:
     """Keys from ``--key-file`` (repeatable), else the configured key file, else ``None``."""
     from aeon.audit import load_key
@@ -515,11 +533,7 @@ def cmd_audit_verify(args: argparse.Namespace) -> int:
     from aeon.audit import verify
 
     spec = _audit_spec(args)
-    target = spec.removeprefix("sqlite:")
-    if not Path(target).exists():
-        raise CLIError(
-            f"no audit log at {target}", "run an agent under the gate first, or pass --file"
-        )
+    _require_log(spec)
     r = verify(
         spec,
         expect_head=args.expect_head,
@@ -667,11 +681,7 @@ def cmd_audit_shadow(args: argparse.Namespace) -> int:
     from aeon.audit.chain import verify_records
 
     spec = _audit_spec(args)
-    target = spec.removeprefix("sqlite:")
-    if not Path(target).exists():
-        raise CLIError(
-            f"no audit log at {target}", "run an agent under the gate first, or pass --file"
-        )
+    _require_log(spec)
     noise = []
     if args.noise:
         try:
@@ -1003,6 +1013,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     Expected errors print a message and a fix hint; ``KeyboardInterrupt`` returns 130.
     """
+    from aeon.audit.backends import BackendError
+
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
@@ -1015,6 +1027,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if exc.hint:
             print(f"aeon: fix: {exc.hint}", file=sys.stderr)
         return exc.code
+    except BackendError as exc:
+        print(f"aeon: error: {exc}", file=sys.stderr)
+        return EXIT_FAIL
     except KeyboardInterrupt:
         return 130
     except BrokenPipeError:

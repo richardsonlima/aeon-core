@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from aeon._version import __version__
+from aeon.audit.backends import POSTGRES_SCHEMES, BackendError
 
 Check = dict[str, Any]
 
@@ -159,6 +160,37 @@ def _check_audit_key(cfg: Any) -> list[Check]:
     return [_c("audit key", "ok", f"{path} (kid {kid})")]
 
 
+def _check_postgres(loc: str) -> list[Check]:
+    """Check that the audit database can be read and its chain verifies. Writes nothing."""
+    from aeon.audit import verify
+
+    try:
+        r = verify(loc)
+    except BackendError as exc:
+        fix = "check the URL, the server and PGPASSWORD or ~/.pgpass"
+        return [_c("audit storage", "fail", str(exc), fix)]
+    storage = _c("audit storage", "ok", f"{loc} (reachable; writing is not tested)")
+    return [storage, _chain_check(r)]
+
+
+def _chain_check(r: Any) -> Check:
+    if r.ok and r.macs_unchecked:
+        return _c(
+            "audit chain",
+            "warn",
+            f"{r.records} records linked; {r.macs_unchecked} MACs not checked",
+            "check them with `aeon audit verify --key-file <key>`",
+        )
+    if r.ok:
+        return _c("audit chain", "ok", f"{r.records} records verified")
+    return _c(
+        "audit chain",
+        "fail",
+        f"broken at line {r.first_bad_line}: {r.reason}",
+        "inspect with `aeon audit verify`; keep the file as evidence",
+    )
+
+
 def _check_audit(cfg: Any) -> list[Check]:
     """Check audit storage is writable and an existing chain verifies."""
     if not cfg.audit_enabled:
@@ -172,6 +204,8 @@ def _check_audit(cfg: Any) -> list[Check]:
         ]
     checks: list[Check] = []
     loc = cfg.audit_location()
+    if loc.startswith(POSTGRES_SCHEMES):
+        return [*_check_postgres(loc), *_check_audit_key(cfg)]
     target = Path(loc.removeprefix("sqlite:"))
     parent = target.parent
     try:
@@ -192,27 +226,7 @@ def _check_audit(cfg: Any) -> list[Check]:
     if target.exists():
         from aeon.audit import verify
 
-        r = verify(loc)
-        if r.ok and r.macs_unchecked:
-            checks.append(
-                _c(
-                    "audit chain",
-                    "warn",
-                    f"{r.records} records linked; {r.macs_unchecked} MACs not checked",
-                    "check them with `aeon audit verify --key-file <key>`",
-                )
-            )
-        elif r.ok:
-            checks.append(_c("audit chain", "ok", f"{r.records} records verified"))
-        else:
-            checks.append(
-                _c(
-                    "audit chain",
-                    "fail",
-                    f"broken at line {r.first_bad_line}: {r.reason}",
-                    "inspect with `aeon audit verify`; keep the file as evidence",
-                )
-            )
+        checks.append(_chain_check(verify(loc)))
     return checks
 
 

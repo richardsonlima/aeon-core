@@ -180,8 +180,42 @@ The key protects against someone who has the file but not the key: the disk, a l
 - If the queue is full, the event is dropped, counted, and an `audit.gap` record is written later. In the committed burst test (50,000 events with no pause) 2,081 were dropped. Paced at 1,000 events/s none were.
 - If storage fails, records wait in memory (bounded), the writer retries with backoff, and when storage returns it first writes an `audit.backend_error` record, so the outage is part of the chain.
 - JSONL appends are all-or-nothing: if a write or fsync fails, the partial batch is truncated away. A missing trailing newline is repaired when the file is reopened, and new files are created with mode `0600`.
-- One writer process per log file. Two processes appending to one file will fork the chain.
+- One writer process per log file. Two processes appending to one file will fork the chain. Postgres refuses the second one.
 
 ## Backends
 
-JSONL (default, `.aeon/audit.jsonl`), SQLite (`sqlite:.aeon/audit.db` or a `.db` path) and an in-memory backend for tests. `aeon audit tail` (`-n 0` prints nothing) and `aeon audit export --format jsonl|csv` read any of them. CSV export neutralises cells that start like spreadsheet formulas. There is no Postgres backend.
+JSONL (default, `.aeon/audit.jsonl`), SQLite (`sqlite:.aeon/audit.db` or a `.db` path), Postgres (a `postgresql://` URL, below) and an in-memory backend for tests. `aeon audit tail` (`-n 0` prints nothing) and `aeon audit export --format jsonl|csv` read any of them. CSV export neutralises cells that start like spreadsheet formulas.
+
+### Postgres
+
+!!! note "Unreleased"
+    In `main`, not on PyPI yet.
+
+```bash
+pip install "aeon-core[postgres]"
+export PGPASSWORD=...            # or a ~/.pgpass file
+```
+
+```toml
+[aeon.audit]
+path = "postgresql://aeon@db.internal/ops"
+```
+
+The same URL works in `AuditLog(...)` and in `--file` of every `aeon audit` command. It must not contain a password: the URL appears in reports and error messages, so a URL with one is refused. Records have the same format as in a file, and MACs, anchors, `verify` and `export` work the same way.
+
+- **Table.** Records go to `aeon_audit`, in the first schema of the connection's search path. The table is created on first use. To keep several logs in one database, give each a schema: `postgresql://aeon@db.internal/ops?options=-csearch_path%3Dbilling`.
+- **One writer per table.** The writer holds an advisory lock. A second process keeps its events in memory, reports the error in its audit status and takes over when the first one ends; if its memory fills up first, it drops the oldest events and counts them. Connect directly or through a pooler in session mode. A pooler in transaction mode is not supported: the lock stays on a shared connection and can stop the writer. The primary key refuses a fork in any case.
+- **Lost connections.** If the connection drops during a commit, the writer asks the database whether the batch was stored before it sends the events again, so they are neither lost nor repeated. A writer that reconnects ends its own lost session if that one still holds the lock. If the host of a writer disappears, the server is asked to notice within about 25 seconds, and the next writer takes over then. A write that waits more than 10 seconds (5 for a table lock) fails and counts as an outage.
+- **Permissions.** Once the table exists, the writer needs only `SELECT` and `INSERT`. Create it with another role and the process that writes the log cannot change or delete a record. The owner of the table still can, which is what the key and the anchors are for.
+- **Batches.** From `aeon.toml` the log writes up to 2,048 records at a time. In code, pass `AuditLog(url, batch=2048)`: with the default of 256, a burst with no pause fills the queue sooner than with a file.
+
+The columns `ts`, `type`, `agent`, `tool`, `verdict`, `run_id`, `chain_id` and `decision_id` repeat fields of the record (the first 200 characters), so that you can query the log. All but `ts` and `type` are indexed. `body` is the record itself.
+
+```sql
+SELECT body FROM aeon_audit WHERE run_id = '...' ORDER BY seq;       -- events of one agent run
+SELECT body FROM aeon_audit WHERE agent = 'billing' ORDER BY seq;    -- by agent
+SELECT body FROM aeon_audit WHERE tool = 'delete_file' ORDER BY seq; -- by action
+SELECT body FROM aeon_audit WHERE verdict = 'BLOCK' ORDER BY seq;    -- by verdict
+```
+
+Decision records carry no `run_id`: follow a decision with `chain_id`, or with `aeon audit chain`. A query does not check anything. `aeon audit verify` does, and it also reports a column that no longer matches its record.

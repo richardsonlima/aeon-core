@@ -133,6 +133,39 @@ jobs:
           AEON_REQUIRE_LANGGRAPH: "1"
         run: uv run --no-sync pytest --no-cov -rs tests/test_adapters.py
 
+  # Not in ci-success yet: it becomes required after it is green on two real pull requests.
+  # The other jobs have no database, so the tests that need one are skipped there.
+  test-postgres:
+    name: Postgres audit log
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Install from the lockfile with the postgres extra
+        run: uv sync --locked --group dev --extra postgres
+      - name: Postgres tests, none skipped
+        env:
+          AEON_TEST_POSTGRES: postgresql://postgres@127.0.0.1:5432/postgres
+          AEON_REQUIRE_POSTGRES: "1"
+        run: uv run --no-sync pytest --no-cov -rs tests/test_audit_postgres.py
+
   security:
     name: dependency audit and secret scan
     runs-on: ubuntu-latest

@@ -593,6 +593,22 @@ CLAIMS = [
         docs=["docs/guides/mcp-proxy.md", "docs/known-limits.md"],
     ),
     Claim(
+        "audit-postgres",
+        "Unreleased: in `main`, not on PyPI yet. The audit log can be kept in Postgres, in the "
+        "same format as in a file. In the tests, against a real server, a log with MACs and an "
+        "anchor verified after being read back, records changed or deleted in the database were "
+        "found, a second writer did not fork the chain, and a connection cut during a commit "
+        "neither lost nor repeated an event (known limit 16).",
+        tests=[
+            "tests/test_audit_postgres.py::test_chain_survives_a_reopen_and_verifies_with_macs_and_anchors",
+            "tests/test_audit_postgres.py::test_changes_made_in_the_database_are_found",
+            "tests/test_audit_postgres.py::test_a_second_writer_waits_and_takes_over_without_a_fork",
+            "tests/test_audit_postgres.py::test_a_connection_lost_during_the_commit_neither_loses_nor_repeats",
+            "tests/test_audit_postgres.py::test_the_four_reference_queries_return_records_that_verify",
+        ],
+        docs=["docs/concepts/audit-chain.md", "docs/known-limits.md"],
+    ),
+    Claim(
         "delegated-scope-reaches-members",
         "A team member with its own enforcing gate is blocked outside the scope given to it, "
         "with the axiom name scope and the tool not run, while the team's own gate is in shadow "
