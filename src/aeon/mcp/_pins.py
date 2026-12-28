@@ -462,7 +462,10 @@ class PinStore:
 
         Raises:
             KeyError: A named tool has nothing waiting for approval.
+            TypeError: ``tools`` is a single string.
         """
+        if isinstance(tools, str):
+            raise TypeError("tools must be a collection of names, not one string")
         with self._lock:
             wanted = None if tools is None else set(tools)
             pending = {t: p for (s, t), p in self._pending.items() if s == server}

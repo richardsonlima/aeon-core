@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import enum
 import functools
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -56,6 +56,14 @@ class Mode(str, enum.Enum):
             return cls(value.strip().lower())
         except ValueError:
             raise ValueError(f"unknown mode {value!r}; expected 'shadow' or 'enforce'") from None
+
+
+def name_set(names: str | Iterable[str]) -> frozenset[str]:
+    """``names`` as a set. A single string is one name, not a collection of letters.
+
+    ``Iterable[str]`` accepts a string, so no type checker catches ``deny_tools("rm")``.
+    """
+    return frozenset((names,)) if isinstance(names, str) else frozenset(names)
 
 
 BOUNDARIES = frozenset({"local", "mcp", "subagent", "a2a"})

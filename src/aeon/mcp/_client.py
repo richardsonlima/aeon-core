@@ -15,6 +15,7 @@ from aeon.adapters._common import get
 from aeon.adapters.plain import ToolBox
 from aeon.axioms import Action, AxiomSpec, Gate, Level, Mode, Violation, default_gate, enforce
 from aeon.axioms._origin import running
+from aeon.axioms._types import name_set
 from aeon.axioms.builtin import schema_check
 from aeon.mcp._pins import (
     NAME_RE,
@@ -273,8 +274,8 @@ class GatedMcp:
         self.agent = agent
         self.pins = pins if pins is not None else PinStore()
         self.pin_policy = pin_policy
-        self.allow = frozenset(allow) if allow is not None else None
-        self.deny = frozenset(deny)
+        self.allow = name_set(allow) if allow is not None else None
+        self.deny = name_set(deny)
         self.prefix = prefix
         self.trust = trust
         self.check_output = check_output
