@@ -20,6 +20,7 @@ from typing import Any
 __all__ = ["PROVIDERS", "add_parser", "cmd_agent_run", "load_tools", "make_client"]
 
 from aeon.agents.models import PROVIDERS
+from aeon.cli.scaffold import cmd_agent_create
 
 
 def _error(message: str, hint: str | None = None) -> Exception:
@@ -175,13 +176,16 @@ def _approve_at_prompt(call: Any) -> bool:
 
 
 def add_parser(sub: Any, add: Callable[..., argparse.ArgumentParser]) -> None:
-    """Register ``aeon agent run`` on the top-level subparsers."""
+    """Register ``aeon agent create`` and ``aeon agent run`` on the top-level subparsers."""
     ag = sub.add_parser(
         "agent",
-        help="run a real LLM agent with its tools behind the gate",
-        description="run a real LLM agent with its tools behind the gate",
+        help="create and run LLM agents with their tools behind the gate",
+        description="create and run LLM agents with their tools behind the gate",
     )
     ags = ag.add_subparsers(dest="sub", metavar="<subcommand>", required=True)
+    sp = add("create", cmd_agent_create, "write a small agent project, with offline tests", ags)
+    sp.add_argument("path", help="project directory (created if missing)")
+    sp.add_argument("--force", action="store_true", help="overwrite the project's files")
     sp = add("run", cmd_agent_run, "run one prompt through the agent loop", ags)
     sp.add_argument("prompt", help="the user prompt")
     sp.add_argument("--tools", required=True, help="Python file with the tool functions")

@@ -257,6 +257,22 @@ flow.run("Should we adopt a monorepo?").content
 
 A team member is a tool of the coordinator (`delegate_to_bull`), so an axiom can deny a delegation and the kill-switch of the team's gate stops new delegations and every tool call of the members. The gate passed to `Team` is not passed to the members, and each member keeps its own gate. `Team(scope=..., scopes=...)` limits what the members may do, and can only narrow it: see [Delegated scope](../concepts/delegated-scope.md). A workflow stops at the first step that does not complete.
 
+## Start a project
+
+!!! note "Unreleased"
+    `aeon agent create` is in `main` and not on PyPI yet.
+
+```bash
+aeon agent create my-agent
+cd my-agent
+python -m pytest        # offline: a scripted client plays the model
+export OPENROUTER_API_KEY=...
+python agent.py "Read todo.txt and do what it says."
+aeon audit shadow-report
+```
+
+The command writes `agent.py`, `tools.py`, `aeon_axioms.py`, `aeon.toml`, `test_agent.py`, `README.md` and `.gitignore`. The tools work on an in-memory dictionary, and one of them deletes. The project starts in shadow mode, so the delete runs and the log records that a rule would have stopped it; with `mode = "enforce"` in `aeon.toml` it waits for your answer. If any of these files already exists, nothing is written unless you pass `--force`, which overwrites them.
+
 ## From the command line
 
 ```bash

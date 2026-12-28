@@ -225,16 +225,11 @@ deploys_need_approval = require_approval({"deploy"})
 
 def cmd_init(args: argparse.Namespace) -> int:
     """``aeon init``: write a starter config and axiom file; existing files need ``--force``."""
+    from aeon.cli.scaffold import write_files
+
     root = Path(args.path)
-    root.mkdir(parents=True, exist_ok=True)
-    written, skipped = [], []
-    for name, body in (("aeon.toml", CONFIG_TEMPLATE), ("aeon_axioms.py", AXIOMS_TEMPLATE)):
-        p = root / name
-        if p.exists() and not args.force:
-            skipped.append(str(p))
-            continue
-        p.write_text(body, "utf-8")
-        written.append(str(p))
+    files = {"aeon.toml": CONFIG_TEMPLATE, "aeon_axioms.py": AXIOMS_TEMPLATE}
+    written, skipped = write_files(root, files, force=args.force)
     (root / ".aeon").mkdir(exist_ok=True)
 
     def text() -> str:

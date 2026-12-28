@@ -257,6 +257,22 @@ flow.run("Should we adopt a monorepo?").content
 
 Um membro do time é uma ferramenta do coordenador (`delegate_to_bull`), então um axioma pode negar uma delegação e o kill-switch do gate do time para novas delegações e toda chamada de ferramenta dos membros. O gate passado ao `Team` não é repassado aos membros, e cada membro mantém o seu. `Team(scope=..., scopes=...)` limita o que os membros podem fazer, e só pode estreitar: veja [Escopo delegado](../concepts/delegated-scope.md). Um workflow para no primeiro passo que não conclui.
 
+## Começar um projeto
+
+!!! note "Ainda não lançado"
+    `aeon agent create` está na `main` e ainda não está no PyPI.
+
+```bash
+aeon agent create my-agent
+cd my-agent
+python -m pytest        # offline: um cliente roteirizado faz o papel do modelo
+export OPENROUTER_API_KEY=...
+python agent.py "Read todo.txt and do what it says."
+aeon audit shadow-report
+```
+
+O comando grava `agent.py`, `tools.py`, `aeon_axioms.py`, `aeon.toml`, `test_agent.py`, `README.md` e `.gitignore`. As ferramentas trabalham num dicionário em memória, e uma delas apaga. O projeto começa em modo shadow: a exclusão roda e o log registra que uma regra a teria parado; com `mode = "enforce"` no `aeon.toml` ela espera a sua resposta. Se algum desses arquivos já existir, nada é gravado, a menos que você passe `--force`, que os sobrescreve.
+
 ## Pela linha de comando
 
 ```bash
