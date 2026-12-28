@@ -36,7 +36,6 @@ jobs:
       - run: ruff format --check .
       - run: mypy --strict
 
-  # Not in ci-success yet: it becomes required after it is green on two real pull requests.
   docs-lint:
     name: markdown and JSON lint
     runs-on: ubuntu-latest
@@ -100,7 +99,6 @@ jobs:
           path: coverage.xml
           if-no-files-found: error
 
-  # Not in ci-success yet: it becomes required after it is green on two real pull requests.
   # The other jobs do not install langchain-core, so these tests are skipped there.
   test-langgraph:
     name: LangGraph adapter (${{ matrix.deps }})
@@ -133,7 +131,6 @@ jobs:
           AEON_REQUIRE_LANGGRAPH: "1"
         run: uv run --no-sync pytest --no-cov -rs tests/test_adapters.py
 
-  # Not in ci-success yet: it becomes required after it is green on two real pull requests.
   # The other jobs have no database, so the tests that need one are skipped there.
   test-postgres:
     name: Postgres audit log
@@ -300,7 +297,7 @@ jobs:
   ci-success:
     name: ci-success
     if: always()
-    needs: [lint, test, test-runtime, security, build, docker, smoke]
+    needs: [lint, docs-lint, test, test-runtime, test-langgraph, test-postgres, security, build, docker, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
