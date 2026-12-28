@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from aeon._util import digest, new_id, utc_now_iso
+from aeon._util import digest, new_id, text_of, utc_now_iso
 
 
 class Level(enum.IntEnum):
@@ -67,6 +67,13 @@ def name_set(names: str | Iterable[str]) -> frozenset[str]:
 
 
 BOUNDARIES = frozenset({"local", "mcp", "subagent", "a2a"})
+
+
+def _key_text(key: object) -> str:
+    try:
+        return str(key)
+    except Exception:
+        return text_of(key, 200)
 
 
 @dataclass(frozen=True)
@@ -232,7 +239,7 @@ class Decision:
             "action_id": self.action.id,
             "agent": self.action.agent,
             "tool": self.action.tool,
-            "arg_keys": sorted(str(k) for k in self.action.args),
+            "arg_keys": sorted(map(_key_text, self.action.args)),
             "args_sha256": self.action.args_digest(),
             "approved": self.action.approved,
             "verdict": self.verdict.name,

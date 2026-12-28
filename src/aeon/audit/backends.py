@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Protocol
 
-from aeon.audit.chain import Entry, ParseFailure, parse_jsonl
+from aeon.audit.chain import Entry, decode_record, parse_jsonl
 
 POSTGRES_SCHEMES = ("postgresql://", "postgres://")
 
@@ -115,7 +115,7 @@ class JsonlBackend:
         try:
             rec = json.loads(last)
             return int(rec["seq"]), str(rec["hash"])
-        except (ValueError, KeyError, TypeError) as exc:
+        except (ValueError, KeyError, TypeError, RecursionError) as exc:
             raise RuntimeError(
                 f"cannot append to {self.path}: last line is not a valid record ({exc}); "
                 "run `aeon audit verify` to find the damage"
@@ -128,7 +128,7 @@ class JsonlBackend:
         last = _last_line(self.path)
         try:
             rec = json.loads(last) if last else None
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
         return rec if isinstance(rec, dict) else None
 
@@ -245,7 +245,7 @@ class SqliteBackend:
             row = self._db().execute("SELECT body FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
         try:
             rec = json.loads(row[0]) if row else None
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
         return rec if isinstance(rec, dict) else None
 
@@ -266,12 +266,7 @@ class SqliteBackend:
         with self._lock:
             rows = self._db().execute("SELECT seq, body FROM audit ORDER BY seq").fetchall()
         for i, (_seq, body) in enumerate(rows, start=1):
-            try:
-                obj = json.loads(body)
-            except json.JSONDecodeError as exc:
-                yield i, ParseFailure(f"invalid JSON in row {i}: {exc.msg}")
-                continue
-            yield i, obj
+            yield i, decode_record(body)
 
     def close(self) -> None:
         """Close the connection if one is open."""

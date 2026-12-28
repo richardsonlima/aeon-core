@@ -22,6 +22,8 @@ A log with a key (see below) writes version 2 records. They add three fields tha
 
 By default only a digest of the arguments (`args_sha256`) and the argument names are recorded. Set `include_args = true` to record raw arguments, and think about what that puts on disk.
 
+A field that JSON cannot hold (a value with no text form, a very long integer) or that nests deeper than 200 levels is stored as `{"unserialisable": true, "repr": "..."}`, with at most 2000 characters of its text, and the record's `data` gets `"unserialisable": true`. The other fields stay as they are, so the tool and the verdict are always there.
+
 ## Delegation chain
 
 Every `decision` record also says where the action came from. The fields are written by the gate, not by the agent:

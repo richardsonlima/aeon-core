@@ -24,7 +24,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from aeon._util import canonical_json, sha256_hex
+from aeon._util import canonical_json, sha256_hex, text_of
 
 GENESIS = "0" * 64
 FIELDS = ("seq", "ts", "type", "data", "prev")
@@ -34,6 +34,7 @@ _ANCHOR_LABEL = b"aeon-audit-anchor-v1\n"
 _KID_LABEL = b"aeon-audit-kid\n"
 _KID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 MIN_KEY_BYTES = 16
+_SURROGATE_RE = re.compile("[\ud800-\udfff]")
 
 
 def key_id(key: bytes) -> str:
@@ -168,20 +169,98 @@ class ParseFailure:
 Entry = tuple[int, "dict[str, Any] | ParseFailure"]
 
 
+MAX_DEPTH = 200
+"""Deepest nesting of a stored payload. A JSON reader stops at its own recursion limit, which
+changes with the Python version and with the depth of the caller."""
+
+
+def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):  # {1: ..., "1": ...}: storing it would lose a value
+        raise ValueError("two keys have the same JSON form")
+    return obj
+
+
+_ENCODER = json.JSONEncoder(ensure_ascii=False, default=str)
+_DECODER = json.JSONDecoder(object_pairs_hook=_unique)
+
+
+def storable(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Return ``data`` as a reader will get it back from the log.
+
+    The hash is taken over this form. It would not match otherwise: JSON turns the key ``1``
+    into ``"1"``, which sorts differently, and a value changed by its owner after the
+    hash would be stored changed. A lone surrogate, which has no UTF-8 form, is kept as the
+    text of its escape.
+
+    Raises:
+        ValueError: The payload is nested deeper than ``MAX_DEPTH``, or two keys become one.
+        Exception: Whatever serialising a value of the caller raises.
+    """
+    text = _ENCODER.encode(data)
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        text = _SURROGATE_RE.sub(lambda m: f"\\\\u{ord(m[0]):04x}", text)
+    obj: dict[str, Any] = _DECODER.decode(text)
+    if text.count("[") + text.count("{") > MAX_DEPTH and _deeper_than(obj, MAX_DEPTH):
+        raise ValueError(f"nested deeper than {MAX_DEPTH} levels")
+    return obj
+
+
+def storable_fields(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Return ``data`` with only the fields that cannot be stored replaced by their text.
+
+    A decision whose arguments have no JSON form keeps its tool, verdict and the rest.
+    """
+    fields: dict[str, Any] = {}
+    try:
+        return storable(data)
+    except Exception:  # also what the values of the caller raise
+        for key, value in data.items():
+            try:
+                part = storable({key: value})
+            except Exception:
+                mark = {"unserialisable": True, "repr": text_of(value)}
+                part = storable({text_of(key, 200): mark})
+            for name, stored in part.items():
+                while name in fields or name == "unserialisable":  # never replace a field
+                    name += "_"
+                fields[name] = stored
+    return {**fields, "unserialisable": True}
+
+
+def _deeper_than(obj: Any, limit: int) -> bool:
+    """Whether a decoded JSON value nests more than ``limit`` containers."""
+    level = [obj]
+    for _ in range(limit):
+        level = [
+            part
+            for box in level
+            for part in (box.values() if isinstance(box, dict) else box)
+            if isinstance(part, dict | list)
+        ]
+        if not level:
+            return False
+    return True
+
+
+def decode_record(text: str | bytes) -> dict[str, Any] | ParseFailure:
+    """Decode one stored record, or say why it cannot be decoded."""
+    try:
+        obj = json.loads(text)
+    except json.JSONDecodeError as exc:
+        return ParseFailure(f"invalid JSON: {exc.msg} at column {exc.colno}")
+    except (ValueError, RecursionError) as exc:  # a number too long, or nesting too deep
+        return ParseFailure(f"invalid JSON: {exc}")
+    return obj if isinstance(obj, dict) else ParseFailure("record is not a JSON object")
+
+
 def parse_jsonl(lines: Iterable[str]) -> Iterator[Entry]:
     """Yield ``(line number, record)`` per non-blank line, or a ``ParseFailure`` for bad lines."""
     for lineno, line in enumerate(lines, start=1):
-        if not line.strip():
-            continue
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError as exc:
-            yield lineno, ParseFailure(f"invalid JSON: {exc.msg} at column {exc.colno}")
-            continue
-        if not isinstance(obj, dict):
-            yield lineno, ParseFailure("record is not a JSON object")
-            continue
-        yield lineno, obj
+        if line.strip():
+            yield lineno, decode_record(line)
 
 
 def _link_failure(rec: dict[str, Any], prev: str, expected_seq: int) -> tuple[Any, str] | None:
@@ -194,7 +273,11 @@ def _link_failure(rec: dict[str, Any], prev: str, expected_seq: int) -> tuple[An
         return seq, f"sequence gap: expected {expected_seq}, found {seq}"
     if rec["prev"] != prev:
         return seq, "prev does not match the previous record's hash"
-    if record_hash(rec) != rec["hash"]:
+    try:
+        same = record_hash(rec) == rec["hash"]
+    except (ValueError, RecursionError) as exc:  # the log never writes such a record
+        return seq, f"record content cannot be hashed: {exc}"
+    if not same:
         return seq, "hash mismatch: record content was changed"
     return None
 
