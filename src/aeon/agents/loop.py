@@ -1441,6 +1441,11 @@ def _answers(pending: Sequence[ToolCall], approve: bool | Mapping[str, bool]) ->
     answers: list[list[bool]] = [[] for _ in pending]
     for key, value in approve.items():
         named = [i for i, c in enumerate(pending) if key in (c.call_id, c.name)]
+        if value and sum(key == c.call_id for c in pending) > 1:
+            raise ValueError(
+                f"{key!r} names {len(named)} pending calls, by the same call_id: answer them "
+                "together, with approve=True or False"
+            )
         if value and len(named) > 1:
             raise ValueError(
                 f"{key!r} names {len(named)} pending calls: answer each one by its call_id, "
