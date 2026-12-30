@@ -68,6 +68,7 @@ plugins:
             Quickstart (5 minutes): Início rápido (5 minutos)
             Prompt for a coding agent: Prompt para um agente de código
             Where it runs: Onde roda
+            Upgrade from 0.8.0: Atualizar da 0.8.0
             Concepts: Conceitos
             Gate and observation path: Gate e caminho de observação
             Autonomy levels: Níveis de autonomia
@@ -165,6 +166,7 @@ nav:
       - Quickstart (5 minutes): get-started/quickstart.md
       - Prompt for a coding agent: get-started/coding-agent.md
       - Where it runs: get-started/where-it-runs.md
+      - Upgrade from 0.8.0: get-started/upgrade.md
   - Concepts:
       - Gate and observation path: concepts/gate.md
       - Autonomy levels: concepts/autonomy-levels.md
