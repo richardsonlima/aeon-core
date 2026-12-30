@@ -127,6 +127,30 @@ def test_a_resume_that_was_dropped_is_not_tried_again() -> None:
     assert deleted == ["/prod/database"]
 
 
+def test_an_old_call_id_refuses_the_call_of_a_later_pause() -> None:
+    deleted: list[str] = []
+
+    def delete_file(path: str) -> str:
+        deleted.append(path)
+        return "ok"
+
+    script = Script(batch(TWO[1:]), batch(TWO[:1]), say("done"))
+    gate = Gate([require_approval(["delete_file"])], mode="enforce")
+    agent = Agent("m", [delete_file], gate=gate, client=script)
+    run = agent.continue_run(agent.run("clean up"), {"c2": True})
+    assert run.status == "paused"
+    agent.continue_run(run, {"c2": True})  # the same request again
+    assert deleted == ["/tmp/scratch"]
+
+
+def test_calls_that_share_an_id_are_answered_together() -> None:
+    agent, run, deleted = paused([("same", "/a"), ("same", "/b")])
+    with pytest.raises(ValueError, match="by the same call_id"):
+        agent.continue_run(run, {"same": True})
+    agent.continue_run(run, True)
+    assert deleted == ["/a", "/b"]
+
+
 @pytest.mark.parametrize("use_async", [False, True])
 def test_an_answer_does_not_carry_over_to_a_later_pause(use_async: bool) -> None:
     deleted: list[str] = []

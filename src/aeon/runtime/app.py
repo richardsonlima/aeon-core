@@ -545,7 +545,7 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
             if spec is None:
                 raise HTTPException(404, f"no policy named {name!r}")
             if new_level is not None:
-                spec = dataclasses.replace(spec, fn=_at_one_level(spec.fn), level=new_level)
+                spec = _at_level(spec, new_level)
             enabled = name in live if body.enabled is None else body.enabled
             if enabled:
                 disabled.pop(name, None)
@@ -743,14 +743,23 @@ class _OneLevel:
     """A rule without the levels it picks per call, so that the level set for it applies."""
 
     rule: AxiomFn
+    declared: Level  # what the rule had before a level was set for it
 
     def __call__(self, action: Action) -> Any:
         found = self.rule(action)
         return Violation(found.reason) if isinstance(found, Violation) else found
 
 
-def _at_one_level(rule: AxiomFn) -> AxiomFn:
-    return rule if isinstance(rule, _OneLevel) else _OneLevel(rule)
+def _at_level(spec: AxiomSpec, level: Level) -> AxiomSpec:
+    """``spec`` with ``level`` for all it reports; its declared level gives its own back.
+
+    So writing back the level that ``GET /v1/policies`` lists changes nothing. Without
+    that, it would lower a rule that lists ALERT and picks LIMIT for some calls.
+    """
+    fn = spec.fn
+    rule, declared = (fn.rule, fn.declared) if isinstance(fn, _OneLevel) else (fn, spec.level)
+    fn = rule if level is declared else _OneLevel(rule, declared)
+    return dataclasses.replace(spec, fn=fn, level=level)
 
 
 def _publish(hub: DecisionHub, gate: Gate, decision: Decision) -> None:

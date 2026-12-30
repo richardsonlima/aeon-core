@@ -88,7 +88,8 @@ run = agent.continue_run(run, approve=answers)
 ```
 
 - A tool name works as a key too, but a yes that names more than one pending call raises `ValueError` and nothing runs. `approve=True` says yes to all of them. A call the mapping does not name is refused.
-- A run is resumed once. A second `continue_run`, at the same time or after a resumed stream was dropped, raises `ValueError`: the approved tool may have run already.
+- A pause is resumed once. A second `continue_run`, at the same time or after a resumed stream was dropped, raises `ValueError`: the approved tool may have run already.
+- `continue_run` answers the calls that are pending when you call it. If the run went on and paused again, `True` or a tool name says yes to the new call, so a server that can receive the same answer twice should answer by `call_id`: an old id refuses the new call.
 - The pause is for the call the model made. If a tool takes a gated action inside and that action is held, the tool has already started, so the run does not pause: the model gets an error. Put `require_approval` on the outer tool.
 
 (In `main`, not on PyPI yet. In 0.8.0 one yes can cover two calls to the same tool, and a run can be resumed twice.)

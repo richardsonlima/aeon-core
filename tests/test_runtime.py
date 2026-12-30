@@ -316,6 +316,23 @@ def test_a_level_set_for_a_policy_applies_to_a_rule_that_picks_its_own() -> None
         assert gate.decide(Action("t", agent="x")).verdict is Level.GO
 
 
+@pytest.mark.parametrize("first", [None, "BLOCK"])
+def test_the_declared_level_gives_a_rule_its_own_levels_back(first: str | None) -> None:
+    def rule(action: Any) -> Any:  # lists ALERT, holds one tool at LIMIT
+        return Violation("held", Level.LIMIT if action.tool == "send" else None)
+
+    gate = Gate([AxiomSpec("own", rule, Level.ALERT)], mode="enforce")
+    with TestClient(create_app(gate, config=Config(), token=TOKEN)) as c:
+        if first is not None:
+            c.put("/v1/policies/own", json={"level": first}, headers=AUTH)
+            assert gate.decide(Action("read", agent="a")).verdict.name == first
+        rows = c.get("/v1/policies", headers=AUTH).json()["policies"]
+        assert rows[0]["level"] == (first or "ALERT")
+        c.put("/v1/policies/own", json={"level": "ALERT"}, headers=AUTH)
+    assert gate.decide(Action("send", agent="b")).verdict is Level.LIMIT
+    assert gate.decide(Action("read", agent="b")).verdict is Level.ALERT
+
+
 # -- audit ------------------------------------------------------------------------------
 
 
