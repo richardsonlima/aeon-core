@@ -3,7 +3,7 @@
 !!! warning "Ainda não lançado"
     Esta página descreve a `main`, que será a próxima versão. Ela ainda não está no PyPI.
 
-Nenhum nome público foi removido e nenhum parâmetro existente mudou; o que é novo é opcional. As correções de segurança, porém, mudam o que alguns programas fazem. Confira os cinco pontos abaixo, rode os seus testes e comece com o gate em modo shadow se tiver dúvida sobre alguma regra.
+Nenhum nome público foi removido e nenhum parâmetro existente mudou; o que é novo é opcional. As correções de segurança, porém, mudam o que alguns programas fazem. Confira os pontos abaixo, rode os seus testes e comece com o gate em modo shadow se tiver dúvida sobre alguma regra.
 
 ## Uma regra com um único nome passa a valer
 
@@ -14,6 +14,17 @@ grep -rnE "(deny_tools|allow_tools|require_approval|protect_paths)\( *['\"]|tool
 ```
 
 Cada resultado é uma regra que não fazia o que diz (`allow_tools` recusava mais do que devia; as outras deixavam ações passar) e que passa a valer depois da atualização. Regras escritas com lista, tupla ou conjunto não mudam.
+
+## Aprovações e gates no SDK de agentes
+
+- `continue_run(run, {"tool": True})` gera `ValueError` quando mais de uma chamada pendente usa essa ferramenta. Responda cada uma pelo `call_id`, ou todas com `approve=True`.
+- Uma execução pode ser retomada uma vez. Um segundo `continue_run`, ou um depois de um stream retomado que foi abandonado, gera `ValueError`. Se o seu serviço repete requisições, trate esse erro como "já respondido".
+- Uma ação controlada dentro de uma ferramenta que pede aprovação não pausa mais a execução. Ponha o `require_approval` na ferramenta que o modelo chama.
+- `Agent(model, toolbox, gate=g)` gera `ValueError` quando a `ToolBox` tem outro gate. Passe o gate para a `ToolBox`.
+
+## Regras sobre argumentos enxergam mais
+
+`deny_arg_pattern` e `protect_paths` procuram textos em qualquer profundidade de listas e mapeamentos, e as regras veem pelo nome os `**kwargs` de uma função envolvida com `enforce`. Chamadas que uma regra dessas devia ter parado agora são paradas. Rode antes em shadow e leia o `aeon audit shadow-report`.
 
 ## Ferramentas de `guard_tools` passam pelo gate em todos os caminhos
 

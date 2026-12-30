@@ -3,7 +3,7 @@
 !!! warning "Unreleased"
     This page describes `main`, which will be the next release. It is not on PyPI yet.
 
-No public name was removed and no existing parameter changed; what is new is opt-in. The security fixes do change what some programs do. Check the five points below, run your tests, and start with the gate in shadow mode if you are not sure about a rule.
+No public name was removed and no existing parameter changed; what is new is opt-in. The security fixes do change what some programs do. Check the points below, run your tests, and start with the gate in shadow mode if you are not sure about a rule.
 
 ## A rule with a single name now applies
 
@@ -14,6 +14,17 @@ grep -rnE "(deny_tools|allow_tools|require_approval|protect_paths)\( *['\"]|tool
 ```
 
 Each match is a rule that did not do what it says (`allow_tools` refused more than it should; the others let actions through) and that applies after the upgrade. Rules written with a list, a tuple or a set do not change.
+
+## Approvals and gates in the agent SDK
+
+- `continue_run(run, {"tool": True})` raises `ValueError` when more than one pending call uses that tool. Answer each one by its `call_id`, or all with `approve=True`.
+- A run can be resumed once. A second `continue_run`, or one after a resumed stream was dropped, raises `ValueError`. If your service retries requests, treat that error as "already answered".
+- A gated action inside a tool that needs approval no longer pauses the run. Put `require_approval` on the tool the model calls.
+- `Agent(model, toolbox, gate=g)` raises `ValueError` when the `ToolBox` has another gate. Pass the gate to the `ToolBox`.
+
+## Rules on arguments see more
+
+`deny_arg_pattern` and `protect_paths` search strings at any depth of lists and mappings, and rules see the `**kwargs` of a function wrapped with `enforce` by name. Calls that such a rule should have stopped are now stopped. Run it in shadow first and read `aeon audit shadow-report`.
 
 ## Tools from `guard_tools` go through the gate on every path
 
