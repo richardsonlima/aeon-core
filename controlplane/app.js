@@ -765,6 +765,7 @@ pages.audit = async (root) => {
     if (type.value.trim()) q.set("type", type.value.trim());
     const { data } = await api(`/v1/audit?${q}`);
     clear(tableBox);
+    if (data.damaged) tableBox.append(h("p", { class: "banner bad", role: "alert", text: `${t("au_damaged")} ${data.damaged}` }));
     if (!data.records.length) { tableBox.append(h("p", { class: "muted", text: t("au_empty") })); return; }
     const tb = table(t("au_caption"), [t("au_col_seq"), t("au_col_time"), t("au_col_type"), t("au_col_agent"), t("au_col_tool"), t("au_col_verdict"), t("au_col_hash")], [0]);
     for (const r of data.records) {

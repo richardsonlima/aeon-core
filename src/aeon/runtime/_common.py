@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+from aeon.audit import AuditLog
+from aeon.audit.chain import damaged_record
 from aeon.axioms import Action, Gate, Hop, Origin
 from aeon.axioms._origin import MAX_CHAIN
 from aeon.axioms._types import BOUNDARIES
@@ -139,6 +141,15 @@ def readable_audit(gate: Gate) -> Any:
     if callable(flush):
         flush(1.0)
     return audit
+
+
+def audit_entries(audit: Any) -> Iterator[dict[str, Any]]:
+    """The records of a readable audit log; a damaged line comes as ``audit.damaged``."""
+    if getattr(type(audit), "records", None) is not AuditLog.records:
+        yield from audit.records()  # another kind of log, or one that filters its records
+        return
+    for line, rec in audit.backend.entries():
+        yield rec if isinstance(rec, dict) else damaged_record(line, rec)
 
 
 def build_campaign(
