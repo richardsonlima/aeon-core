@@ -80,6 +80,19 @@ if run.status == "paused":
 
 `approval="deny"` refuses without pausing; `approval=lambda call: ...` decides inline. The yes applies to that one call only.
 
+When a run pauses on more than one call, answer each one by its id, after looking at its arguments:
+
+```python
+answers = {call.call_id: ask(call.name, call.args) for call in run.pending}
+run = agent.continue_run(run, approve=answers)
+```
+
+- A tool name works as a key too, but a yes that names more than one pending call raises `ValueError` and nothing runs. `approve=True` says yes to all of them. A call the mapping does not name is refused.
+- A run is resumed once. A second `continue_run`, at the same time or after a resumed stream was dropped, raises `ValueError`: the approved tool may have run already.
+- The pause is for the call the model made. If a tool takes a gated action inside and that action is held, the tool has already started, so the run does not pause: the model gets an error. Put `require_approval` on the outer tool.
+
+(In `main`, not on PyPI yet. In 0.8.0 one yes can cover two calls to the same tool, and a run can be resumed twice.)
+
 ## Guardrails and hooks
 
 A guardrail is a function `(text) -> reason | None` that checks the text going in or coming out. `None` lets it through; a reason stops the run.

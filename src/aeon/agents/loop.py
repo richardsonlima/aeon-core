@@ -20,6 +20,7 @@ import logging
 import os
 import sqlite3
 import sys
+import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Generator, Iterator, Mapping, Sequence
@@ -464,11 +465,19 @@ class Agent:
     ) -> Any:
         """Resume a paused run with the human's answer for each pending tool call.
 
-        ``approve`` is one answer for all pending calls, or ``{tool_name: bool}``.
+        ``approve`` is one answer for all pending calls, or a mapping from the ``call_id``
+        or the name of a tool to an answer. A call the mapping does not name is refused.
+        A run is resumed once: if the resumed run is interrupted, it cannot be tried again.
+
+        Raises:
+            ValueError: The run is not paused, or a key says yes to more than one pending
+                call. Nothing runs then, and the run stays paused.
         """
         _tokens_need_stream(stream, stream_tokens)
-        _paused(run).stream_tokens = stream_tokens
-        events = self._drive(self._resume(run, approve))
+        pending = _paused(run).pending
+        answers = _answers(pending, approve)
+        run.stream_tokens = stream_tokens
+        events = self._drive(self._resume(run, pending, answers))
         return events if stream else _drain(events)
 
     def acontinue_run(
@@ -481,8 +490,10 @@ class Agent:
     ) -> Any:
         """Async :meth:`continue_run`."""
         _tokens_need_stream(stream, stream_tokens)
-        _paused(run).stream_tokens = stream_tokens
-        events = self._adrive(self._resume(run, approve))
+        pending = _paused(run).pending
+        answers = _answers(pending, approve)
+        run.stream_tokens = stream_tokens
+        events = self._adrive(self._resume(run, pending, answers))
         return events if stream else _adrain(events)
 
     def print_response(self, input: str | Sequence[Any], **kwargs: Any) -> RunOutput:  # noqa: A002
@@ -509,8 +520,8 @@ class Agent:
                 continue
             out = self.print_response([*history, _user(text)], session_id=sid, user_id=user_id)
             while out.status == "paused":
-                answers = {c.name: _ask(c) for c in out.pending}
-                out = _drain(self.continue_run(out, answers, stream=True), printing=True)
+                answers = [_ask(c) for c in out.pending]
+                out = _drain(self._drive(self._resume(out, out.pending, answers)), printing=True)
             history = [m for m in out.messages if get(m, "role") != "system"]
 
     # -- drivers -----------------------------------------------------------------------
@@ -654,17 +665,20 @@ class Agent:
                 run.provenance.add_trusted(text)
         yield from self._loop(run, t0)
 
-    def _resume(self, run: RunOutput, approve: bool | Mapping[str, bool]) -> _Steps:
+    def _resume(self, run: RunOutput, pending: list[ToolCall], answers: Sequence[bool]) -> _Steps:
+        """Carry on with one answer per call of ``pending``, the pause that was answered."""
+        with _resume_lock:  # a second resume, now or after an interruption, runs nothing
+            if _paused(run).pending is not pending:  # the run went on and paused again
+                raise ValueError(f"run {run.run_id} is waiting for an answer to other calls")
+            run.status, run.stop_reason = "stopped", "max_steps"
         t0 = time.perf_counter() - run.duration_s
-        for call in run.pending:
-            ok = approve if isinstance(approve, bool) else bool(approve.get(call.name, False))
+        for call, ok in zip(pending, answers, strict=True):
             call.approved = ok
             yield from self._finish_pending(run, call)
             yield self._emit(_tool_event(run, call))
         run.pending = []
         self._append_results(run, run.batch)
         run.batch = []
-        run.status, run.stop_reason = "stopped", "max_steps"
         yield from self._loop(run, t0)
 
     def _loop(self, run: RunOutput, t0: float) -> _Steps:
@@ -1024,7 +1038,10 @@ class Agent:
         try:
             call.result = as_text((yield self._tool_exec(run, call)))
         except ActionLimited as exc:
-            limited = exc
+            if _is_for(exc, call):
+                limited = exc
+            else:  # an action inside the tool: the tool has started, so it cannot be redone
+                call.result, call.is_error, call.blocked = blocked_message(exc), True, True
         except ActionBlocked as exc:
             call.result, call.is_error, call.blocked = blocked_message(exc), True, True
         except KeyError as exc:
@@ -1186,6 +1203,10 @@ def _toolbox(
     tools: Sequence[Callable[..., Any]] | ToolBox, gate: Gate | None, name: str
 ) -> ToolBox:
     if isinstance(tools, ToolBox):
+        if gate is not None and gate is not tools.gate:
+            raise ValueError(
+                "a ToolBox decides with its own gate: pass gate= to it, not to the Agent"
+            )
         return tools
     box = ToolBox(gate=gate, agent=name)
     for fn in tools:
@@ -1410,9 +1431,37 @@ def _state_block(state: Mapping[str, Any]) -> str:
     )
 
 
+_resume_lock = threading.Lock()
+
+
+def _answers(pending: Sequence[ToolCall], approve: bool | Mapping[str, bool]) -> list[bool]:
+    """One answer per pending call. A yes in a mapping has to name exactly one of them."""
+    if isinstance(approve, bool):
+        return [approve] * len(pending)
+    answers: list[list[bool]] = [[] for _ in pending]
+    for key, value in approve.items():
+        named = [i for i, c in enumerate(pending) if key in (c.call_id, c.name)]
+        if value and len(named) > 1:
+            raise ValueError(
+                f"{key!r} names {len(named)} pending calls: answer each one by its call_id, "
+                "or all of them with approve=True or False"
+            )
+        for i in named:
+            answers[i].append(bool(value))
+    return [bool(given) and all(given) for given in answers]
+
+
+def _is_for(exc: ActionLimited, call: ToolCall) -> bool:
+    """Whether the gate held ``call`` itself, and not an action the tool took inside."""
+    action = exc.decision.action
+    return action.tool == call.name and dict(action.args) == call.args
+
+
 def _paused(run: RunOutput) -> RunOutput:
     if run.status != "paused":
-        raise ValueError(f"run {run.run_id} is not paused (status {run.status})")
+        raise ValueError(
+            f"run {run.run_id} is not paused (status {run.status}); a run is resumed only once"
+        )
     return run
 
 

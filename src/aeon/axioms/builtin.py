@@ -100,7 +100,12 @@ def deny_arg_pattern(
     level: Level | str = Level.BLOCK,
     name: str = "deny_arg_pattern",
 ) -> AxiomSpec:
-    """Object when a string argument matches ``pattern`` (a Python regex)."""
+    """Object when a string in the arguments matches ``pattern`` (a Python regex).
+
+    Strings, paths and bytes are searched at any depth of lists and mappings, keys
+    included. ``args`` limits the search to those arguments, with all they hold. Each
+    string is searched on its own: ``rm -rf`` does not match ``["rm", "-rf"]``.
+    """
     rx = re.compile(pattern)
     only = name_set(args) if args is not None else None
 
@@ -108,7 +113,7 @@ def deny_arg_pattern(
         for key, value in action.args.items():
             if only is not None and key not in only:
                 continue
-            if isinstance(value, str) and rx.search(value):
+            if any(rx.search(text) for text in _strings(value)):
                 return f"argument {key!r} matches {pattern!r}"
         return True
 
@@ -135,21 +140,25 @@ MAX_SCANNED_STRINGS = 1024
 """How many strings :func:`protect_paths` looks at per action; more is a violation."""
 
 
-def _strings(value: Any, depth: int = 0) -> Iterator[str]:
-    """Strings, paths and bytes in ``value``, with mapping keys, a few levels deep."""
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, os.PathLike):
-        yield str(os.fspath(value))
-    elif isinstance(value, (bytes, bytearray)):
-        yield bytes(value).decode("utf-8", "surrogateescape")
-    elif depth < 4 and isinstance(value, Mapping):
-        for key, item in value.items():
-            yield from _strings(key, depth + 1)
-            yield from _strings(item, depth + 1)
-    elif depth < 4 and isinstance(value, (list, tuple, set, frozenset)):
-        for item in value:
-            yield from _strings(item, depth + 1)
+def _strings(value: Any) -> Iterator[str]:
+    """Strings, paths and bytes in ``value``, with mapping keys, at any depth."""
+    todo = [value]
+    seen: dict[int, Any] = {}  # keeps each container alive, so its id stays its own
+    while todo:
+        item = todo.pop()
+        if isinstance(item, str):
+            yield item
+        elif isinstance(item, os.PathLike):
+            yield str(os.fspath(item))
+        elif isinstance(item, (bytes, bytearray)):
+            yield bytes(item).decode("utf-8", "surrogateescape")
+        elif isinstance(item, (Mapping, list, tuple, set, frozenset)) and id(item) not in seen:
+            seen[id(item)] = item
+            if isinstance(item, Mapping):
+                todo.extend(item.keys())
+                todo.extend(item.values())
+            else:
+                todo.extend(item)
 
 
 def _fold(path: str) -> str:
@@ -180,7 +189,7 @@ def protect_paths(
     """Object to any action whose arguments name one of ``paths``.
 
     Arguments are scanned as text: strings, paths and bytes, also inside lists and
-    mappings (keys included) down to four levels. One matches when it contains the
+    mappings (keys included) at any depth. One matches when it contains the
     file's name in any letter case (names of at least 6 characters, so
     ``cat .aeon/audit.key`` in a shell command matches), or when it is a path with a
     separator that resolves to the same file, through links and in any case. An action

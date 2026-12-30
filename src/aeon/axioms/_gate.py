@@ -627,10 +627,12 @@ def _action_builder(
     """
     sig: inspect.Signature | None = None
     receiver: str | None = None
+    extra: str | None = None
     names: list[str] = []
     with contextlib.suppress(TypeError, ValueError):
         sig = inspect.signature(executor)
         receiver = _receiver(executor, sig)
+        extra = next((n for n, p in sig.parameters.items() if p.kind is p.VAR_KEYWORD), None)
         names = [n for n in sig.parameters if n != receiver]
 
     if tool is None and names[:1] == ["action"]:
@@ -666,6 +668,8 @@ def _action_builder(
             try:
                 bound = sig.bind_partial(*a, **kw)
                 args = {k: v for k, v in bound.arguments.items() if k != receiver}
+                if extra in args:  # a rule on an argument has to find it by its name
+                    args = {**args[extra], **args}
             except TypeError:
                 args = {"args": list(a), **kw}
         else:
