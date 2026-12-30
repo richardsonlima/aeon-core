@@ -425,6 +425,11 @@ class Gate:
                 include_origin=True,
                 include_principal=self.include_principal,
             )
+            if self.include_args:
+                from aeon.audit.chain import storable_fields
+
+                # the log is written later, when the tool may have changed its arguments
+                record.update(storable_fields({"args": record["args"]}))
             self._emit("decision", record)
         for cb in tuple(self._subscribers):
             try:
@@ -437,7 +442,8 @@ class Gate:
         """Write a record of ``kind`` to the audit log, in the same hash chain.
 
         For events around the gate's own decisions, such as an agent's model fallback.
-        A failing sink is counted in ``gate_errors``, never raised.
+        A failing sink is counted in ``gate_errors``, never raised. The log reads ``data``
+        later, on its own thread: do not change the values in it after the call.
 
         Raises:
             ValueError: ``kind`` is one the gate writes itself (``decision``, ``result``,

@@ -229,6 +229,8 @@ class AuditLog:
     def emit(self, kind: str, data: Mapping[str, Any]) -> None:
         """Queue an event. Never blocks; a full queue drops the event and counts it.
 
+        The writer thread reads ``data`` later: do not change the values in it after the call.
+
         Raises:
             ValueError: ``kind`` is one the log writes itself (``audit.open``,
                 ``audit.key_rotated``, ``audit.key_missing``).

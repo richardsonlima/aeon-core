@@ -610,12 +610,32 @@ def cmd_audit_anchor(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _read_log(spec: str) -> list[dict[str, Any]]:
+    """The records at ``spec``; a line that cannot be read is an ``audit.damaged`` entry."""
+    from aeon.audit import open_backend
+    from aeon.audit.chain import damaged_record, is_damaged
+
+    backend = open_backend(spec)
+    try:
+        recs = [
+            rec if isinstance(rec, dict) else damaged_record(line, rec)
+            for line, rec in backend.entries()
+        ]
+    finally:
+        backend.close()
+    damaged = sum(map(is_damaged, recs))
+    if damaged:
+        print(
+            f"warning: {damaged} damaged line(s) in the log; run `aeon audit verify`",
+            file=sys.stderr,
+        )
+    return recs
+
+
 def cmd_audit_tail(args: argparse.Namespace) -> int:
     """``aeon audit tail``: print the last ``-n`` records, optionally of one type."""
-    from aeon.audit import read
-
-    spec = _audit_spec(args)
-    recs = [r for r in read(spec) if not args.type or r.get("type") == args.type]
+    recs = _read_log(_audit_spec(args))
+    recs = [r for r in recs if not args.type or r.get("type") == args.type]
     recs = recs[-args.n :] if args.n > 0 else []
     out(
         args,
@@ -627,10 +647,9 @@ def cmd_audit_tail(args: argparse.Namespace) -> int:
 
 def cmd_audit_chain(args: argparse.Namespace) -> int:
     """``aeon audit chain``: the delegation path from the root to one decision."""
-    from aeon.audit import read
     from aeon.audit.delegation import trace
 
-    path = trace(read(_audit_spec(args)), args.ref)
+    path = trace(_read_log(_audit_spec(args)), args.ref)
     if path is None:
         raise CLIError(
             f"no decision with id {args.ref!r} in the audit log",
@@ -672,6 +691,8 @@ def _fmt_record(r: dict[str, Any]) -> str:
             f"{'allowed' if d.get('allowed') else 'DENIED'} ({d.get('mode', '?')})"
             + (f" - {reasons}" if reasons else "")
         )
+    if "line" in r and "hash" not in r:  # a line that could not be read, see _read_log
+        return f"{head} audit.damaged line {r.get('line')}: {r.get('error')}"
     return f"{head} {r.get('type')} {json.dumps(d, default=str)}"
 
 
@@ -741,9 +762,7 @@ def cmd_audit_export(args: argparse.Namespace) -> int:
     import csv
     import io
 
-    from aeon.audit import read
-
-    recs = list(read(_audit_spec(args)))
+    recs = _read_log(_audit_spec(args))
     if args.format == "jsonl":
         body = "".join(json.dumps(r, default=str) + "\n" for r in recs)
     else:

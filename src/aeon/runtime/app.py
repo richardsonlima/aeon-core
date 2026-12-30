@@ -32,6 +32,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aeon._util import csv_safe, new_id, utc_now_iso
 from aeon._version import __version__
+from aeon.audit.chain import is_damaged, storable_fields
 from aeon.axioms import Action, Decision, Gate, Level, Mode, Violation
 from aeon.axioms._gate import AxiomFn, AxiomSpec
 from aeon.config import Config, load_config
@@ -39,6 +40,7 @@ from aeon.runtime._common import (
     CAMPAIGN_ID_RE,
     InvalidRequest,
     action_from,
+    audit_entries,
     build_campaign,
     declared_origin,
     readable_audit,
@@ -687,10 +689,13 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
     ) -> dict[str, Any]:
         audit = _audit()
         tail: deque[dict[str, Any]] = deque(maxlen=limit)
-        for rec in audit.records():
-            if kind is None or rec.get("type") == kind:
+        damaged = 0
+        for rec in audit_entries(audit):
+            if is_damaged(rec):
+                damaged += 1
+            elif kind is None or rec.get("type") == kind:
                 tail.append(rec)
-        return {"records": list(tail), "count": len(tail)}
+        return {"records": list(tail), "count": len(tail), "damaged": damaged}
 
     @api.post("/audit/verify")
     def audit_verify(body: AuditVerifyIn | None = None) -> dict[str, Any]:
@@ -702,15 +707,15 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
     def audit_export(
         fmt: str = Query("jsonl", alias="format", pattern="^(jsonl|csv)$"),
     ) -> StreamingResponse:
-        audit = _audit()
+        records = audit_entries(_audit())
         if fmt == "jsonl":
             return StreamingResponse(
-                (json.dumps(r, default=str) + "\n" for r in audit.records()),
+                (json.dumps(r, default=str) + "\n" for r in records),
                 media_type="application/x-ndjson",
                 headers={"Content-Disposition": 'attachment; filename="aeon-audit.jsonl"'},
             )
         return StreamingResponse(
-            _csv_rows(audit.records()),
+            _csv_rows(records),
             media_type="text/csv",
             headers={"Content-Disposition": 'attachment; filename="aeon-audit.csv"'},
         )
@@ -765,7 +770,9 @@ def _at_level(spec: AxiomSpec, level: Level) -> AxiomSpec:
 def _publish(hub: DecisionHub, gate: Gate, decision: Decision) -> None:
     record = decision.to_record(include_args=gate.include_args)
     if "args" in record:  # bound memory: the ring buffer and SSE queues keep records
-        size = len(json.dumps(record["args"], default=str))
+        # a copy, since the stream is read later, when the tool may have changed its arguments
+        record.update(storable_fields({"args": record["args"]}))
+        size = len(json.dumps(record["args"]))
         if size > MAX_RECORD_ARGS:
             record["args"] = {"_truncated": True, "chars": size}
     hub.publish(record)
@@ -779,7 +786,8 @@ def _csv_rows(records: Iterator[dict[str, Any]]) -> Iterator[str]:
 
     yield line(["seq", "ts", "type", "agent", "tool", "verdict", "allowed", "mode", "hash"])
     for r in records:
-        d = r.get("data", {})
+        raw = r.get("data")
+        d: dict[str, Any] = raw if isinstance(raw, dict) else {}
         yield line(
             [
                 r.get("seq"),
