@@ -39,6 +39,7 @@ from aeon.adapters._common import (
     get,
     parse_arguments,
     takes_session_state,
+    text_of,
     total_tokens,
 )
 from aeon.adapters.anthropic import tool_specs as anthropic_specs
@@ -47,7 +48,7 @@ from aeon.adapters.plain import ToolBox
 from aeon.agents.clients import ProviderError
 from aeon.agents.guardrails import Guardrail, Rejection, check, name_of, user_texts
 from aeon.agents.models import Model, resolve_model
-from aeon.agents.schema import OutputSchema
+from aeon.agents.schema import OutputSchema, unescaped
 from aeon.agents.storage import SqliteDb
 from aeon.agents.streaming import (
     END,
@@ -109,8 +110,10 @@ Hook = Callable[["RunOutput"], Any]
 WITHHELD = "[answer withheld by an output guardrail]"
 WITHHELD_INPUT = "[input withheld by an input guardrail]"
 
-# the user of the run whose tool is running; set by the driver around each tool call
-_memory_user: ContextVar[str | None] = ContextVar("aeon_agent_memory_user", default=None)
+# the agent and the user of the run whose tool is running; set around each tool call
+_memory_of: ContextVar[tuple[Agent, str | None] | None] = ContextVar(
+    "aeon_agent_memory_of", default=None
+)
 
 
 @dataclass(frozen=True)
@@ -571,7 +574,7 @@ class Agent:
 
     def _effect(self, effect: _Effect) -> Any:
         if isinstance(effect, _ToolExec):
-            token = _memory_user.set(effect.user)
+            token = _memory_of.set((self, effect.user))
             try:
                 with _tracking(effect.ledger):
                     return self.toolbox.call(
@@ -581,7 +584,7 @@ class Agent:
                         session_state=effect.state,
                     )
             finally:
-                _memory_user.reset(token)
+                _memory_of.reset(token)
         result = effect.fn()
         if not inspect.isawaitable(result):
             return result
@@ -592,12 +595,12 @@ class Agent:
 
     async def _aeffect(self, effect: _Effect) -> Any:
         if isinstance(effect, _ToolExec):
-            token = _memory_user.set(effect.user)  # copied into the worker thread too
+            token = _memory_of.set((self, effect.user))  # copied into the worker thread too
             try:
                 with _tracking(effect.ledger):  # the ledger is copied the same way
                     return await self._atool(effect)
             finally:
-                _memory_user.reset(token)
+                _memory_of.reset(token)
         result = await asyncio.to_thread(effect.fn)
         return await result if inspect.isawaitable(result) else result
 
@@ -756,21 +759,23 @@ class Agent:
             run.status, run.stop_reason = "paused", "paused"
 
     def _finish(self, run: RunOutput, text: str) -> bool:
-        """Accept the final text; with a schema, parse it (one retry). True when done.
+        r"""Accept the final text; with a schema, parse it (one retry). True when done.
 
-        Output guardrails see the raw text first; a rejection ends the run, no retry.
+        Output guardrails see the raw text first; a rejection ends the run, no retry. With
+        a schema they also see it without JSON escapes: ``\u0073k-`` parses to ``sk-``.
         """
         if self.output_guardrails:
-            rejection = check(self.output_guardrails, [text], "output")
+            texts = [text]
+            if self.schema is not None and (shown := unescaped(text)) != text:
+                texts.append(shown)
+            rejection = check(self.output_guardrails, texts, "output")
             if rejection is not None:
                 run.rejection, run.text, run.content = rejection, None, None
                 run.status = "stopped"
-                last = run.messages[-1]
-                last["content"] = (
-                    [{"type": "text", "text": WITHHELD}]
-                    if isinstance(last.get("content"), list)
-                    else WITHHELD
-                )
+                last = run.messages[-1]  # its other fields (reasoning, refusal) can repeat it
+                blocks = self.model.wire == "anthropic"
+                kept = [{"type": "text", "text": WITHHELD}] if blocks else WITHHELD
+                run.messages[-1] = {"role": get(last, "role"), "content": kept}
                 return True
         run.text = text
         if self.schema is None:
@@ -830,10 +835,13 @@ class Agent:
 
     def _update_user_memory(self, memory: str) -> str:
         """Save one lasting fact about the user (a preference, a goal, a detail)."""
-        user = _memory_user.get()
-        if self.db is None or not user:
+        # the agent that runs the tool, not the one that added it: they can share a ToolBox
+        agent, user = _memory_of.get() or (self, None)
+        if agent.db is None or not agent.enable_agentic_memory:
+            return "This agent keeps no memory; nothing was saved."
+        if not user:
             return "No user id for this run; nothing was saved."
-        self.db.add_memory(user, memory)
+        agent.db.add_memory(user, memory)
         return "Saved."
 
     # -- one model request -------------------------------------------------------------
@@ -862,7 +870,7 @@ class Agent:
         for c in raw:
             fn = get(c, "function")
             calls.append(_decode(get(fn, "name", ""), get(fn, "arguments"), get(c, "id")))
-        return calls, get(msg, "content") or ""
+        return calls, text_of(get(msg, "content"))
 
     def _request_anthropic(self, run: RunOutput) -> Generator[Any, Any, tuple[list[ToolCall], str]]:
         extra: dict[str, Any] = dict(self.request)
@@ -883,9 +891,8 @@ class Agent:
         blocks = [_block(b) for b in get(reply, "content") or []]
         run.messages.append({"role": "assistant", "content": blocks})
         uses = [b for b in blocks if b.get("type") == "tool_use"]
-        calls = [_decode(str(b.get("name", "")), b.get("input"), b.get("id")) for b in uses]
-        text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
-        return calls, text
+        calls = [_decode(b.get("name", ""), b.get("input"), b.get("id")) for b in uses]
+        return calls, text_of([b for b in blocks if b.get("type") == "text"])
 
     def _reply(self, run: RunOutput, request: Callable[..., Any]) -> Generator[Any, Any, Any]:
         """One reply, streamed chunk by chunk when the run streams tokens."""
@@ -1214,11 +1221,21 @@ def _toolbox(
     return box
 
 
-def _decode(name: str, raw: Any, call_id: Any) -> ToolCall:
+def _decode(name: Any, raw: Any, call_id: Any) -> ToolCall:
+    if not isinstance(name, str):  # one bad call must not end the run of the others
+        error = "Error: the tool name must be a string"
+        return ToolCall(_tool_name(name), {}, error, is_error=True, call_id=call_id)
     try:
         return ToolCall(name, parse_arguments(raw), call_id=call_id)
     except ValueError as exc:
         return ToolCall(name, {}, f"Error: {exc}", is_error=True, call_id=call_id)
+
+
+def _tool_name(name: Any) -> str:
+    """A tool name as text; a server can send any JSON value there."""
+    if isinstance(name, str):
+        return name
+    return "" if name is None else as_text(name)[:64]
 
 
 def _tool_event(run: RunOutput, call: ToolCall) -> Event:
@@ -1570,7 +1587,7 @@ def _openai_assistant(msg: Any, calls: Sequence[Any]) -> dict[str, Any]:
                 "id": get(c, "id"),
                 "type": "function",
                 "function": {
-                    "name": get(get(c, "function"), "name", ""),
+                    "name": _tool_name(get(get(c, "function"), "name", "")),
                     "arguments": _args_text(get(get(c, "function"), "arguments")),
                 },
             }
@@ -1628,7 +1645,7 @@ def _block(block: Any) -> dict[str, Any]:
         return {
             "type": "tool_use",
             "id": get(block, "id"),
-            "name": get(block, "name"),
+            "name": _tool_name(get(block, "name")),
             "input": get(block, "input") or {},
         }
     if isinstance(block, Mapping):

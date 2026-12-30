@@ -77,6 +77,8 @@ Independent of calibration, over the same rolling window:
 
 A breach raises the level to `on_breach` (default `LIMIT`) if that is higher than the deviation level. Fields left as `None` are not checked. Reasons are recorded in the finding, for example `p99 latency 12.0 ms > 10 ms`.
 
+Cost and tokens only add up: a negative number or NaN is ignored, with a warning in the log. The token counts of a model reply are the ones the server reports (see [known limit 59](../known-limits.md)).
+
 ## 5. Decision path and observation path
 
 `Monitor.record` (observation path) does all of the above and stores the resulting level. `Monitor.finding` (decision path) only reads that stored level, so a decision never computes a z-score.

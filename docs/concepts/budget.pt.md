@@ -77,6 +77,8 @@ Independente da calibração, sobre a mesma janela móvel:
 
 Um estouro leva o nível a `on_breach` (padrão `LIMIT`) se for maior que o nível de desvio. Campos deixados em `None` não são verificados. Os motivos ficam no achado, por exemplo `p99 latency 12.0 ms > 10 ms`.
 
+Custo e tokens só somam: um número negativo ou NaN é ignorado, com um aviso no log. As contagens de tokens de uma resposta do modelo são as que o servidor informa (ver o [limite conhecido 59](../known-limits.md)).
+
 ## 5. Caminho de decisão e caminho de observação
 
 `Monitor.record` (observação) faz tudo isso e guarda o nível resultante. `Monitor.finding` (decisão) só lê esse nível guardado, então uma decisão nunca calcula um z-score.

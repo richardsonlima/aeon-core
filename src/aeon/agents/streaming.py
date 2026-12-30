@@ -15,7 +15,7 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from aeon.adapters._common import get
+from aeon.adapters._common import get, text_of, token_count
 
 __all__ = [
     "END",
@@ -65,7 +65,7 @@ class OpenAIAssembler:
             get(chunk, "choices") and get(get(chunk, "choices")[0], "message") is not None
         ):
             self.whole = chunk
-            return str(get(get(get(chunk, "choices")[0], "message"), "content") or "")
+            return text_of(get(get(get(chunk, "choices")[0], "message"), "content"))
         usage = get(chunk, "usage")
         if usage:
             self.usage = usage
@@ -83,11 +83,10 @@ class OpenAIAssembler:
             self._detail(plain(item))
         for position, tc in enumerate(get(delta, "tool_calls") or []):
             self._tool(tc, position)
-        text = get(delta, "content")
+        text = text_of(get(delta, "content"))
         if text:
-            self.text.append(str(text))
-            return str(text)
-        return ""
+            self.text.append(text)
+        return text
 
     def _detail(self, item: dict[str, Any]) -> None:
         index = item.get("index")
@@ -169,9 +168,7 @@ class AnthropicAssembler:
         kind = get(event, "type")
         if kind == "message" and get(event, "content") is not None:  # not streamed after all
             self.whole = event
-            return "".join(
-                str(get(b, "text", "")) for b in get(event, "content") if get(b, "type") == "text"
-            )
+            return text_of([b for b in get(event, "content") if get(b, "type") == "text"])
         if kind == "message_start":
             self._usage(get(get(event, "message"), "usage"))
         elif kind == "content_block_start":
@@ -219,8 +216,8 @@ class AnthropicAssembler:
 
     def _usage(self, usage: Any) -> None:
         for key in ("input_tokens", "output_tokens"):
-            value = get(usage, key) if usage is not None else None
-            if isinstance(value, int):
+            value = token_count(get(usage, key)) if usage is not None else None
+            if value is not None:
                 self.usage[key] = value
 
     def check(self) -> None:

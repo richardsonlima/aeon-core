@@ -71,6 +71,7 @@ _CHECKED = frozenset(
 )
 # another part of the schema may declare a property: no "extra" note next to these
 _COMBINED = frozenset({"allOf", "anyOf", "oneOf", "$ref", "patternProperties"})
+_RANGE = ("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum")
 _SAFE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
 
 
@@ -263,6 +264,8 @@ class _Checker:
                 yield Problem(path, f"longer than {_show(high)} characters")
         if _is(value, "number"):
             yield from self.range(schema, value, path)
+        elif isinstance(value, float) and any(_number(schema, k) is not None for k in _RANGE):
+            yield Problem(path, "not a finite number")  # NaN compares false with any bound
 
     def range(self, schema: Mapping[str, Any], number: int | float, path: str) -> Iterator[Problem]:
         # int and float compare exactly in Python, so no conversion is needed

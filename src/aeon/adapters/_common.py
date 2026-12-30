@@ -6,6 +6,7 @@ import copy
 import inspect
 import json
 import logging
+import math
 import types
 import typing
 from collections.abc import Callable, Mapping
@@ -48,6 +49,25 @@ def as_text(result: Any) -> str:
         return json.dumps(result, default=str)
     except (TypeError, ValueError):
         return str(result)
+
+
+def text_of(content: Any) -> str:
+    """The text of a model's ``content``: a string, or the text parts of a list, joined.
+
+    Some compatible servers answer with a list of parts where the API has a string. Parts
+    of another type (an image, a reasoning part) add nothing.
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, (list, tuple)):
+        return "".join(part if isinstance(part, str) else _part_text(part) for part in content)
+    return _part_text(content)
+
+
+def _part_text(part: Any) -> str:
+    text = get(part, "text")
+    known = get(part, "type") in (None, "text", "output_text")
+    return text if known and isinstance(text, str) else ""
 
 
 def parse_arguments(raw: Any) -> dict[str, Any]:
@@ -162,16 +182,35 @@ def description(fn: Callable[..., Any]) -> str:
     return doc.strip().splitlines()[0] if doc.strip() else ""
 
 
+_MOST_TOKENS = 10**12  # per reply: far above any real one, far below what SQLite can store
+
+
+def token_count(value: Any) -> int | None:
+    """A token count as the server sent it, or ``None`` when it cannot be one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return None
+        value = math.ceil(value)
+    return min(value, _MOST_TOKENS) if value >= 0 else None
+
+
 def total_tokens(usage: Any) -> int | None:
-    """Total tokens from an SDK usage object, across the OpenAI and Anthropic shapes."""
+    """Total tokens from an SDK usage object, across the OpenAI and Anthropic shapes.
+
+    The numbers come from the server, so a negative, non-finite or non-numeric one is
+    ignored: it must not take tokens off the budget. A total that is missing, unusable or
+    zero falls back to the sum of the parts.
+    """
     if usage is None:
         return None
-    total = get(usage, "total_tokens")
-    if isinstance(total, int):
+    total = token_count(get(usage, "total_tokens"))
+    if total:
         return total
     parts = [
-        get(usage, k)
+        token_count(get(usage, k))
         for k in ("prompt_tokens", "completion_tokens", "input_tokens", "output_tokens")
     ]
-    ints = [p for p in parts if isinstance(p, int)]
-    return sum(ints) if ints else None
+    known = [p for p in parts if p is not None]
+    return min(sum(known), _MOST_TOKENS) if known else total

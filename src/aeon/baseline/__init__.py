@@ -18,14 +18,26 @@ reads a cached level.
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 from collections import Counter, deque
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, TypeVar
 
 from aeon.axioms._types import Action, Finding, Level
+
+logger = logging.getLogger(__name__)
+_N = TypeVar("_N", int, float)
+
+
+def _spent(value: _N | None, what: str) -> _N | None:
+    """``value``, or ``None`` when it would take usage off the totals or spoil them."""
+    if value is None or value >= 0:  # NaN is not >= 0
+        return value
+    logger.warning("ignored %s=%r: usage cannot be negative or NaN", what, value)
+    return None
 
 
 @dataclass(frozen=True)
@@ -207,6 +219,7 @@ class Monitor:
     ) -> float:
         """Add one result. Returns this step's deviation score ``d_t``."""
         key = (action.tool, action.args_digest())
+        tokens, cost = _spent(tokens, "tokens"), _spent(cost, "cost")
         with self._lock:
             st = self._state(action.agent)
             obs = Observation(
@@ -234,7 +247,12 @@ class Monitor:
     def record_usage(
         self, agent: str, *, tokens: int | None = None, cost: float | None = None
     ) -> None:
-        """Account tokens or cost not tied to one tool call (for example an LLM call)."""
+        """Account tokens or cost not tied to one tool call (for example an LLM call).
+
+        A negative number or NaN is ignored, with a warning: usage only adds up. Use
+        :meth:`reset_accumulated` to start the totals again.
+        """
+        tokens, cost = _spent(tokens, "tokens"), _spent(cost, "cost")
         with self._lock:
             st = self._state(agent)
             st.cost_total += cost or 0.0
