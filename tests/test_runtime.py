@@ -323,6 +323,50 @@ def test_audit_endpoints(tmp_path: Path) -> None:
     log.close()
 
 
+def test_audit_endpoints_report_a_damaged_line(tmp_path: Path) -> None:
+    path = tmp_path / "audit.jsonl"
+    log = AuditLog(path)
+    log.emit("note", {"i": 0})
+    assert log.flush()
+    with TestClient(create_app(make_gate(audit=log), config=Config(), token=TOKEN)) as c:
+        assert c.get("/v1/audit", headers=AUTH).json()["damaged"] == 0
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write('{"seq": 1, "data"\n')
+        tail = c.get("/v1/audit?type=note", headers=AUTH).json()
+        assert (tail["count"], tail["damaged"]) == (1, 1)
+        rows = c.get("/v1/audit/export?format=jsonl", headers=AUTH).text.splitlines()
+        assert json.loads(rows[1])["type"] == "audit.damaged"
+        assert "audit.damaged" in c.get("/v1/audit/export?format=csv", headers=AUTH).text
+    log.close()
+
+
+def test_audit_endpoints_read_a_log_that_only_has_records() -> None:
+    class Records:
+        def emit(self, kind: str, data: Any) -> None: ...
+        def verify(self, expect_head: str | None = None) -> Any: ...
+        def records(self) -> Any:
+            yield {"seq": 0, "type": "note", "data": ["not a mapping"], "hash": "h"}
+
+    with TestClient(create_app(make_gate(audit=Records()), config=Config(), token=TOKEN)) as c:
+        tail = c.get("/v1/audit", headers=AUTH).json()
+        assert (tail["count"], tail["damaged"]) == (1, 0)
+        assert "note" in c.get("/v1/audit/export?format=csv", headers=AUTH).text
+
+
+def test_audit_endpoints_respect_a_log_that_filters_its_records(tmp_path: Path) -> None:
+    class Filtered(AuditLog):
+        def records(self) -> Any:
+            return (r for r in super().records() if r["data"].get("i") != 1)
+
+    log = Filtered(tmp_path / "audit.jsonl")
+    for i in range(3):
+        log.emit("note", {"i": i})
+    with TestClient(create_app(make_gate(audit=log), config=Config(), token=TOKEN)) as c:
+        rows = c.get("/v1/audit?type=note", headers=AUTH).json()["records"]
+        assert [r["data"]["i"] for r in rows] == [0, 2]
+    log.close()
+
+
 def test_audit_endpoints_without_audit_log(client: TestClient) -> None:
     assert client.get("/v1/audit", headers=AUTH).status_code == 409
     assert client.post("/v1/audit/verify", headers=AUTH).status_code == 409

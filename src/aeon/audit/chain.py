@@ -184,8 +184,16 @@ def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return obj
 
 
+def _float(text: str) -> float:
+    """Read a number; refuse digits the log does not write, which the hash would not cover."""
+    value = float(text)
+    if repr(value) != text:
+        raise ValueError("a number is not written as the log writes it")
+    return value
+
+
 _ENCODER = json.JSONEncoder(ensure_ascii=False, default=str)
-_DECODER = json.JSONDecoder(object_pairs_hook=_unique)
+_DECODER = json.JSONDecoder(object_pairs_hook=_unique, parse_float=_float)
 
 
 def storable(data: Mapping[str, Any]) -> dict[str, Any]:
@@ -266,6 +274,19 @@ def parse_jsonl(lines: Iterable[str]) -> Iterator[Entry]:
     for lineno, line in enumerate(lines, start=1):
         if line.strip():
             yield lineno, decode_record(line)
+
+
+def damaged_record(line: int, failure: ParseFailure) -> dict[str, Any]:
+    """Stand in for a line that cannot be decoded, so that a reader sees it is there.
+
+    It has no hash: an export that contains one does not verify.
+    """
+    return {"type": "audit.damaged", "line": line, "error": failure.error}
+
+
+def is_damaged(record: Mapping[str, Any]) -> bool:
+    """Whether ``record`` comes from ``damaged_record`` and not from the log."""
+    return record.get("type") == "audit.damaged" and "hash" not in record
 
 
 def _link_failure(rec: dict[str, Any], prev: str, expected_seq: int) -> tuple[Any, str] | None:
