@@ -18,7 +18,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient
 
 from aeon.audit import AuditLog
-from aeon.axioms import Action, Gate, Level
+from aeon.axioms import Action, Gate, Level, Violation
 from aeon.axioms._gate import AxiomSpec
 from aeon.cli.main import CLIError
 from aeon.config import Config
@@ -295,6 +295,42 @@ def test_sse_heartbeat_and_disconnect() -> None:
 def test_stream_route_auth(client: TestClient) -> None:
     assert client.get("/v1/decisions/stream").status_code == 401
     assert client.get("/v1/decisions/stream?token=bad").status_code == 401
+
+
+def test_a_level_set_for_a_policy_applies_to_a_rule_that_picks_its_own() -> None:
+    def rule(action: Any) -> Any:
+        return Violation("held", Level.ALERT if action.approved else Level.LIMIT)
+
+    gate = Gate([AxiomSpec("own", rule, Level.LIMIT)], mode="enforce")
+    with TestClient(create_app(gate, config=Config(), token=TOKEN)) as c:
+        assert gate.decide(Action("t", approved=True)).verdict is Level.ALERT
+        for level in ("BLOCK", "ALERT", "BLOCK"):
+            row = c.put("/v1/policies/own", json={"level": level}, headers=AUTH).json()
+            assert row["level"] == level
+            assert gate.decide(Action("t", agent=level, approved=True)).verdict.name == level
+        # a rule replaced in code is the one a later request changes
+        gate.axioms.add(AxiomSpec("own", lambda _a: Violation("new", Level.ALERT), Level.ALERT))
+        c.put("/v1/policies/own", json={"level": "BLOCK"}, headers=AUTH)
+        assert gate.decide(Action("t", agent="y")).reasons == ["new"]
+        c.put("/v1/policies/own", json={"enabled": False}, headers=AUTH)
+        assert gate.decide(Action("t", agent="x")).verdict is Level.GO
+
+
+@pytest.mark.parametrize("first", [None, "BLOCK"])
+def test_the_declared_level_gives_a_rule_its_own_levels_back(first: str | None) -> None:
+    def rule(action: Any) -> Any:  # lists ALERT, holds one tool at LIMIT
+        return Violation("held", Level.LIMIT if action.tool == "send" else None)
+
+    gate = Gate([AxiomSpec("own", rule, Level.ALERT)], mode="enforce")
+    with TestClient(create_app(gate, config=Config(), token=TOKEN)) as c:
+        if first is not None:
+            c.put("/v1/policies/own", json={"level": first}, headers=AUTH)
+            assert gate.decide(Action("read", agent="a")).verdict.name == first
+        rows = c.get("/v1/policies", headers=AUTH).json()["policies"]
+        assert rows[0]["level"] == (first or "ALERT")
+        c.put("/v1/policies/own", json={"level": "ALERT"}, headers=AUTH)
+    assert gate.decide(Action("send", agent="b")).verdict is Level.LIMIT
+    assert gate.decide(Action("read", agent="b")).verdict is Level.ALERT
 
 
 # -- audit ------------------------------------------------------------------------------

@@ -33,8 +33,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from aeon._util import csv_safe, new_id, utc_now_iso
 from aeon._version import __version__
 from aeon.audit.chain import is_damaged, storable_fields
-from aeon.axioms import Decision, Gate, Level, Mode
-from aeon.axioms._gate import AxiomSpec
+from aeon.axioms import Action, Decision, Gate, Level, Mode, Violation
+from aeon.axioms._gate import AxiomFn, AxiomSpec
 from aeon.config import Config, load_config
 from aeon.runtime._common import (
     CAMPAIGN_ID_RE,
@@ -547,7 +547,7 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
             if spec is None:
                 raise HTTPException(404, f"no policy named {name!r}")
             if new_level is not None:
-                spec = dataclasses.replace(spec, level=new_level)
+                spec = _at_level(spec, new_level)
             enabled = name in live if body.enabled is None else body.enabled
             if enabled:
                 disabled.pop(name, None)
@@ -741,6 +741,30 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
     if ui_dir is not None:
         app.mount("/ui", StaticFiles(directory=str(ui_dir), html=True), name="ui")
     return app
+
+
+@dataclasses.dataclass(frozen=True)
+class _OneLevel:
+    """A rule without the levels it picks per call, so that the level set for it applies."""
+
+    rule: AxiomFn
+    declared: Level  # what the rule had before a level was set for it
+
+    def __call__(self, action: Action) -> Any:
+        found = self.rule(action)
+        return Violation(found.reason) if isinstance(found, Violation) else found
+
+
+def _at_level(spec: AxiomSpec, level: Level) -> AxiomSpec:
+    """``spec`` with ``level`` for all it reports; its declared level gives its own back.
+
+    So writing back the level that ``GET /v1/policies`` lists changes nothing. Without
+    that, it would lower a rule that lists ALERT and picks LIMIT for some calls.
+    """
+    fn = spec.fn
+    rule, declared = (fn.rule, fn.declared) if isinstance(fn, _OneLevel) else (fn, spec.level)
+    fn = rule if level is declared else _OneLevel(rule, declared)
+    return dataclasses.replace(spec, fn=fn, level=level)
 
 
 def _publish(hub: DecisionHub, gate: Gate, decision: Decision) -> None:

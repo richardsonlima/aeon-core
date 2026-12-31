@@ -80,6 +80,20 @@ if run.status == "paused":
 
 `approval="deny"` recusa sem pausar; `approval=lambda call: ...` decide na hora. O sim vale só para aquela chamada.
 
+Quando uma execução pausa em mais de uma chamada, responda cada uma pelo id dela, depois de olhar os argumentos:
+
+```python
+answers = {call.call_id: ask(call.name, call.args) for call in run.pending}
+run = agent.continue_run(run, approve=answers)
+```
+
+- O nome da ferramenta também serve de chave, mas um sim que vale para mais de uma chamada pendente gera `ValueError` e nada roda. `approve=True` diz sim a todas. Uma chamada que o mapa não cita é recusada.
+- Uma pausa é retomada uma vez. Um segundo `continue_run`, ao mesmo tempo ou depois de um stream retomado que foi abandonado, gera `ValueError`: a ferramenta aprovada pode já ter rodado.
+- `continue_run` responde às chamadas pendentes no momento em que você o chama. Se a execução seguiu e pausou de novo, `True` ou um nome de ferramenta diz sim à chamada nova, então um servidor que pode receber a mesma resposta duas vezes deve responder por `call_id`: um id antigo recusa a chamada nova.
+- A pausa é para a chamada que o modelo fez. Se uma ferramenta toma por dentro uma ação controlada e essa ação é retida, a ferramenta já começou, então a execução não pausa: o modelo recebe um erro. Ponha o `require_approval` na ferramenta de fora.
+
+(Na `main`, ainda não no PyPI. Na 0.8.0 um sim pode valer para duas chamadas da mesma ferramenta, e uma execução pode ser retomada duas vezes.)
+
 ## Guardrails e hooks
 
 Um guardrail é uma função `(texto) -> motivo | None` que confere o texto que entra ou sai. `None` deixa passar; um motivo para a execução.
