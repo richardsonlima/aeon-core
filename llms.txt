@@ -10,6 +10,7 @@ Docs are available in English and Brazilian Portuguese (add `pt/` after the docs
 - [Quickstart (5 minutes)](https://www.richardsonlima.com.br/aeon/docs/get-started/quickstart/): init, gate an agent, shadow then enforce, verify the audit log, inject a fault
 - [Prompt for a coding agent](https://www.richardsonlima.com.br/aeon/docs/get-started/coding-agent/): a copy-paste prompt that uses only documented commands
 - [Where it runs](https://www.richardsonlima.com.br/aeon/docs/get-started/where-it-runs/): local, Docker, CI, any Python agent
+- [Upgrade from 0.8.0](https://www.richardsonlima.com.br/aeon/docs/get-started/upgrade/): what changes in behaviour in the next release (not on PyPI yet)
 
 ## Concepts
 
