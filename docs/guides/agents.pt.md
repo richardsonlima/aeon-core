@@ -116,7 +116,7 @@ if run.stop_reason in ("input_rejected", "output_rejected"):
 ```
 
 - **Guardrails de entrada** conferem toda mensagem de usuário do turno (conteúdo em texto e blocos de texto) antes da primeira chamada ao modelo. Uma recusa para a execução com `stop_reason="input_rejected"`, sem chamar modelo nenhum. As mensagens recusadas saem de `run.messages`, e o resto da conversa fica, para que uma mensagem recusada não volte como histórico, e `run.input` e a sessão guardam um marcador no lugar dele.
-- **Guardrails de saída** conferem a resposta final antes de ela ser interpretada ou aceita. Uma recusa para a execução com `stop_reason="output_rejected"`, sem nova tentativa. `run.content` e `run.text` ficam `None`, a resposta é trocada em `run.messages` e a sessão não guarda saída.
+- **Guardrails de saída** conferem a resposta final antes de ela ser interpretada ou aceita. Uma recusa para a execução com `stop_reason="output_rejected"`, sem nova tentativa. `run.content` e `run.text` ficam `None`, a resposta é trocada em `run.messages` junto com os outros campos daquela mensagem, como o raciocínio, e a sessão não guarda saída. Uma resposta enviada como lista de partes é lida como o texto das partes, em sequência. Com `output_schema`, os guardrails veem a resposta como veio e, quando ela tem escapes JSON desnecessários, uma segunda vez sem eles, então `\u0073k-` é visto como `sk-`. Aspas, barras invertidas, quebras de linha e outros caracteres de controle continuam escapados nas duas.
 - Um guardrail que levanta erro recusa o texto: uma checagem que não rodou não aprova. Qualquer retorno diferente de `None` recusa, inclusive `""` e `False`.
 - Cada recusa emite um evento `GuardrailTripped` e grava um registro `guardrail` no log de auditoria do gate, com o nome do guardrail, o motivo, o tamanho e um prefixo SHA-256 do texto. O texto em si não é gravado.
 - O texto que o modelo escreve junto de uma chamada de ferramenta não é conferido, nem os resultados das ferramentas. Guardrails não protegem contra injeção de prompt: um resultado de ferramenta ainda pode desviar o modelo, e o que o impede de agir com base nisso é o gate, que confere toda chamada de ferramenta.
@@ -251,7 +251,7 @@ asyncio.run(main())
 - Hooks e a função `approval` podem ser `async def`; os síncronos rodam numa thread de trabalho. Guardrails são síncronos.
 - Um cliente assíncrono exige `arun`: `run` levanta `RuntimeError` com ele.
 - Se você parar de ler `arun(stream=True)` no meio, feche com `contextlib.aclosing` para a execução terminar na hora.
-- Execuções concorrentes no mesmo agente, ou no mesmo gate, não se misturam: a aprovação de uma pessoa vale só para aquela chamada, e `update_user_memory` grava para o usuário da própria execução.
+- Execuções concorrentes no mesmo agente, ou no mesmo gate, não se misturam: a aprovação de uma pessoa vale só para aquela chamada, e `update_user_memory` grava para o usuário da própria execução, no `db` do agente que a executa, também quando agentes compartilham uma `ToolBox`.
 - Uma execução cancelada não é gravada, e os hooks de fim dela não rodam.
 - `Team.arun` e `Workflow.arun` funcionam do mesmo jeito. Um workflow aguarda passos de função async. Um time guarda uma única lista `member_runs`, então rode um mesmo objeto de time uma execução por vez.
 

@@ -19,6 +19,32 @@ from aeon.adapters._common import parameters_schema
 __all__ = ["OutputSchema"]
 
 _FENCE = re.compile(r"^```[a-zA-Z]*\s*(.*?)\s*```$", re.DOTALL)
+_ESCAPE = re.compile(
+    r"\\u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})"  # a surrogate pair
+    r"|\\u([0-9a-fA-F]{4})|\\(.)",
+    re.DOTALL,
+)
+
+
+def unescaped(text: str) -> str:
+    r"""``text`` without the JSON escapes that JSON does not need.
+
+    ``\u0073k-`` becomes ``sk-`` and ``\/`` becomes ``/``. What JSON must escape (quotes,
+    backslashes, control characters) stays escaped, so valid JSON stays valid and keeps
+    its value.
+    """
+
+    def plain(m: re.Match[str]) -> str:
+        high, low, code, other = m.groups()
+        if high:
+            return chr(0x10000 + ((int(high, 16) & 0x3FF) << 10) + (int(low, 16) & 0x3FF))
+        if code:
+            n = int(code, 16)
+            keep = n < 0x20 or n in (0x22, 0x5C) or 0xD800 <= n <= 0xDFFF
+            return m.group() if keep else chr(n)
+        return "/" if other == "/" else m.group()
+
+    return _ESCAPE.sub(plain, text)
 
 
 @dataclass(frozen=True)

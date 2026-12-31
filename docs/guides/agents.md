@@ -116,7 +116,7 @@ if run.stop_reason in ("input_rejected", "output_rejected"):
 ```
 
 - **Input guardrails** check every user message of the turn (string content and text blocks) before the first model call. A rejection stops the run with `stop_reason="input_rejected"`, and no model is called. The rejected messages are removed from `run.messages`, and the rest of the conversation is kept, so a rejected message is not replayed as history, and `run.input` and the session keep a placeholder in its place.
-- **Output guardrails** check the final answer before it is parsed or accepted. A rejection stops the run with `stop_reason="output_rejected"`, with no retry. `run.content` and `run.text` are `None`, the answer is replaced in `run.messages`, and the session stores no output.
+- **Output guardrails** check the final answer before it is parsed or accepted. A rejection stops the run with `stop_reason="output_rejected"`, with no retry. `run.content` and `run.text` are `None`, the answer is replaced in `run.messages` together with the other fields of that message, such as the reasoning, and the session stores no output. An answer sent as a list of parts is read as the text of its parts, joined. With `output_schema` the guardrails see the answer as sent and, when it has JSON escapes it does not need, a second time without them, so `\u0073k-` is seen as `sk-`. Quotes, backslashes, line breaks and other control characters stay escaped in both.
 - A guardrail that raises rejects the text: a check that could not run does not pass. Any return value other than `None` rejects, including `""` and `False`.
 - Each rejection emits a `GuardrailTripped` event and writes a `guardrail` record to the gate's audit log, with the guardrail's name, the reason, and the length and a SHA-256 prefix of the text. The text itself is not recorded.
 - Text the model writes next to a tool call is not checked, and tool results are not either. Guardrails are not a defence against prompt injection: a tool result can still steer the model, and what keeps it from acting on that is the gate, which checks every tool call.
@@ -251,7 +251,7 @@ asyncio.run(main())
 - Hooks and the `approval` function may be `async def`; sync ones run in a worker thread. Guardrails are sync.
 - An async client needs `arun`: `run` raises `RuntimeError` for one.
 - If you stop reading `arun(stream=True)` early, close it with `contextlib.aclosing` so the run ends at once.
-- Concurrent runs on one agent, or on one gate, keep apart: a human's approval applies to that one call only, and `update_user_memory` saves under the user of its own run.
+- Concurrent runs on one agent, or on one gate, keep apart: a human's approval applies to that one call only, and `update_user_memory` saves under the user of its own run, in the `db` of the agent that runs it, also when agents share a `ToolBox`.
 - A cancelled run is not stored, and its post-run hooks are not called.
 - `Team.arun` and `Workflow.arun` work the same way. A workflow awaits async function steps. A team keeps one `member_runs` list, so run a given team object one run at a time.
 
