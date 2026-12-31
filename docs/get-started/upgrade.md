@@ -18,9 +18,11 @@ Each match is a rule that did not do what it says (`allow_tools` refused more th
 ## Approvals and gates in the agent SDK
 
 - `continue_run(run, {"tool": True})` raises `ValueError` when more than one pending call uses that tool. Answer each one by its `call_id`, or all with `approve=True`.
-- A run can be resumed once. A second `continue_run`, or one after a resumed stream was dropped, raises `ValueError`. If your service retries requests, treat that error as "already answered".
+- A pause can be resumed once. A second `continue_run`, or one after a resumed stream was dropped, raises `ValueError`. If the run paused again in the meantime, `approve=True` or a tool name answers the new pause, so a service that retries requests should answer by `call_id`.
 - A gated action inside a tool that needs approval no longer pauses the run. Put `require_approval` on the tool the model calls.
 - `Agent(model, toolbox, gate=g)` raises `ValueError` when the `ToolBox` has another gate. Pass the gate to the `ToolBox`.
+- Agents with `enable_agentic_memory` that shared a `ToolBox` saved every memory in the `db` of the agent created last. Each now uses its own `db`. Memories already in the wrong one stay there: move them yourself if you need them.
+- An output guardrail can be called twice for one answer when you use `output_schema`: once as sent and once without needless JSON escapes. A guardrail that counts its calls sees both.
 
 ## Rules on arguments see more
 

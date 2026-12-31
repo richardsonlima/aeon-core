@@ -18,9 +18,11 @@ Cada resultado é uma regra que não fazia o que diz (`allow_tools` recusava mai
 ## Aprovações e gates no SDK de agentes
 
 - `continue_run(run, {"tool": True})` gera `ValueError` quando mais de uma chamada pendente usa essa ferramenta. Responda cada uma pelo `call_id`, ou todas com `approve=True`.
-- Uma execução pode ser retomada uma vez. Um segundo `continue_run`, ou um depois de um stream retomado que foi abandonado, gera `ValueError`. Se o seu serviço repete requisições, trate esse erro como "já respondido".
+- Uma pausa só pode ser retomada uma vez. Um segundo `continue_run`, ou um depois de um stream retomado que foi abandonado, gera `ValueError`. Se a execução pausou de novo nesse meio tempo, `approve=True` ou um nome de ferramenta responde à pausa nova, então um serviço que repete requisições deve responder por `call_id`.
 - Uma ação controlada dentro de uma ferramenta que pede aprovação não pausa mais a execução. Ponha o `require_approval` na ferramenta que o modelo chama.
 - `Agent(model, toolbox, gate=g)` gera `ValueError` quando a `ToolBox` tem outro gate. Passe o gate para a `ToolBox`.
+- Agentes com `enable_agentic_memory` que compartilhavam uma `ToolBox` gravavam toda memória no `db` do último agente criado. Agora cada um usa o seu `db`. As memórias que já estão no banco errado ficam lá: mova-as se precisar delas.
+- Um guardrail de saída pode ser chamado duas vezes para uma resposta quando você usa `output_schema`: uma com o texto como veio e outra sem os escapes JSON desnecessários. Um guardrail que conta as próprias chamadas vê as duas.
 
 ## Regras sobre argumentos enxergam mais
 
