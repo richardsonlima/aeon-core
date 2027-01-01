@@ -68,11 +68,11 @@ slow_down = rate_limit(30, 60, tools=["send_email"])  # LIMIT after 30 calls in 
 
 You can use one kind of rule more than once. Give each a name (`name="no_cloud_keys"`), because the audit log and the reports show it; without one, the second `deny_arg_pattern` is called `deny_arg_pattern_2`. Up to 0.8.0 two rules with one name are a trap: **the later one replaces the earlier one, with no notice**, so on those versions the names are needed for both to apply. To change a rule on purpose, use `gate.axioms.replace(rule)`.
 
-`deny_arg_pattern` searches every string in the arguments, also inside lists and mappings. Each string is searched on its own, so a pattern for `rm -rf` does not match a command given as `["rm", "-rf"]`: add a rule for that shape if your tool takes one. (In `main`; 0.8.0 only looks at arguments that are strings themselves.)
+`deny_arg_pattern` searches every string in the arguments, also inside lists and mappings. Each string is searched on its own, so a pattern for `rm -rf` does not match a command given as `["rm", "-rf"]`: add a rule for that shape if your tool takes one. (Since 0.9.0; 0.8.0 only looks at arguments that are strings themselves.)
 
 `rate_limit` uses wall-clock time and counts decisions, so a denied call still counts. It is unsuitable for a fast simulated agent: the campaigns leave it out on purpose.
 
-`protect_paths` (since 0.8.0) blocks any action whose arguments (strings, paths and bytes, also inside lists and mappings, keys included; in `main` at any depth, in 0.8.0 up to four levels) contain a listed file's name in any letter case, or are a path that resolves to the file through links. Names shorter than 6 characters are only matched as paths. `cat .aeon/audit.key` in a shell command matches. An action with more than 1024 strings to check is blocked. Approval does not lift it. It is syntactic: a tool that builds the path itself, or a command that spells the name another way, is not caught. `[aeon.audit] protect_key = true` adds it for the audit key.
+`protect_paths` (since 0.8.0) blocks any action whose arguments (strings, paths and bytes, also inside lists and mappings, keys included; at any depth, up to four levels in 0.8.0) contain a listed file's name in any letter case, or are a path that resolves to the file through links. Names shorter than 6 characters are only matched as paths. `cat .aeon/audit.key` in a shell command matches. An action with more than 1024 strings to check is blocked. Approval does not lift it. It is syntactic: a tool that builds the path itself, or a command that spells the name another way, is not caught. `[aeon.audit] protect_key = true` adds it for the audit key.
 
 ## Load from a file
 

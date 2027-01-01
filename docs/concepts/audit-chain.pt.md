@@ -20,9 +20,9 @@ Um log com chave (veja abaixo) grava registros da versão 2. Eles acrescentam tr
 
 `mac` é um HMAC-SHA256, com a chave de auditoria, de um rótulo fixo, do `kid` e do `hash`. Como o `hash` cobre o `prev`, o MAC de um registro também cobre todos os anteriores. Um log sem chave e sem âncora grava os mesmos registros de antes, sem `v`. Um log que já tem registros da versão 2 continua na versão 2 quando é reaberto sem a chave.
 
-Por padrão só um digest dos argumentos (`args_sha256`) e os nomes dos argumentos são gravados. Use `include_args = true` para gravar os argumentos brutos, pensando no que isso coloca em disco. Eles são copiados quando a decisão é tomada, então uma ferramenta que altera os próprios argumentos não altera o registro. (Na `main`; na 0.8.0 o log pode mostrar os valores alterados, e só o `args_sha256` denuncia.)
+Por padrão só um digest dos argumentos (`args_sha256`) e os nomes dos argumentos são gravados. Use `include_args = true` para gravar os argumentos brutos, pensando no que isso coloca em disco. Eles são copiados quando a decisão é tomada, então uma ferramenta que altera os próprios argumentos não altera o registro. (Desde a 0.9.0; na 0.8.0 o log pode mostrar os valores alterados, e só o `args_sha256` denuncia.)
 
-Um campo que não cabe em JSON (um valor sem forma de texto, um inteiro muito longo) ou com mais de 200 níveis de aninhamento é gravado como `{"unserialisable": true, "repr": "..."}`, com no máximo 2000 caracteres do texto dele, e o `data` do registro ganha `"unserialisable": true`. Os outros campos ficam como estão, então a ferramenta e o veredito estão sempre lá. (Ainda não lançado: está na `main`, não no PyPI. Na 0.8.0, uma decisão com argumentos assim pode não deixar registro.)
+Um campo que não cabe em JSON (um valor sem forma de texto, um inteiro muito longo) ou com mais de 200 níveis de aninhamento é gravado como `{"unserialisable": true, "repr": "..."}`, com no máximo 2000 caracteres do texto dele, e o `data` do registro ganha `"unserialisable": true`. Os outros campos ficam como estão, então a ferramenta e o veredito estão sempre lá. (Na 0.8.0, uma decisão com argumentos assim pode não deixar registro.)
 
 ## Cadeia de delegação
 
@@ -105,7 +105,7 @@ aeon audit verify --expect-head <hash>  # também detecta remoção no fim
 
 Logs com chave e âncoras acrescentam opções; veja [Verificando com chave](#verificando-com-chave).
 
-`aeon audit tail`, `chain` e `export` não verificam a cadeia. Quando uma linha do log não pode ser lida, eles imprimem um aviso, e `tail` e `export` trazem no lugar dela uma entrada do tipo `audit.damaged` com o número da linha e o erro, então o export de um log danificado também não verifica. O runtime faz o mesmo no export dele e conta essas linhas no campo `damaged` de `/v1/audit`. (Na `main`; a 0.8.0 deixa a linha de fora sem aviso.)
+`aeon audit tail`, `chain` e `export` não verificam a cadeia. Quando uma linha do log não pode ser lida, eles imprimem um aviso, e `tail` e `export` trazem no lugar dela uma entrada do tipo `audit.damaged` com o número da linha e o erro, então o export de um log danificado também não verifica. O runtime faz o mesmo no export dele e conta essas linhas no campo `damaged` de `/v1/audit`. (Desde a 0.9.0; a 0.8.0 deixa a linha de fora sem aviso.)
 
 A verificação recalcula todos os hashes e confere `seq` e `prev`. Ela para no primeiro elo quebrado e informa a linha e o número de sequência. Na execução versionada verificou cerca de 159 mil registros por segundo (47.921 registros) (uma máquina, veja [Benchmarks](../evidence/benchmarks.md)).
 
@@ -167,8 +167,8 @@ O verificador da 0.7 continua lendo logs da versão 2 (ele ignora os campos novo
 | Alteração | Detectada |
 |---|---|
 | um registro editado | sim, hash não confere |
-| uma chave repetida ou um campo desconhecido acrescentado a um registro | sim na `main`; não na 0.8.0 |
-| um número decimal reescrito com outros dígitos para o mesmo valor | sim na `main`; não na 0.8.0 |
+| uma chave repetida ou um campo desconhecido acrescentado a um registro | sim, desde a 0.9.0 |
+| um número decimal reescrito com outros dígitos para o mesmo valor | sim, desde a 0.9.0 |
 | um `kid` e um `mac` bem formados acrescentados ou trocados | com a chave; sem ela, o `verify` avisa que os MACs não foram conferidos |
 | um registro removido do meio | sim, lacuna na sequência |
 | registros reordenados | sim |
@@ -195,8 +195,8 @@ JSONL (padrão, `.aeon/audit.jsonl`), SQLite (`sqlite:.aeon/audit.db` ou um cami
 
 ### Postgres
 
-!!! note "Ainda não lançado"
-    Está na `main`, não no PyPI.
+!!! note "Novo na 0.9.0"
+    Não existe nas versões anteriores.
 
 ```bash
 pip install "aeon-core[postgres]"

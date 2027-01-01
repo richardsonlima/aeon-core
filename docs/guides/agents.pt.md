@@ -92,7 +92,7 @@ run = agent.continue_run(run, approve=answers)
 - `continue_run` responde às chamadas pendentes no momento em que você o chama. Se a execução seguiu e pausou de novo, `True` ou um nome de ferramenta diz sim à chamada nova, então um servidor que pode receber a mesma resposta duas vezes deve responder por `call_id`: um id antigo recusa a chamada nova.
 - A pausa é para a chamada que o modelo fez. Se uma ferramenta toma por dentro uma ação controlada e essa ação é retida, a ferramenta já começou, então a execução não pausa: o modelo recebe um erro. Ponha o `require_approval` na ferramenta de fora.
 
-(Na `main`, ainda não no PyPI. Na 0.8.0 um sim pode valer para duas chamadas da mesma ferramenta, e uma execução pode ser retomada duas vezes.)
+(Na 0.8.0 um sim pode valer para duas chamadas da mesma ferramenta, e uma execução pode ser retomada duas vezes.)
 
 ## Guardrails e hooks
 
@@ -275,8 +275,8 @@ Um membro do time é uma ferramenta do coordenador (`delegate_to_bull`), então 
 
 ## Começar um projeto
 
-!!! note "Ainda não lançado"
-    `aeon agent create` está na `main` e ainda não está no PyPI.
+!!! note "Novo na 0.9.0"
+    Não existe nas versões anteriores.
 
 ```bash
 aeon agent create my-agent

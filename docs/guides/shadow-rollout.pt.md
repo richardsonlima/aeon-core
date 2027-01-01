@@ -28,7 +28,7 @@ Perguntas a responder com tráfego real:
 
 ## Decida com o relatório de shadow
 
-Ainda não lançado: está na `main`, fora do PyPI. O [relatório de shadow](reports.md) responde às duas primeiras perguntas numa página: o que o modo enforce teria parado, por axioma, agente, ferramenta e fronteira, com cada decisão parada listada.
+Novo na 0.9.0. O [relatório de shadow](reports.md) responde às duas primeiras perguntas numa página: o que o modo enforce teria parado, por axioma, agente, ferramenta e fronteira, com cada decisão parada listada.
 
 ```bash
 aeon audit shadow-report -o shadow.md                 # leia junto com o dono do agente

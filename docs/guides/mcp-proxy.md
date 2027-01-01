@@ -1,7 +1,7 @@
 # Put the gate in front of an MCP server (proxy)
 
-!!! warning "Unreleased"
-    Unreleased: in `main`, not on PyPI yet.
+!!! note "New in 0.9.0"
+    Not available in earlier releases.
 
 `aeon mcp proxy` sits between an MCP client (an IDE, a desktop assistant, an agent) and one MCP server. The client starts the proxy instead of the server; the proxy starts the server, lists its tools through [`GatedMcp`](mcp-client.md) and serves them under their own names. Every `tools/call` is decided by the gate before it reaches the server. Nothing changes in the agent or the server.
 

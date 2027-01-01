@@ -29,8 +29,8 @@ Do git: `pip install "aeon-core @ git+https://github.com/richardsonlima/aeon-cor
 | `openai` | `openai` | só se você usa o SDK da OpenAI; o adaptador não o importa |
 | `anthropic` | `anthropic` | idem, para o SDK da Anthropic |
 | `langgraph` | `langgraph`, `langchain-core` | idem, para o LangGraph |
-| `mcp` | `mcp` | `aeon mcp proxy`, `list`, `diff` e `approve` (ainda não lançado: está na `main`, não no PyPI) |
-| `postgres` | `psycopg` | o log de auditoria em Postgres (ainda não lançado: está na `main`, não no PyPI) |
+| `mcp` | `mcp` | `aeon mcp proxy`, `list`, `diff` e `approve` (novo na 0.9.0) |
+| `postgres` | `psycopg` | o log de auditoria em Postgres (novo na 0.9.0) |
 | `all` | todos os anteriores | |
 
 Exemplo com `runtime`: `pip install ".[runtime]"`.

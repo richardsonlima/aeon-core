@@ -1,7 +1,7 @@
 # Proteger as ferramentas de um servidor MCP
 
-!!! warning "Ainda não lançado"
-    Ainda não lançado: está na `main`, não no PyPI.
+!!! note "Novo na 0.9.0"
+    Não existe nas versões anteriores.
 
 `aeon.mcp.GatedMcp` coloca o gate na frente das ferramentas de um servidor MCP de terceiros e fixa (pin) o que cada ferramenta diz sobre si mesma (nome, descrição, anotações e schemas). Usa só a biblioteca padrão: não importa o pacote `mcp`, então funciona com qualquer sessão de cliente que tenha duas corrotinas, `list_tools()` e `call_tool(name, arguments)`. O `mcp.Client` da v2 (campos em snake_case) e o `ClientSession` da v1 (campos em camelCase) servem.
 

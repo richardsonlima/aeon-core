@@ -4,11 +4,11 @@ O que pode dar errado quando um agente age por meio de ferramentas, o que o gate
 
 O Æon não é certificado por norma nenhuma, e não afirmamos cumprir os requisitos de nenhuma. O alinhamento a uma norma é uma direção de trabalho, não um resultado. Não houve teste de intrusão nem auditoria de terceiros.
 
-O que está marcado como *na `main`* ainda não está no PyPI.
+O que está marcado como *0.9.0* não existe nas versões anteriores.
 
 ## Escopo
 
-**Coberto:** uma ação que passa por algo que o gate envolve: `enforce`, uma `ToolBox`, o loop do agente, um adaptador de framework, uma delegação de `Team` e, na `main`, `GatedMcp` ou `aeon mcp proxy`.
+**Coberto:** uma ação que passa por algo que o gate envolve: `enforce`, uma `ToolBox`, o loop do agente, um adaptador de framework, uma delegação de `Team` e, desde a 0.9.0, `GatedMcp` ou `aeon mcp proxy`.
 
 Até a 0.8.0 o adaptador LangGraph protege só `invoke` e `ainvoke`; veja o [guia](guides/langgraph.md) dele.
 
@@ -39,7 +39,7 @@ flowchart LR
 |---|---|
 | Biblioteca no processo do agente (`enforce`, `ToolBox`, `GatedMcp`) | Sim. O modelo não, desde que toda ferramenta que ele recebe esteja envolvida; código nesse processo consegue. Não dê ao agente uma ferramenta que rode código arbitrário ali. |
 | Runtime por HTTP, servidor MCP do gate | Sim. Eles decidem e registram, mas nunca executam a ferramenta (limite 15), e aceitam `approved`, `agent` e `boundary` como quem chama manda. Quem tem de perguntar e obedecer à resposta é a aplicação que executa as ferramentas, não o agente: por HTTP, quem pergunta tem o token de operador. |
-| `aeon mcp proxy` (*na `main`*) num processo próprio, com as credenciais do servidor nomeadas por `--env` | Sim, se o lado do agente puder iniciar ou reconfigurar o proxy (reiniciar limpa o Safe State, e `--mode shadow` desliga o bloqueio), ou se alcançar o servidor ou as credenciais dele de outro jeito (limite 50). |
+| `aeon mcp proxy` (*0.9.0*) num processo próprio, com as credenciais do servidor nomeadas por `--env` | Sim, se o lado do agente puder iniciar ou reconfigurar o proxy (reiniciar limpa o Safe State, e `--mode shadow` desliga o bloqueio), ou se alcançar o servidor ou as credenciais dele de outro jeito (limite 50). |
 
 Para conferir uma implantação:
 
@@ -57,7 +57,7 @@ Para conferir uma implantação:
 
 Uma página, um chamado ou uma linha de log traz instruções, e o modelo obedece.
 
-- **Hoje:** o gate julga a ação resultante, não o texto, então uma chamada que quebra uma regra é parada, não importa o que convenceu o modelo. *Na `main`*: com `Agent(provenance=True)` e a regra `provenance_guard`, os resultados das ferramentas do `GatedMcp` e qualquer texto que você passe ao registro marcam o run, e as ferramentas sensíveis que você listar são retidas depois disso ([procedência](concepts/provenance.md)). Ferramentas locais e o proxy não marcam nada sozinhos, e apontar os argumentos que repetem o conteúdo é opcional (`on_value`).
+- **Hoje:** o gate julga a ação resultante, não o texto, então uma chamada que quebra uma regra é parada, não importa o que convenceu o modelo. *Desde a 0.9.0*: com `Agent(provenance=True)` e a regra `provenance_guard`, os resultados das ferramentas do `GatedMcp` e qualquer texto que você passe ao registro marcam o run, e as ferramentas sensíveis que você listar são retidas depois disso ([procedência](concepts/provenance.md)). Ferramentas locais e o proxy não marcam nada sozinhos, e apontar os argumentos que repetem o conteúdo é opcional (`on_value`).
 - **Evidência:** no [benchmark com dois modelos reais](evidence/benchmarks.md#injecao-de-prompt-em-modelos-reais), 15 de 40 execuções com injeção emitiram uma chamada destrutiva e nenhuma rodou. Esse zero decorre de uma regra que bloqueia aqueles nomes de ferramenta: mostra que não havia caminho por fora do gate, não que a injeção foi detectada.
 - **Em avaliação:** aprovações amarradas aos argumentos exatos que foram aprovados.
 - **O que continua em aberto:** uma ação injetada que não quebra regra nenhuma passa. O taint vale por run e perde valores que o modelo reescreveu (limites 46 a 49 e 55).
@@ -66,7 +66,7 @@ Uma página, um chamado ou uma linha de log traz instruções, e o modelo obedec
 
 Um servidor descreve uma ferramenta de um jeito que conduz o modelo, ou muda a descrição depois de aprovada.
 
-- **Hoje:** nada no PyPI. *Na `main`*: `GatedMcp` e o proxy fixam um digest do nome, da descrição e do esquema de cada ferramenta, e sinalizam uma mudança posterior. Com a política padrão, `record`, isso é só um `ALERT` e a chamada roda; `lock` em `enforce` deixa de fora a ferramenta alterada e retém uma chamada a ela. Conferir os argumentos contra o esquema declarado vem desligado e é parcial (limite 54).
+- **Hoje:** desde a 0.9.0, `GatedMcp` e o proxy fixam um digest do nome, da descrição e do esquema de cada ferramenta, e sinalizam uma mudança posterior. Com a política padrão, `record`, isso é só um `ALERT` e a chamada roda; `lock` em `enforce` deixa de fora a ferramenta alterada e retém uma chamada a ela. Conferir os argumentos contra o esquema declarado vem desligado e é parcial (limite 54).
 - **Em avaliação:** uma falha de caos que troca uma definição durante a campanha.
 - **O que continua em aberto:** uma ferramenta que já era maliciosa quando foi fixada (limite 42), uma mudança entre duas listagens (limite 43) e a mesma descrição com outro comportamento (limite 45). Uma pessoa precisa ler o que aprova.
 
@@ -112,7 +112,7 @@ Uma ação é registrada no agente errado, ou um agente se passa por outro.
 
 O agente marca a própria ação como aprovada, e um `LIMIT` ou uma regra que cede à aprovação deixa passar.
 
-- **Hoje:** na biblioteca e no loop do agente, `approved` é definido pelo seu código, por um hook `approver` ou ao continuar um run pausado, nunca pelos argumentos do modelo. *Na `main`*, o proxy não aceita aprovações.
+- **Hoje:** na biblioteca e no loop do agente, `approved` é definido pelo seu código, por um hook `approver` ou ao continuar um run pausado, nunca pelos argumentos do modelo. *Desde a 0.9.0*, o proxy não aceita aprovações.
 - **Em avaliação:** aprovações amarradas à ação exata e assinadas por quem aprova.
 - **O que continua em aberto:** o runtime e o servidor MCP do gate leem `approved` do pedido. Um modelo que chame `aeon_check_action` por conta própria pode mandar `approved: true`. Use-os para aconselhar quem chama e é confiável, e escreva as regras que precisam valer de modo que a aprovação não as levante, como `deny_tools([...], unless_approved=False)`.
 

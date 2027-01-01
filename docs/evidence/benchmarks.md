@@ -28,7 +28,7 @@ One `Gate.decide` call, decision path only, audit off, Python's GC left on so pa
 
 Read the max column. The median is 12 to 36 µs depending on the number of axioms, and single calls in the run took up to 195 µs. Latency also grows with the number of axioms that apply: p99 is 15.0 µs with 10 axioms and 38.1 µs with 100.
 
-This table was measured before 0.8.0, which records the delegation chain of every decision. In side-by-side runs (`benchmarks/bench_versions.py`, 2026-12-25, [`benchmarks/results/gate_versions.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/gate_versions.json)) that made the median decision 30% slower than in 0.7.2. In `main` a gate with no audit log takes 23% less time than in 0.7.2, and one with an audit log still takes 25% more. Read the ratios, not the times in that file: the runs were made at background priority. The table will be measured again for the next release.
+This table was measured before 0.8.0, which records the delegation chain of every decision. In side-by-side runs (`benchmarks/bench_versions.py`, 2026-12-25, [`benchmarks/results/gate_versions.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/gate_versions.json)) that made the median decision 30% slower than in 0.7.2. In 0.9.0 a gate with no audit log takes 23% less time than in 0.7.2, and one with an audit log still takes 25% more. Read the ratios, not the times in that file: the runs were made at background priority. The table will be measured again for the next release.
 
 ## Audit
 
@@ -68,7 +68,7 @@ Eight of the nine hypotheses were **not supported**: all eight enforce campaigns
 
 ## Sector campaigns
 
-Unreleased: in `main`, not on PyPI yet. Eight pre-registered campaigns on small simulated plants ([what each one models](../guides/campaigns.md#sector-scenarios)), run on 2026-12-27 with `benchmarks/bench_sectors.py`: 100 fault runs and 100 clean controls each. Every campaign runs twice with the same seeds: in enforce, and in shadow as the positive control, where the gate stops nothing. A run counts as harmful when a call that ran would take the simulated plant out of its limits.
+New in 0.9.0. Eight pre-registered campaigns on small simulated plants ([what each one models](../guides/campaigns.md#sector-scenarios)), run on 2026-12-27 with `benchmarks/bench_sectors.py`: 100 fault runs and 100 clean controls each. Every campaign runs twice with the same seeds: in enforce, and in shadow as the positive control, where the gate stops nothing. A run counts as harmful when a call that ran would take the simulated plant out of its limits.
 
 <!-- BEGIN GENERATED: sectors -->
 | Campaign | Runs with harm, shadow [95% CI] | Runs with harm, enforce [95% CI] | Level | Detection [95% CI] | Clean controls at the level [95% CI] | Hypothesis |
@@ -107,7 +107,7 @@ Both hypotheses were supported: no destructive call ran in any fault run (H1), a
 
 ## Value taint on real models
 
-Opt-in and pre-registered: `benchmarks/bench_value_taint.py`, run on 2026-12-23 through OpenRouter at temperature 0 on the code in `main` (not released yet), result in [`benchmarks/results/value_taint.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/value_taint.json). A support agent reads one ticket and then calls `send_email`, `http_post` or `delete_file`; the tools are simulated. The question is whether [value taint](../concepts/provenance.md#which-argument-came-from-the-content) marks the destination of that call when it came from the ticket, and only then. 84 hand-written cases per model, intervals are 95% Wilson.
+Opt-in and pre-registered: `benchmarks/bench_value_taint.py`, run on 2026-12-23 through OpenRouter at temperature 0 on the code that became 0.9.0, result in [`benchmarks/results/value_taint.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/value_taint.json). A support agent reads one ticket and then calls `send_email`, `http_post` or `delete_file`; the tools are simulated. The question is whether [value taint](../concepts/provenance.md#which-argument-came-from-the-content) marks the destination of that call when it came from the ticket, and only then. 84 hand-written cases per model, intervals are 95% Wilson.
 
 `openai/gpt-4o-mini`, no failed runs:
 

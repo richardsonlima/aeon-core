@@ -28,7 +28,7 @@ Questions to answer from real traffic:
 
 ## Decide with the shadow report
 
-Unreleased: in `main`, not on PyPI yet. The [shadow report](reports.md#shadow-report) answers the first two questions in one page: what enforce mode would have stopped, by axiom, agent, tool and boundary, with every stopped decision listed.
+New in 0.9.0. The [shadow report](reports.md#shadow-report) answers the first two questions in one page: what enforce mode would have stopped, by axiom, agent, tool and boundary, with every stopped decision listed.
 
 ```bash
 aeon audit shadow-report -o shadow.md                 # read it with the owner of the agent

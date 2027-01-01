@@ -1,7 +1,7 @@
 # Procedência
 
-!!! warning "Ainda não lançado"
-    Ainda não lançado: está na `main`, não no PyPI.
+!!! note "Novo na 0.9.0"
+    Não existe nas versões anteriores.
 
 O gate não controla o que o modelo lê. Uma ferramenta de um servidor MCP de terceiros pode devolver um texto que manda o modelo fazer algo que o usuário nunca pediu. A procedência deixa isso visível para o gate: depois que conteúdo não confiável entrou num run, toda ação seguinte desse run é decidida sabendo disso.
 

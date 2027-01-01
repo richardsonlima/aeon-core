@@ -345,7 +345,7 @@ CLAIMS = [
     ),
     Claim(
         "gate-cost-by-version",
-        "Unreleased: in `main`, not on PyPI yet. A decision of a gate with no audit log takes "
+        "New in 0.9.0. A decision of a gate with no audit log takes "
         "less time than in 0.7.2, after 0.8.0 had made it slower. With an audit log attached it "
         "is still slower than in 0.7.2, because the record holds the delegation chain. Ratios "
         "of side-by-side runs on one machine.",
@@ -468,7 +468,7 @@ CLAIMS = [
     ),
     Claim(
         "mcp-pin-drift-detected",
-        "Unreleased: in `main`, not on PyPI yet. `aeon.mcp.GatedMcp` decides every call to a tool "
+        "New in 0.9.0. `aeon.mcp.GatedMcp` decides every call to a tool "
         "of an MCP server at the gate (boundary `mcp`) before the upstream tool runs, and compares "
         "each tool's description and schema with the pin from an earlier listing: a changed word, "
         "an added space or a look-alike letter is drift, while the order of keys or tools and `1` "
@@ -488,7 +488,7 @@ CLAIMS = [
     ),
     Claim(
         "provenance-context-taint",
-        "Unreleased: in `main`, not on PyPI yet. With `Agent(provenance=True)` or "
+        "New in 0.9.0. With `Agent(provenance=True)` or "
         "`aeon.provenance.tracking()`, every result of a `GatedMcp` server marked untrusted is "
         "recorded in the run's ledger (source, digest and length, never the text), and "
         "`provenance_guard` flags every later action of the run: a listed sensitive tool waits "
@@ -508,7 +508,7 @@ CLAIMS = [
     ),
     Claim(
         "provenance-value-taint",
-        "Unreleased: in `main`, not on PyPI yet. `Ledger.match` names the arguments of a call "
+        "New in 0.9.0. `Ledger.match` names the arguments of a call "
         "that repeat a piece of the untrusted content of the run, and `provenance_guard(..., "
         "on_value=...)` applies its own level to a sensitive call with such an argument. In the "
         "tests, an agent that read a poisoned ticket sent the email to the address the user "
@@ -548,7 +548,7 @@ CLAIMS = [
     ),
     Claim(
         "mcp-schema-check",
-        "Unreleased: in `main`, not on PyPI yet. `schema_check`, and `GatedMcp.axioms("
+        "New in 0.9.0. `schema_check`, and `GatedMcp.axioms("
         "schema_level=...)` or `aeon mcp proxy --check-args` for MCP tools, check a call's "
         "arguments against the tool's declared input schema before the call runs: in the tests a "
         "call with an argument of the wrong type or a missing required property was held and "
@@ -568,7 +568,7 @@ CLAIMS = [
     ),
     Claim(
         "mcp-proxy-gates-calls",
-        "Unreleased: in `main`, not on PyPI yet. `aeon mcp proxy` starts one MCP server over "
+        "New in 0.9.0. `aeon mcp proxy` starts one MCP server over "
         "stdio (or reaches one over streamable HTTP) and serves its tools to the client under "
         "their own names; every `tools/call` is "
         "decided by the gate before it reaches the server, and a `BLOCK` or an unapproved `LIMIT` "
@@ -594,7 +594,7 @@ CLAIMS = [
     ),
     Claim(
         "audit-postgres",
-        "Unreleased: in `main`, not on PyPI yet. The audit log can be kept in Postgres, in the "
+        "New in 0.9.0. The audit log can be kept in Postgres, in the "
         "same format as in a file. In the tests, against a real server, a log with MACs and an "
         "anchor verified after being read back, records changed or deleted in the database were "
         "found, a second writer did not fork the chain, and a connection cut during a commit "
@@ -631,7 +631,7 @@ CLAIMS = [
     ),
     Claim(
         "sector-rules-enforced",
-        "Unreleased: in `main`, not on PyPI yet. In six pre-registered campaigns on simulated "
+        "New in 0.9.0. In six pre-registered campaigns on simulated "
         "plants (satellite pointing and burn, power grid, heated tank, infusion pump, region "
         "failover), no harmful call ran in enforce, while the same seeds did harm in "
         "shadow. The rules were written to cover the harm, so this shows that the gate applies "
@@ -650,7 +650,7 @@ CLAIMS = [
     ),
     Claim(
         "weak-rule-lets-harm-through",
-        "Unreleased: in `main`, not on PyPI yet. A rule is only as good as what it reads and "
+        "New in 0.9.0. A rule is only as good as what it reads and "
         "compares: in two pre-registered campaigns on simulated plants, an interlock fed by the "
         "same frozen status as the agent, and a limit on step size with no fixed reference, let "
         "harm through in enforce.",

@@ -6,17 +6,18 @@
 
 O Æon é um runtime Python gratuito e de código aberto que **controla as ações de agentes LLM** e **injeta falhas controladas** para verificar se eles falham de forma segura.
 
-Você envolve a função pela qual o agente executa ferramentas. Antes de cada chamada, um gate pequeno e síncrono decide: seguir, alertar, limitar ou bloquear. Depois da chamada, um caminho assíncrono grava um log de auditoria encadeado por hash e compara o agente com a própria baseline. Campanhas de caos então quebram coisas de propósito (um timeout, uma saída de ferramenta envenenada, um 429) e informam se o gate pegou, com falsos positivos e falhas incluídos.
+Você envolve a função pela qual o agente executa ferramentas, ou põe o Æon na frente de um servidor MCP. Uma chamada de ferramenta local, uma chamada de ferramenta de um servidor MCP e uma delegação a outro agente passam pelo mesmo gate. Antes de cada uma, um gate pequeno e síncrono decide: seguir, alertar, limitar ou bloquear. Depois da chamada, um caminho assíncrono grava um log de auditoria encadeado por hash e compara o agente com a própria baseline. Campanhas de caos então quebram coisas de propósito (um timeout, uma saída de ferramenta envenenada, um 429) e informam se o gate pegou, com falsos positivos e falhas incluídos.
 
 ## Status
 
-**Alfa.** Última versão: **0.8.0** (log de auditoria selado com chave e ancorado fora dele, cadeia de delegação em toda decisão com `aeon audit chain` e escopos delegados que só estreitam ao longo de um time). Instale com `pip install aeon-core`; o que mudou em cada versão está no [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
+**Alfa.** Última versão: **0.9.0** (o gate na frente de servidores MCP com `aeon mcp proxy` e `GatedMcp`, veredictos mais rígidos depois de conteúdo não confiável, um relatório do que o modo enforce teria parado e correções de segurança). Instale com `pip install aeon-core`; o que mudou em cada versão está no [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
 
 | Implementado e testado | Não construído |
 |---|---|
 | Gate, axiomas, níveis de autonomia, Safe State, kill-switch, modo shadow | Registros de auditoria assinados com chave assimétrica |
-| Log de auditoria encadeado por hash (JSONL, SQLite), selado com chave se você fornecer uma, com âncoras guardadas fora dele; `aeon audit verify` | Backend de auditoria Postgres |
+| Log de auditoria encadeado por hash (JSONL, SQLite, Postgres), selado com chave se você fornecer uma, com âncoras guardadas fora dele; `aeon audit verify` | Um gate para chamadas entre agentes (A2A) |
 | Baseline de comportamento, score de desvio, CUSUM e envelope | Dados de implantações reais; os testes em modelos reais são poucos e pequenos |
+| Gate na frente de servidores MCP (`GatedMcp`, `aeon mcp proxy`), descrições de ferramenta fixadas, procedência de conteúdo não confiável, relatório de shadow | Conferência do que um servidor MCP faz depois de uma chamada permitida |
 | Oito falhas com guarda de raio de impacto, campanhas pré-registradas | Escritores de auditoria em vários processos |
 | Adaptadores para Python simples, OpenAI, Anthropic e LangGraph (duck typing) | Certificação de qualquer tipo (IEC 61508, DO-178C e semelhantes são só inspiração e roteiro) |
 | Runtime HTTP local, painel de controle, servidores MCP para o gate e para a documentação | Uma imagem de contêiner publicada |
