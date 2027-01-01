@@ -1031,12 +1031,28 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-class _Warnings(logging.Handler):
-    """Print the warnings of the package on stderr, as the command prints its errors."""
+class _Warnings(logging.StreamHandler):  # type: ignore[type-arg]  # no [] before 3.11
+    """Print the warnings of the package on stderr, as the command prints its errors.
+
+    An error while printing stays in the handler: a closed stderr must not end a decision.
+    """
 
     def emit(self, record: logging.LogRecord) -> None:
+        if not logging.getLogger().handlers:  # else a script of ``aeon run`` shows them itself
+            super().emit(record)
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - logging's name
+        """Nowhere is left to report it."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        text = record.getMessage()
+        if record.exc_info and record.exc_info[1] is not None:
+            text += f" ({type(record.exc_info[1]).__name__}: {record.exc_info[1]})"
         label = "warning" if record.levelno < logging.ERROR else "error"
-        print(f"aeon: {label}: {show_text(record.getMessage())}", file=sys.stderr)
+        line = f"aeon: {label}: {show_text(text)}"
+        if record.exc_info and os.environ.get("AEON_DEBUG"):
+            line += "\n" + logging.Formatter().formatException(record.exc_info)
+        return line
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1054,7 +1070,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         # a log can hold text the terminal cannot encode; show it escaped instead of failing
         sys.stdout.reconfigure(errors="backslashreplace")
-    warnings = _Warnings(logging.WARNING)
+    warnings = _Warnings()
+    warnings.setLevel(logging.WARNING)
     logging.getLogger("aeon").addHandler(warnings)
     try:
         return int(args.func(args))

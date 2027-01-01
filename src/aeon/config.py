@@ -20,7 +20,7 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover - exercised on 3.10 only
     import tomli as tomllib
 
-from aeon.axioms._gate import AxiomRegistry, AxiomSpec, Gate, capture
+from aeon.axioms._gate import AxiomRegistry, AxiomSpec, Gate, _same_rule, capture
 from aeon.axioms._types import Mode
 
 DEFAULT_AUDIT = ".aeon/audit.jsonl"
@@ -269,8 +269,8 @@ def _warn_about_ignored(path: Path, values: Iterable[Any], loaded: Iterable[Axio
             held.extend(value)
         elif isinstance(value, dict):
             held.extend(value.values())
-    fns = {id(s.fn) for s in loaded}
-    ignored = [v.name for v in held if isinstance(v, AxiomSpec) and id(v.fn) not in fns]
+    rules = [v for v in held if isinstance(v, AxiomSpec)]
+    ignored = [r.name for r in rules if not any(_same_rule(s, r) for s in loaded)]
     if ignored:
         logger.warning(
             "%s: rules inside a list, tuple, set or dict are not loaded, give each its own "

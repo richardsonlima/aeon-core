@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -79,6 +81,7 @@ DENY = "from aeon.axioms.builtin import deny_tools\n"
         ('rules = {"x": deny_tools(["a"])}\nother = deny_tools(["b"])\n', 1, "not loaded"),
         ('deny_tools(["a"])\n', 0, "no rules found"),
         ('one = deny_tools(["a"])\neach = [one]\n', 1, None),
+        ('one = deny_tools(["a"])\neach = [deny_tools(["a"])]\n', 1, None),
     ],
 )
 def test_rules_of_a_file_that_are_not_loaded_are_reported(
@@ -97,13 +100,48 @@ def test_rules_of_a_file_that_are_not_loaded_are_reported(
     assert says is None or says in messages[0]
 
 
-def test_the_command_line_shows_the_warning(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def _command(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """A real command: inside pytest the root logger has handlers, and the command defers to it."""
+    command = [sys.executable, "-m", "aeon.cli.main", *args]
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=60)
+
+
+def test_the_command_line_shows_the_warning(tmp_path: Path) -> None:
+    (tmp_path / "rules.py").write_text(DENY + 'rules = [deny_tools(["a"])]\n', "utf-8")
+    done = _command(tmp_path, "axioms", "list", "rules.py", "--json")
+    assert done.stderr.count("aeon: warning: ") == 1 and "not loaded" in done.stderr
+    assert done.stdout == "[]\n"
+
+
+def test_the_command_line_leaves_no_handler_behind() -> None:
+    before = list(logging.getLogger("aeon").handlers)
+    assert main(["axioms", "list", "--json"]) in (0, 1)
+    assert logging.getLogger("aeon").handlers == before
+
+
+SCRIPT = """
+import logging, sys
+{setup}
+try:
+    raise ValueError("inner")
+except ValueError:
+    logging.getLogger("aeon.x").exception("boom")
+print("the script went on")
+"""
+
+
+@pytest.mark.parametrize(
+    ("setup", "shows"),
+    [
+        ("", ["aeon: error: boom (ValueError: inner)"]),
+        ("logging.basicConfig(format='mine %(message)s')", ["mine boom"]),
+        ("sys.stderr.close()", []),
+    ],
+)
+def test_a_warning_never_stops_the_program_it_is_about(
+    tmp_path: Path, setup: str, shows: list[str]
 ) -> None:
-    path = tmp_path / "rules.py"
-    path.write_text(DENY + 'rules = [deny_tools(["a"])]\n', "utf-8")
-    for _ in range(2):  # the handler does not stay behind
-        main(["axioms", "list", str(path), "--json"])
-        out = capsys.readouterr()
-        assert out.err.count("aeon: warning: ") == 1 and "not loaded" in out.err
-        assert "warning" not in out.out
+    (tmp_path / "script.py").write_text(SCRIPT.format(setup=setup), "utf-8")
+    done = _command(tmp_path, "run", "script.py")
+    assert "the script went on" in done.stdout, done.stderr
+    assert [line for line in done.stderr.splitlines() if "boom" in line] == shows
