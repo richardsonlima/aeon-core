@@ -50,6 +50,13 @@ O formato do log não mudou. A nova versão continua um log da 0.8.0, e a 0.8.0 
 - Uma função comum com um parâmetro chamado `self` ou `cls` agora o mostra às regras. Só o receptor de um método fica oculto.
 - Um objeto com `__call__` assíncrono é aguardado dentro da decisão, então os erros e as ações aninhadas dele são registrados.
 
+## Orçamentos e campanhas são conferidos antes de rodar
+
+- `Budget` levanta `ValueError` para NaN, para um valor que não é número e para `window` ou `repeat_lookback` que não seja inteiro. Infinito continua desligando um limiar.
+- Uma campanha ou falha com um valor do tipo errado levanta `ValueError`. `safe_state = "no"` contava como verdadeiro: escreva `false`.
+- Por HTTP e em `aeon_run_campaign`, uma campanha cujos atrasos injetados possam somar mais de 600 segundos é recusada. `aeon chaos run` não tem esse limite.
+- `POST /v1/actions/result` recusa latência ou custo infinitos e mais de 10^12 tokens.
+
 ## Depois de atualizar
 
 ```bash

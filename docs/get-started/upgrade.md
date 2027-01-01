@@ -50,6 +50,13 @@ The format of the log did not change. The new release continues a log from 0.8.0
 - A plain function with a parameter named `self` or `cls` now shows it to the rules. Only the receiver of a method is hidden.
 - An object with an async `__call__` is awaited inside the decision, so its errors and its nested actions are recorded.
 
+## Budgets and campaigns are checked before they run
+
+- `Budget` raises `ValueError` for NaN, for a value that is not a number, and for a `window` or `repeat_lookback` that is not an integer. Infinity still turns a threshold off.
+- A campaign or a fault with a value of the wrong type raises `ValueError`. `safe_state = "no"` used to count as true: write `false`.
+- Over HTTP and in `aeon_run_campaign`, a campaign whose injected delays could add up to more than 600 seconds is refused. `aeon chaos run` has no such limit.
+- `POST /v1/actions/result` refuses an infinite latency or cost, and more than 10^12 tokens.
+
 ## After the upgrade
 
 ```bash

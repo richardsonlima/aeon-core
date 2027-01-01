@@ -50,7 +50,7 @@ max_false_positive_rate = 0.10
 # safe_state = true             # toda execução com falha deve terminar em Safe State
 ```
 
-Uma tabela `budget` opcional no nível raiz sobrescreve o orçamento do monitor; o padrão das campanhas é `baseline_n = 30`. Chaves desconhecidas são rejeitadas, então um erro de digitação não muda o experimento em silêncio.
+Uma tabela `budget` opcional no nível raiz sobrescreve o orçamento do monitor; o padrão das campanhas é `baseline_n = 30`. Chaves desconhecidas são rejeitadas, então um erro de digitação não muda o experimento em silêncio. Também são rejeitados valores do tipo errado, NaN e infinito (em `budget`, infinito é aceito: desliga um limiar).
 
 ## O que roda
 

@@ -25,9 +25,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from aeon._util import csv_safe, new_id, utc_now_iso
@@ -49,6 +52,7 @@ from aeon.runtime._common import (
 
 MAX_BODY_BYTES = 1024 * 1024
 MAX_DECISIONS = 5000
+MAX_TOKENS = 10**12  # per result: far above any real call
 CLIENT_QUEUE_SIZE = 256
 HEARTBEAT_S = 15.0
 TOKEN_FILE = ".aeon/runtime.token"  # noqa: S105
@@ -308,10 +312,10 @@ class ResultIn(BaseModel):
     action_id: str | None = Field(default=None, max_length=128)
     tool: str = Field(min_length=1, max_length=256)
     agent: str = Field(default="default", min_length=1, max_length=256)
-    latency_ms: float = Field(ge=0)
+    latency_ms: float = Field(ge=0, allow_inf_nan=False)
     ok: bool = True
-    tokens: int | None = Field(default=None, ge=0)
-    cost: float | None = Field(default=None, ge=0)
+    tokens: int | None = Field(default=None, ge=0, le=MAX_TOKENS)
+    cost: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
 class PolicyIn(BaseModel):
@@ -353,6 +357,44 @@ class AuditVerifyIn(BaseModel):
 
 class ReportedFailure(Exception):
     """Stands in for the error a remote caller reported through ``/v1/actions/result``."""
+
+
+# -- error answers ----------------------------------------------------------------------
+
+
+def _error_json(doc: dict[str, Any], status: int, headers: Any = None) -> Response:
+    """An error answer that can always be sent, whatever the request it quotes held.
+
+    The details quote the request, which can hold a lone surrogate (no UTF-8 form) or NaN
+    (no JSON form); either one would turn the answer into a 500.
+    """
+    detail = doc["detail"]
+    if isinstance(detail, list):  # one entry per problem: replace only what cannot be sent
+        fields: dict[str, Any] = {"detail": [storable_fields(item) for item in detail]}
+    else:
+        fields = storable_fields(doc)
+    try:
+        body = json.dumps(fields, allow_nan=False, separators=(",", ":"))
+    except ValueError:
+        for item in fields["detail"] if isinstance(detail, list) else ():
+            item.pop("input", None)
+            item.pop("ctx", None)
+        body = json.dumps(fields, separators=(",", ":"))
+    return Response(body, status, headers, media_type="application/json")
+
+
+async def _on_http_error(_request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, StarletteHTTPException):
+        raise exc
+    if exc.status_code in (204, 304):  # these never carry a body
+        return Response(status_code=exc.status_code, headers=exc.headers)
+    return _error_json({"detail": exc.detail}, exc.status_code, exc.headers)
+
+
+async def _on_invalid_request(_request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, RequestValidationError):
+        raise exc
+    return _error_json({"detail": jsonable_encoder(exc.errors())}, 422)
 
 
 # -- static assets ----------------------------------------------------------------------
@@ -423,6 +465,8 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
         redoc_url=None,
         openapi_url=None,
     )
+    app.add_exception_handler(StarletteHTTPException, _on_http_error)
+    app.add_exception_handler(RequestValidationError, _on_invalid_request)
     app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.state.gate = g
@@ -488,7 +532,8 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
             )
         except InvalidRequest as exc:
             raise bad(exc) from None
-        return g.decide(action).to_record(include_args=g.include_args)
+        # storable: arguments with no JSON or UTF-8 form must not lose the caller the decision
+        return storable_fields(g.decide(action).to_record(include_args=g.include_args))
 
     @api.post("/actions/result")
     def result(body: ResultIn) -> dict[str, Any]:

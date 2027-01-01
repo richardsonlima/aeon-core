@@ -50,7 +50,7 @@ max_false_positive_rate = 0.10
 # safe_state = true             # every fault run must end in Safe State
 ```
 
-An optional top-level `budget` table overrides the monitor's budget; the default for campaigns is `baseline_n = 30`. Unknown keys are rejected, so a typo does not silently change the experiment.
+An optional top-level `budget` table overrides the monitor's budget; the default for campaigns is `baseline_n = 30`. Unknown keys are rejected, so a typo does not silently change the experiment. So is a value of the wrong type, NaN or infinity (in `budget`, infinity is allowed: it turns a threshold off).
 
 ## What runs
 
