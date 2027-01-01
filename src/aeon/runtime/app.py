@@ -596,7 +596,7 @@ def create_app(  # noqa: C901 - route factory: each nested route function counts
             enabled = name in live if body.enabled is None else body.enabled
             if enabled:
                 disabled.pop(name, None)
-                g.axioms.add(spec)
+                g.axioms.replace(spec)
             else:
                 g.axioms.remove(name)
                 disabled[name] = spec

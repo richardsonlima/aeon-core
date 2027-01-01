@@ -83,12 +83,17 @@ def rate_limit(
             return Violation(f"{n} calls in {per_seconds:g}s exceeds {max_calls}")
         return True
 
+    only = name_set(tools) if tools is not None else None
+    hard = Level.parse(level)
+    # its counters make each one unique, so what it was made with tells two of them apart
+    made_with = (max_calls, per_seconds, hard.name, sorted(only) if only is not None else None)
     return AxiomSpec(
         name,
         rule,
-        Level.parse(level),
-        tools=name_set(tools) if tools is not None else None,
+        hard,
+        tools=only,
         description="rate limit per agent",
+        origin=f"rate_limit{made_with}:{id(now)}",
     )
 
 

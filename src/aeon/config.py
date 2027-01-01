@@ -10,7 +10,7 @@ import importlib.util
 import os
 import sys
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -219,8 +219,8 @@ def load_axiom_file(path: str | os.PathLike[str]) -> list[AxiomSpec]:
         # factory specs (aeon.axioms.builtin) assigned at module level count too
         for value in vars(module).values():
             if isinstance(value, AxiomSpec):
-                reg.add(value)
-    return list(reg.snapshot())
+                reg._keep(value)
+    return [replace(s, origin=f"{p.resolve()}:{s.name}") for s in reg.snapshot()]
 
 
 def _protect_key(cfg: Config, registry: AxiomRegistry) -> None:
@@ -230,7 +230,8 @@ def _protect_key(cfg: Config, registry: AxiomRegistry) -> None:
     key_path = cfg.audit_key_path()
     if key_path is None:
         raise ConfigError("[aeon.audit] protect_key = true needs a key_file to protect")
-    registry.add(protect_paths([key_path], name="protect_audit_key"))
+    rule = protect_paths([key_path], name="protect_audit_key")
+    registry.add(replace(rule, origin="aeon.toml:protect_key"))
 
 
 def build_gate(cfg: Config, *, axioms: AxiomRegistry | None = None) -> Gate:
@@ -243,7 +244,7 @@ def build_gate(cfg: Config, *, axioms: AxiomRegistry | None = None) -> Gate:
     for f in cfg.axioms:
         p = Path(f)
         for spec in load_axiom_file(p if p.is_absolute() else cfg.root / p):
-            registry.add(spec)
+            registry._keep(spec)
     audit = None
     if cfg.audit_enabled:
         key_path = cfg.audit_key_path()

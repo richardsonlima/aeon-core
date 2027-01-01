@@ -66,6 +66,8 @@ keep_out = protect_paths([".aeon/audit.key"])  # BLOCK, a aprovação não levan
 slow_down = rate_limit(30, 60, tools=["send_email"])  # LIMIT após 30 chamadas em 60 s
 ```
 
+Você pode usar o mesmo tipo de regra mais de uma vez. Dê um nome a cada uma (`name="sem_chaves_de_nuvem"`), porque o log de auditoria e os relatórios o mostram; sem nome, a segunda `deny_arg_pattern` se chama `deny_arg_pattern_2`. Até a 0.8.0, duas regras com o mesmo nome são uma armadilha: **a última substitui a anterior, sem aviso**, então nessas versões os nomes são necessários para as duas valerem. Para trocar uma regra de propósito, use `gate.axioms.replace(regra)`.
+
 `deny_arg_pattern` procura em todo texto dos argumentos, também dentro de listas e mapeamentos. Cada texto é procurado sozinho, então um padrão para `rm -rf` não casa com um comando dado como `["rm", "-rf"]`: acrescente uma regra para esse formato se a sua ferramenta aceitar um. (Na `main`; a 0.8.0 só olha argumentos que são textos.)
 
 `rate_limit` usa tempo de relógio e conta decisões, então uma chamada negada também conta. É inadequado para um agente simulado rápido: as campanhas o deixam de fora de propósito.

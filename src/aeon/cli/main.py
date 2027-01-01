@@ -252,15 +252,18 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def _axiom_rows(files: Sequence[str]) -> list[dict[str, Any]]:
+    from aeon.axioms import AxiomRegistry
     from aeon.config import ConfigError, load_axiom_file
 
+    registry = AxiomRegistry()  # names them as the gate will
     rows = []
     for f in files:
         try:
             specs = load_axiom_file(f)
         except ConfigError as exc:
             raise CLIError(str(exc), "check the file path and that it imports cleanly") from None
-        for s in specs:
+        for spec in specs:
+            s = registry._keep(spec)
             rows.append(
                 {
                     "file": str(f),

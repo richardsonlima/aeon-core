@@ -15,6 +15,14 @@ grep -rnE "(deny_tools|allow_tools|require_approval|protect_paths)\( *['\"]|tool
 
 Cada resultado é uma regra que não fazia o que diz (`allow_tools` recusava mais do que devia; as outras deixavam ações passar) e que passa a valer depois da atualização. Regras escritas com lista, tupla ou conjunto não mudam.
 
+## Duas regras com o mesmo nome valem as duas
+
+Na 0.8.0, a última de duas regras com o mesmo nome substituía a anterior, e as regras embutidas têm o nome do tipo: de duas `deny_tools(...)`, ou duas `deny_arg_pattern(...)`, só a última funcionava. Agora as duas valem, então chamadas que a primeira deveria ter parado são paradas. `aeon axioms list` mostra as regras de um projeto; um nome que termina em `_2` é uma delas. Dê um `name=` a cada regra para manter estáveis os nomes no seu log. Num log ou arquivo de ruído de antes da atualização, `deny_tools` era a última das duas; agora é a primeira.
+
+Se o seu código chama `gate.axioms.add(...)` para trocar uma regra embutida sem `name=`, use `gate.axioms.replace(...)`: com `add`, a antiga agora continua lá. Com um nome escolhido por você, `add` continua trocando a regra, e agora registra um aviso.
+
+Depois de um `importlib.reload` de um módulo cuja função com `@axiom` você editou, a regra antiga pode continuar ao lado da nova. Reinicie o processo para tirá-la. Os arquivos de axiomas listados no `aeon.toml` não são afetados.
+
 ## Aprovações e gates no SDK de agentes
 
 - `continue_run(run, {"tool": True})` gera `ValueError` quando mais de uma chamada pendente usa essa ferramenta. Responda cada uma pelo `call_id`, ou todas com `approve=True`.
