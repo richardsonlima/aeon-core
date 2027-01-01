@@ -17,9 +17,11 @@ Each match is a rule that did not do what it says (`allow_tools` refused more th
 
 ## Two rules with one name both apply
 
-With 0.8.0 the later of two rules with the same name replaced the earlier one, and built-in rules are named after their kind: of two `deny_tools(...)`, or two `deny_arg_pattern(...)`, only the last one worked. Both now apply, so calls that the first one should have stopped are stopped. `aeon axioms list` shows the rules of a project; a name that ends in `_2` is one of these. Give each rule a `name=` to keep the names in your log stable.
+With 0.8.0 the later of two rules with the same name replaced the earlier one, and built-in rules are named after their kind: of two `deny_tools(...)`, or two `deny_arg_pattern(...)`, only the last one worked. Both now apply, so calls that the first one should have stopped are stopped. `aeon axioms list` shows the rules of a project; a name that ends in `_2` is one of these. Give each rule a `name=` to keep the names in your log stable. In a log or a noise file from before the upgrade, `deny_tools` meant the last of the two; now it is the first.
 
 If your code calls `gate.axioms.add(...)` to change a built-in rule that has no `name=`, use `gate.axioms.replace(...)`: with `add` the old one now stays. With a name you chose, `add` still replaces the rule, and now logs a warning.
+
+After `importlib.reload` of a module whose `@axiom` function you edited, the old rule can stay next to the new one. Restart the process to drop it. Axiom files listed in `aeon.toml` are not affected.
 
 ## Approvals and gates in the agent SDK
 

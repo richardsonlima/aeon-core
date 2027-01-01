@@ -82,29 +82,51 @@ class AxiomSpec:
         )
 
 
+def _captured(fn: Any) -> list[Any]:
+    """The values a function carries besides its code: closure, default arguments, object."""
+    cells = [c.cell_contents for c in getattr(fn, "__closure__", None) or ()]
+    named = getattr(fn, "__kwdefaults__", None) or {}
+    held = [*cells, *(getattr(fn, "__defaults__", None) or ()), *named.values()]
+    return [*held, getattr(fn, "__self__", None)]
+
+
+def _equal(a: Any, b: Any, built_in: bool) -> bool:
+    if a is b:
+        return True
+    if not built_in:
+        hash(a)  # a list two rules hold can be equal now and differ later: raises TypeError
+    elif callable(a) and hasattr(a, "__self__") and hasattr(b, "__self__"):
+        # a method of a value, such as ``schemas.get``, compares by the identity of the value
+        return a.__name__ == b.__name__ and bool(a.__self__ == b.__self__)
+    return type(a) is type(b) and bool(a == b)
+
+
 def _same_rule(old: AxiomSpec, new: AxiomSpec) -> bool:
     """Whether ``new`` is ``old`` once more, so that it takes its place.
 
-    True for the same object, the same rule loaded again from its file, a built-in rule
-    made again with the same arguments, and a function defined again (a module reloaded, a
-    notebook cell run twice). Two different functions of one source file are two rules,
-    even with one name.
+    True for the same object, the same rule loaded again from its file, the same code made
+    again with the same values, and a function of a module defined again from other source
+    (a notebook cell that was edited). In doubt they are two rules, and both apply.
     """
     if old is new or (old.origin is not None and old.origin == new.origin):
         return True
-    before = getattr(old.fn, "__code__", None)
-    after = getattr(new.fn, "__code__", None)
+    one, two = old.fn, new.fn
+    before, after = getattr(one, "__code__", None), getattr(two, "__code__", None)
     if before is None or after is None:
-        return old.fn is new.fn and old.tools == new.tools
-    if before is after:  # made by one factory: the same rule if it closed over the same values
-        try:
-            held = [[c.cell_contents for c in s.fn.__closure__ or ()] for s in (old, new)]
-            return (old.level, old.tools) == (new.level, new.tools) and bool(held[0] == held[1])
-        except Exception:  # an empty cell, or values that cannot be compared
-            return False
-    here, there = ((s.fn.__module__, getattr(s.fn, "__qualname__", "")) for s in (old, new))
-    moved = before.co_filename != after.co_filename
-    return here == there and (moved or before.co_firstlineno == after.co_firstlineno)
+        return one is two and (old.level, old.tools) == (new.level, new.tools)
+    where = (one.__module__, getattr(one, "__qualname__", ""))
+    if where != (two.__module__, getattr(two, "__qualname__", "")):
+        return False
+    if before.co_filename != after.co_filename:
+        return "<" not in where[1]  # not a lambda, nor made inside another function
+    if before != after or (old.level, old.tools) != (new.level, new.tools):
+        return False
+    built_in = where[0] == "aeon.axioms.builtin"
+    try:
+        pairs = zip(_captured(one), _captured(two), strict=True)
+        return all(_equal(a, b, built_in) for a, b in pairs)
+    except Exception:  # an empty cell, or values that cannot be compared
+        return False
 
 
 def _has_default_name(spec: AxiomSpec) -> bool:

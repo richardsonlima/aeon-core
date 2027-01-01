@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import types
 from collections.abc import Callable
 from pathlib import Path
@@ -21,6 +22,7 @@ from aeon.axioms.builtin import (
     require_approval,
     schema_check,
 )
+from aeon.cli.main import main
 from aeon.config import Config, build_gate, load_axiom_file
 
 Pair = tuple[AxiomSpec, AxiomSpec, Action]
@@ -86,7 +88,9 @@ def test_the_same_built_in_rule_added_again_does_not_pile_up() -> None:
         gate.axioms.add(deny_arg_pattern("/etc", args=["path"]))
         gate.axioms.add(provenance_guard(["send"]))
         gate.axioms.add(rate_limit(5, 60, tools=["send"]))
-    assert _names(gate) == ["deny_tools", "deny_arg_pattern", "provenance_guard", "rate_limit"]
+        gate.axioms.add(schema_check({"read": {"type": "object"}}))
+    kinds = ["deny_tools", "deny_arg_pattern", "provenance_guard", "rate_limit", "schema_check"]
+    assert _names(gate) == kinds
     gate.axioms.add(deny_tools(["rm"], level=Level.ALERT))  # another level is another rule
     assert gate.decide(Action("rm")).verdict is Level.BLOCK
 
@@ -206,3 +210,86 @@ def test_a_rule_that_is_not_a_function_is_kept_apart_by_identity() -> None:
     rules = (one, one, Rule(), types.MethodType(Rule.__call__, one))
     registry = AxiomRegistry(AxiomSpec("r", fn, Level.BLOCK) for fn in rules)
     assert [s.name for s in registry.snapshot()] == ["r", "r_2", "r_3"]
+
+
+def _defaults(gate: Gate) -> None:
+    for tool in ("one", "two"):
+
+        @axiom(gate=gate)
+        def rule(action: Action, tool: str = tool) -> Any:
+            return action.tool != tool
+
+
+def _keyword_defaults(gate: Gate) -> None:
+    for tool in ("one", "two"):
+
+        @axiom(gate=gate)
+        def rule(action: Action, *, tool: str = tool) -> Any:
+            return action.tool != tool
+
+
+def _scopes(gate: Gate) -> None:
+    for tool in ("one", "two"):
+
+        @axiom(gate=gate, tools=[tool])
+        def rule(action: Action) -> Any:
+            return False
+
+
+def _lists_filled_later(gate: Gate) -> None:
+    refused: list[list[str]] = [[], []]
+    for names in refused:
+
+        @axiom(gate=gate)
+        def rule(action: Action, names: list[str] = names) -> Any:
+            return action.tool not in names
+
+    refused[0].append("one")
+    refused[1].append("two")
+
+
+def _lambdas_on_one_line(gate: Gate) -> None:
+    for fn in (lambda a: a.tool != "one", lambda a: a.tool != "two"):
+        axiom(gate=gate, name="rule")(fn)
+
+
+class _Refuse:
+    def __init__(self, tool: str) -> None:
+        self.tool = tool
+
+    def check(self, action: Action) -> Any:
+        return action.tool != self.tool
+
+
+def _methods(gate: Gate) -> None:
+    for tool in ("one", "two"):
+        gate.axioms._keep(AxiomSpec("rule", _Refuse(tool).check, Level.BLOCK))
+
+
+@pytest.mark.parametrize(
+    "make",
+    [_methods, _defaults, _keyword_defaults, _scopes, _lists_filled_later, _lambdas_on_one_line],
+)
+def test_rules_that_differ_only_in_what_they_hold_both_apply(make: Callable[[Gate], None]) -> None:
+    gate = Gate(mode="enforce")
+    make(gate)
+    assert _names(gate) == ["rule", "rule_2"]
+    for tool in ("one", "two"):
+        gate.reset("default")
+        assert not gate.decide(Action(tool)).allowed
+    gate.reset("default")
+    assert gate.decide(Action("three")).allowed
+
+
+def test_the_list_command_names_the_rules_as_the_gate_does(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = "from aeon.axioms.builtin import deny_tools\nrule = deny_tools([{!r}])\n"
+    for name in ("one", "two"):
+        (tmp_path / f"{name}.py").write_text(source.format(name), "utf-8")
+    files = [str(tmp_path / "one.py"), str(tmp_path / "two.py")]
+    assert main(["axioms", "list", *files, "--json"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert [r["name"] for r in rows] == ["deny_tools", "deny_tools_2"]
+    gate = build_gate(Config(axioms=files, mode="enforce", audit="off"))
+    assert _names(gate) == ["deny_tools", "deny_tools_2"]
