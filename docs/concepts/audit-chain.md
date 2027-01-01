@@ -20,7 +20,7 @@ A log with a key (see below) writes version 2 records. They add three fields tha
 
 `mac` is an HMAC-SHA256, under the audit key, of a fixed label, `kid` and `hash`. Because `hash` covers `prev`, the MAC of one record also covers every record before it. A log without a key or an anchor writes the same records as before, with no `v`. A log that already has version 2 records stays version 2 when it is reopened without its key.
 
-By default only a digest of the arguments (`args_sha256`) and the argument names are recorded. Set `include_args = true` to record raw arguments, and think about what that puts on disk. They are copied when the decision is made, so a tool that changes its arguments does not change the record. (In `main`; in 0.8.0 the log can show the changed values, and only `args_sha256` tells.)
+By default only a digest of the arguments (`args_sha256`) and the argument names are recorded. Set `include_args = true` to record raw arguments, and think about what that puts on disk. They are copied when the decision is made, so a tool that changes its arguments does not change the record. (Since 0.9.0; in 0.8.0 the log can show the changed values, and only `args_sha256` tells.)
 
 A field that JSON cannot hold (a value with no text form, a very long integer) or that nests deeper than 200 levels is stored as `{"unserialisable": true, "repr": "..."}`, with at most 2000 characters of its text, and the record's `data` gets `"unserialisable": true`. The other fields stay as they are, so the tool and the verdict are always there. (In 0.8.0 a decision with such arguments can leave no record.)
 
@@ -105,7 +105,7 @@ aeon audit verify --expect-head <hash>  # also detects removal from the end
 
 Keyed logs and anchors add flags; see [Verifying with a key](#verifying-with-a-key).
 
-`aeon audit tail`, `chain` and `export` do not verify the chain. When a line of the log cannot be read, they print a warning, and `tail` and `export` have an entry of type `audit.damaged` with the line number and the error in its place, so an export of a damaged log does not verify either. The runtime does the same in its export and counts such lines in the `damaged` field of `/v1/audit`. (In `main`; 0.8.0 leaves the line out without notice.)
+`aeon audit tail`, `chain` and `export` do not verify the chain. When a line of the log cannot be read, they print a warning, and `tail` and `export` have an entry of type `audit.damaged` with the line number and the error in its place, so an export of a damaged log does not verify either. The runtime does the same in its export and counts such lines in the `damaged` field of `/v1/audit`. (Since 0.9.0; 0.8.0 leaves the line out without notice.)
 
 Verification recomputes every hash and checks `seq` and `prev`. It stops at the first broken link and reports the line and the sequence number. On the committed run it verified about 159,000 records per second (47,921 records) (one machine, see [Benchmarks](../evidence/benchmarks.md)).
 

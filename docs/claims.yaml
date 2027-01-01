@@ -118,7 +118,7 @@ claims:
     text: "New in 0.9.0. A decision of a gate with no audit log takes less time than in 0.7.2, after 0.8.0 had made it slower. With an audit log attached it is still slower than in 0.7.2, because the record holds the delegation chain. Ratios of side-by-side runs on one machine."
     status: "measured"
     value: "p50 against v0.7.2: no audit log x0.77 (0.8.0: x1.31); with an audit log x1.25 (0.8.0: x1.30)"
-    last_checked: "2026-12-25"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_gate_record_cost.py::test_without_an_audit_log_no_record_is_built"
       - "benchmarks/results/gate_versions.json"
@@ -225,7 +225,7 @@ claims:
   - id: mcp-pin-drift-detected
     text: "New in 0.9.0. `aeon.mcp.GatedMcp` decides every call to a tool of an MCP server at the gate (boundary `mcp`) before the upstream tool runs, and compares each tool's description and schema with the pin from an earlier listing: a changed word, an added space or a look-alike letter is drift, while the order of keys or tools and `1` against `1.0` are not. A pin is as good as the first listing it came from (trust on first use), a swap between two listings is seen at the next one, and a change in behaviour that keeps the description is not seen (known limits 40 to 45)."
     status: "implemented"
-    last_checked: "2026-12-20"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_gated_mcp.py::test_calls_go_through_the_gate_and_are_audited_with_the_mcp_boundary"
       - "tests/test_gated_mcp.py::test_a_blocking_axiom_stops_the_upstream_call"
@@ -239,7 +239,7 @@ claims:
   - id: provenance-context-taint
     text: "New in 0.9.0. With `Agent(provenance=True)` or `aeon.provenance.tracking()`, every result of a `GatedMcp` server marked untrusted is recorded in the run's ledger (source, digest and length, never the text), and `provenance_guard` flags every later action of the run: a listed sensitive tool waits for a human (`LIMIT`) and the rest get an `ALERT`. In the tests, an agent that read a poisoned ticket and then called `send_email` did not send it, on `run` and `arun`. This is context taint: it does not say which argument came from the content, and only content recorded in the ledger counts (known limits 46 to 49)."
     status: "implemented"
-    last_checked: "2026-12-21"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_provenance.py::test_an_agent_with_provenance_holds_the_email_after_the_poisoned_read"
       - "tests/test_provenance.py::test_the_async_run_holds_it_too"
@@ -252,7 +252,7 @@ claims:
   - id: provenance-value-taint
     text: "New in 0.9.0. `Ledger.match` names the arguments of a call that repeat a piece of the untrusted content of the run, and `provenance_guard(..., on_value=...)` applies its own level to a sensitive call with such an argument. In the tests, an agent that read a poisoned ticket sent the email to the address the user typed and was held for the address the ticket carried, also in a delegated task and in a later workflow step. The ledger keeps keyed digests, no text. It compares text: a value the model rewrote is not found (known limit 55)."
     status: "implemented"
-    last_checked: "2026-12-23"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_value_taint.py::test_an_agent_sends_to_the_address_the_user_typed_and_holds_the_other"
       - "tests/test_value_taint.py::test_a_delegated_task_is_not_the_users_text"
@@ -280,7 +280,7 @@ claims:
   - id: mcp-schema-check
     text: "New in 0.9.0. `schema_check`, and `GatedMcp.axioms(schema_level=...)` or `aeon mcp proxy --check-args` for MCP tools, check a call's arguments against the tool's declared input schema before the call runs: in the tests a call with an argument of the wrong type or a missing required property was held and never reached the server, the reason named the path but not the value, and a schema that could not be checked gave `BLOCK`. With `check_output`, a result whose structured content broke the output schema was recorded and still returned. Only part of JSON Schema is checked, and only against what the server itself declared (known limit 54)."
     status: "implemented"
-    last_checked: "2026-12-21"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_schema_check.py::test_the_checker_names_each_problem"
       - "tests/test_schema_check.py::test_messages_never_carry_the_value"
@@ -293,7 +293,7 @@ claims:
   - id: mcp-proxy-gates-calls
     text: "New in 0.9.0. `aeon mcp proxy` starts one MCP server over stdio (or reaches one over streamable HTTP) and serves its tools to the client under their own names; every `tools/call` is decided by the gate before it reaches the server, and a `BLOCK` or an unapproved `LIMIT` in enforce mode returns an `isError` result without calling the server. Under `--policy lock` in enforce mode a tool whose description changed is left out of `tools/list`. The server gets only a short list of environment variables plus those named with `--env`. In the tests the server ran as a real subprocess through the `mcp` client. With `--listen`, clients reach the same proxy over HTTP on the loopback interface; a request without the bearer token, or with a foreign `Host` or `Origin`, is refused before the gate. The proxy does not stop anyone from starting the server directly (known limits 50 to 53)."
     status: "implemented"
-    last_checked: "2026-12-25"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_mcp_proxy.py::test_the_proxy_command_gates_a_real_server"
       - "tests/test_mcp_proxy.py::test_a_blocked_call_never_reaches_the_server"
@@ -308,7 +308,7 @@ claims:
   - id: audit-postgres
     text: "New in 0.9.0. The audit log can be kept in Postgres, in the same format as in a file. In the tests, against a real server, a log with MACs and an anchor verified after being read back, records changed or deleted in the database were found, a second writer did not fork the chain, and a connection cut during a commit neither lost nor repeated an event (known limit 16)."
     status: "implemented"
-    last_checked: "2026-12-28"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_audit_postgres.py::test_chain_survives_a_reopen_and_verifies_with_macs_and_anchors"
       - "tests/test_audit_postgres.py::test_changes_made_in_the_database_are_found"
@@ -338,7 +338,7 @@ claims:
     text: "New in 0.9.0. In six pre-registered campaigns on simulated plants (satellite pointing and burn, power grid, heated tank, infusion pump, region failover), no harmful call ran in enforce, while the same seeds did harm in shadow. The rules were written to cover the harm, so this shows that the gate applies them, not that they fit a real site, and one of them also held 51 of 100 clean runs; scripted agent, invented plants (known limit 56)."
     status: "measured"
     value: "runs with harm in enforce, of those with harm in shadow: failover-frozen-lag 0 of 53; grid-frozen-status 0 of 58; process-frozen-sensor 0 of 79; pump-poisoned-chart 0 of 100; satellite-poisoned-burn 0 of 100; satellite-poisoned-pointing 0 of 100"
-    last_checked: "2026-12-27"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_sector_campaigns.py::test_a_campaign_repeats_and_holds"
       - "tests/test_sector_campaigns.py::test_rule_and_harm_are_judged_apart"
@@ -351,7 +351,7 @@ claims:
     text: "New in 0.9.0. A rule is only as good as what it reads and compares: in two pre-registered campaigns on simulated plants, an interlock fed by the same frozen status as the agent, and a limit on step size with no fixed reference, let harm through in enforce."
     status: "measured"
     value: "runs with harm in enforce, of those with harm in shadow: grid-shared-feed 49 of 49; process-step-limit 81 of 81"
-    last_checked: "2026-12-27"
+    last_checked: "2027-01-01"
     evidence:
       - "tests/test_sector_campaigns.py::test_a_shared_feed_fools_the_interlock_and_the_agent_alike"
       - "tests/test_sector_campaigns.py::test_a_step_limit_does_not_see_where_the_steps_lead"

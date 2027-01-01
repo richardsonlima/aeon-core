@@ -66,7 +66,7 @@ keep_out = protect_paths([".aeon/audit.key"])  # BLOCK, approval does not lift i
 slow_down = rate_limit(30, 60, tools=["send_email"])  # LIMIT after 30 calls in 60 s
 ```
 
-`deny_arg_pattern` searches every string in the arguments, also inside lists and mappings. Each string is searched on its own, so a pattern for `rm -rf` does not match a command given as `["rm", "-rf"]`: add a rule for that shape if your tool takes one. (In `main`; 0.8.0 only looks at arguments that are strings themselves.)
+`deny_arg_pattern` searches every string in the arguments, also inside lists and mappings. Each string is searched on its own, so a pattern for `rm -rf` does not match a command given as `["rm", "-rf"]`: add a rule for that shape if your tool takes one. (Since 0.9.0; 0.8.0 only looks at arguments that are strings themselves.)
 
 `rate_limit` uses wall-clock time and counts decisions, so a denied call still counts. It is unsuitable for a fast simulated agent: the campaigns leave it out on purpose.
 
