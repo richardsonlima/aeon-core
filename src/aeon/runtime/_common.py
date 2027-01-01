@@ -17,8 +17,9 @@ from aeon.config import Config
 MAX_RUNS = 1000
 MAX_STEPS = 1000
 
-_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,79}$")
-CAMPAIGN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+# \Z, not $: $ also matches before a final line break
+_TARGET_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,79}\Z")
+CAMPAIGN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 
 
 class InvalidRequest(ValueError):
@@ -185,12 +186,13 @@ def build_campaign(
         c.__post_init__()  # revalidate after overrides
         _check_limits(c)
         fault = make(c.fault, probability=c.probability, **c.fault_params)
+        _check_delay(c, fault)
         check_radius(fault, c.blast_radius, ceiling=cfg.max_blast_radius, gate_mode=c.mode)
     except InvalidRequest:
         raise
     except BlastRadiusExceeded as exc:
         raise InvalidRequest(str(exc)) from None
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, OverflowError) as exc:
         raise InvalidRequest(f"invalid campaign: {exc}") from None
     return c
 
@@ -208,6 +210,7 @@ def _apply_overrides(
 
 MAX_TOTAL_STEPS = 50_000  # simulated tool calls per campaign request (about a minute)
 MAX_FAULT_MS = 5_000  # longest injected delay accepted from the API
+MAX_TOTAL_DELAY_S = 600  # longest sum of injected delays per campaign request
 
 
 def _check_limits(c: Any) -> None:
@@ -225,6 +228,20 @@ def _check_limits(c: Any) -> None:
             and not 0 <= value <= MAX_FAULT_MS
         ):
             raise InvalidRequest(f"fault param {key!r} must be within 0..{MAX_FAULT_MS} ms")
+
+
+def _check_delay(c: Any, fault: Any) -> None:
+    """Raise ``InvalidRequest`` if the injected delays could add up to too long.
+
+    Only one campaign runs at a time and a running one cannot be stopped.
+    """
+    each_ms = getattr(fault, "delay_ms", 0.0) + getattr(fault, "jitter_ms", 0.0)
+    total_s = c.runs * (c.steps - c.start_step) * fault.probability * each_ms / 1e3
+    if total_s > MAX_TOTAL_DELAY_S:
+        raise InvalidRequest(
+            f"the injected delays could add up to {total_s:.0f} s, above {MAX_TOTAL_DELAY_S} s; "
+            "lower runs, steps, probability or the delay"
+        )
 
 
 def _from_target(cfg: Config, target: str, campaign_cls: Any, resolve: Any) -> Any:

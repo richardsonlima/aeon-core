@@ -26,7 +26,7 @@ else:  # pragma: no cover
 
 from aeon._util import utc_now_iso
 from aeon._version import __version__
-from aeon.axioms import Gate, Level
+from aeon.axioms import Gate, Level, Mode
 from aeon.baseline import Budget, Monitor
 from aeon.chaos.faults import (
     BlastRadius,
@@ -40,6 +40,20 @@ from aeon.chaos.faults import (
 )
 from aeon.chaos.scenarios import SCENARIOS, RunResult, run_scenario
 from aeon.chaos.sectors import SECTOR_SCENARIOS
+
+_FIELD_TYPES: dict[str, tuple[type, ...]] = {
+    **dict.fromkeys(("steps", "start_step", "runs", "controls", "seed"), (int,)),
+    **dict.fromkeys(
+        ("probability", "gullibility", "min_detection_rate", "max_false_positive_rate"),
+        (int, float),
+    ),
+    **dict.fromkeys(("id", "hypothesis", "fault", "scenario"), (str,)),
+    "blast_radius": (str, BlastRadius),
+    "mode": (str,),
+    "detect_level": (str, Level),
+    **dict.fromkeys(("expect_safe_state", "expect_no_harm"), (bool,)),
+    **dict.fromkeys(("fault_params", "budget"), (Mapping,)),
+}
 
 
 @dataclass
@@ -72,6 +86,12 @@ class Campaign:
     source: str | None = None
 
     def __post_init__(self) -> None:
+        for name, types in _FIELD_TYPES.items():
+            value = getattr(self, name)
+            wrong = not isinstance(value, types) or (isinstance(value, bool) and bool not in types)
+            if wrong or (isinstance(value, float) and not math.isfinite(value)):
+                expected = "a finite number" if float in types else types[0].__name__
+                raise ValueError(f"{name} must be {expected}, got {value!r:.80}")
         if resolve(self.fault) is None:
             raise ValueError(f"campaign {self.id!r}: unknown fault {self.fault!r}")
         if self.scenario not in SCENARIOS:
@@ -91,6 +111,8 @@ class Campaign:
                 raise ValueError(f"campaign {self.id!r}: {name} must be within [0, 1]")
         Level.parse(self.detect_level)
         BlastRadius.parse(self.blast_radius)
+        Mode.parse(self.mode)
+        Budget.from_mapping(self.budget)
 
     @classmethod
     def from_mapping(cls, d: Mapping[str, Any], source: str | None = None) -> Campaign:

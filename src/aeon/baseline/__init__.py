@@ -32,12 +32,28 @@ logger = logging.getLogger(__name__)
 _N = TypeVar("_N", int, float)
 
 
+_MOST = 10**12  # of tokens, cost or ms in one record: above any real one, safe to square
+
+
 def _spent(value: _N | None, what: str) -> _N | None:
-    """``value``, or ``None`` when it would take usage off the totals or spoil them."""
+    """``value``, or ``None`` when it would take usage off the totals or spoil them.
+
+    One too large for the arithmetic of the baseline counts as the largest accepted:
+    otherwise its error would keep the agent from ever finishing its calibration.
+    """
     if value is None or value >= 0:  # NaN is not >= 0
-        return value
+        return value if value is None or value <= _MOST else type(value)(_MOST)
     logger.warning("ignored %s=%r: usage cannot be negative or NaN", what, value)
     return None
+
+
+_ENVELOPE = frozenset({"p99_ms", "error_rate", "max_cost", "max_tokens"})
+
+
+def _check_number(name: str, value: Any) -> None:
+    """Refuse a limit that no value can cross, or that fails only when it is compared."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or value != value:
+        raise ValueError(f"budget {name} must be a number, got {value!r:.80}")
 
 
 @dataclass(frozen=True)
@@ -76,6 +92,18 @@ class Budget:
     )
 
     def __post_init__(self) -> None:
+        if not isinstance(self.weights, Mapping):
+            raise ValueError("budget weights must be a table of numbers")
+        for term, weight in self.weights.items():
+            _check_number(f"weights.{term}", weight)
+        for name in self.__dataclass_fields__:
+            value = getattr(self, name)
+            optional = value is None and name in _ENVELOPE
+            if name not in ("weights", "on_breach") and not optional:
+                _check_number(name, value)
+        for name in ("window", "repeat_lookback"):
+            if not isinstance(getattr(self, name), int):
+                raise ValueError(f"budget {name} must be an integer")
         if not 0 <= self.alert_at <= self.limit_at <= self.block_at:
             raise ValueError("budget thresholds must satisfy 0 <= alert_at <= limit_at <= block_at")
         if self.baseline_n < 2 or self.window < 1 or self.min_samples < 1:
@@ -220,10 +248,11 @@ class Monitor:
         """Add one result. Returns this step's deviation score ``d_t``."""
         key = (action.tool, action.args_digest())
         tokens, cost = _spent(tokens, "tokens"), _spent(cost, "cost")
+        latency = float(_spent(latency_ms, "latency_ms") or 0.0)
         with self._lock:
             st = self._state(action.agent)
             obs = Observation(
-                action.tool, float(latency_ms), bool(error), key in st.recent_keys, tokens, cost
+                action.tool, latency, bool(error), key in st.recent_keys, tokens, cost
             )
             st.recent_keys.append(key)
             st.window.append(obs)

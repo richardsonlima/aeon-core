@@ -11,6 +11,7 @@ import dataclasses
 import enum
 import functools
 import inspect
+import math
 import random
 import time
 from collections.abc import Callable
@@ -283,7 +284,7 @@ def make(name: str, /, **params: Any) -> Fault:
 
     Raises:
         KeyError: No fault has that name or alias.
-        ValueError: ``params`` has a name the fault does not define.
+        ValueError: ``params`` has a name the fault does not define, or a value of the wrong type.
     """
     cls = resolve(name)
     if cls is None:
@@ -292,7 +293,18 @@ def make(name: str, /, **params: Any) -> Fault:
     unknown = set(params) - fields
     if unknown:
         raise ValueError(f"fault {cls.name!r} has no parameter(s): {', '.join(sorted(unknown))}")
-    return cls(**params)
+    fault = cls(**params)
+    for f in dataclasses.fields(cls):
+        value, kind = getattr(fault, f.name), type(f.default)
+        if kind is float:
+            ok = isinstance(value, int | float) and not isinstance(value, bool)
+            ok = ok and math.isfinite(value)
+        else:
+            ok = isinstance(value, kind)
+        if not ok:
+            what = "a finite number" if kind is float else kind.__name__
+            raise ValueError(f"fault {cls.name!r}: {f.name} must be {what}, got {value!r:.80}")
+    return fault
 
 
 def check_radius(
