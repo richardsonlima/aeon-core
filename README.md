@@ -6,17 +6,18 @@
 
 Æon is a free, open-source Python runtime that **gates the actions of LLM agents** and **injects controlled faults** to check that they fail safe.
 
-You wrap the function through which your agent runs tools. Before each call, a small synchronous gate decides: go, alert, limit or block. After the call, an asynchronous path writes a hash-chained audit log and compares the agent with its own baseline. Chaos campaigns then break things on purpose (a timeout, a poisoned tool output, a 429) and report whether the gate caught it, false positives and misses included.
+You wrap the function through which your agent runs tools, or put Æon in front of an MCP server. A call to a local tool, a call to a tool of an MCP server and a delegation to another agent go through the same gate. Before each one, a small synchronous gate decides: go, alert, limit or block. After the call, an asynchronous path writes a hash-chained audit log and compares the agent with its own baseline. Chaos campaigns then break things on purpose (a timeout, a poisoned tool output, a 429) and report whether the gate caught it, false positives and misses included.
 
 ## Status
 
-**Alpha.** Latest release: **0.8.0** (audit log sealed with a key and anchored outside it, delegation chain in every decision with `aeon audit chain`, and delegated scopes that can only narrow down a team). Install with `pip install aeon-core`; what changed in each release is in the [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
+**Alpha.** Latest release: **0.9.0** (the gate in front of MCP servers with `aeon mcp proxy` and `GatedMcp`, stricter verdicts after untrusted content, a report of what enforce mode would have stopped, and security fixes). Install with `pip install aeon-core`; what changed in each release is in the [`CHANGELOG.md`](https://github.com/richardsonlima/aeon-core/blob/main/CHANGELOG.md).
 
 | Implemented and tested | Not built |
 |---|---|
 | Gate, axioms, autonomy levels, Safe State, kill-switch, shadow mode | Audit records signed with an asymmetric key |
-| Hash-chained audit log (JSONL, SQLite), sealed with a key if you give it one, with anchors kept outside it; `aeon audit verify` | A Postgres audit backend |
+| Hash-chained audit log (JSONL, SQLite, Postgres), sealed with a key if you give it one, with anchors kept outside it; `aeon audit verify` | A gate for agent-to-agent (A2A) calls |
 | Behavioural baseline, deviation score, CUSUM and envelope | Data from real deployments; tests on real models are few and small |
+| Gate in front of MCP servers (`GatedMcp`, `aeon mcp proxy`), pinned tool descriptions, provenance of untrusted content, shadow report | Checks on what an MCP server does after an allowed call |
 | Eight faults with a blast-radius guard, pre-registered campaigns | Multi-process audit writers |
 | Adapters for plain Python, OpenAI, Anthropic and LangGraph (duck-typed) | Certification of any kind (IEC 61508, DO-178C and similar are inspiration and roadmap only) |
 | Local HTTP runtime, control plane UI, MCP servers for the gate and the docs | A published container image |

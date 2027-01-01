@@ -1,6 +1,6 @@
 # Æon Core
 
-> Æon is a free, open-source Python runtime (Apache-2.0) that gates the actions of LLM agents and injects controlled faults to check that they fail safe. Alpha, on PyPI as `aeon-core` (latest release: 0.8.0). These docs follow `main`: what is not on PyPI yet is marked Unreleased. The gate decides synchronously before a tool runs (go, alert, limit, block); observation (hash-chained audit log, behavioural baseline) runs asynchronously. Adoption is shadow-first. It is not certified for anything, and the gate only covers actions that pass through the wrapped executor.
+> Æon is a free, open-source Python runtime (Apache-2.0) that gates the actions of LLM agents and injects controlled faults to check that they fail safe. Alpha, on PyPI as `aeon-core` (latest release: 0.9.0). These docs follow `main`: what is not on PyPI yet is marked Unreleased. The gate decides synchronously before a tool runs (go, alert, limit, block); observation (hash-chained audit log, behavioural baseline) runs asynchronously. Adoption is shadow-first. It is not certified for anything, and the gate only covers actions that pass through the wrapped executor.
 
 Docs are available in English and Brazilian Portuguese (add `pt/` after the docs root for Portuguese).
 
@@ -10,7 +10,7 @@ Docs are available in English and Brazilian Portuguese (add `pt/` after the docs
 - [Quickstart (5 minutes)](https://www.richardsonlima.com.br/aeon/docs/get-started/quickstart/): init, gate an agent, shadow then enforce, verify the audit log, inject a fault
 - [Prompt for a coding agent](https://www.richardsonlima.com.br/aeon/docs/get-started/coding-agent/): a copy-paste prompt that uses only documented commands
 - [Where it runs](https://www.richardsonlima.com.br/aeon/docs/get-started/where-it-runs/): local, Docker, CI, any Python agent
-- [Upgrade from 0.8.0](https://www.richardsonlima.com.br/aeon/docs/get-started/upgrade/): what changes in behaviour in the next release (not on PyPI yet)
+- [Upgrade from 0.8.0](https://www.richardsonlima.com.br/aeon/docs/get-started/upgrade/): what changes in behaviour in 0.9.0
 
 ## Concepts
 

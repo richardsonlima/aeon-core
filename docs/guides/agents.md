@@ -92,7 +92,7 @@ run = agent.continue_run(run, approve=answers)
 - `continue_run` answers the calls that are pending when you call it. If the run went on and paused again, `True` or a tool name says yes to the new call, so a server that can receive the same answer twice should answer by `call_id`: an old id refuses the new call.
 - The pause is for the call the model made. If a tool takes a gated action inside and that action is held, the tool has already started, so the run does not pause: the model gets an error. Put `require_approval` on the outer tool.
 
-(In `main`, not on PyPI yet. In 0.8.0 one yes can cover two calls to the same tool, and a run can be resumed twice.)
+(In 0.8.0 one yes can cover two calls to the same tool, and a run can be resumed twice.)
 
 ## Guardrails and hooks
 
@@ -275,8 +275,8 @@ A team member is a tool of the coordinator (`delegate_to_bull`), so an axiom can
 
 ## Start a project
 
-!!! note "Unreleased"
-    `aeon agent create` is in `main` and not on PyPI yet.
+!!! note "New in 0.9.0"
+    Not available in earlier releases.
 
 ```bash
 aeon agent create my-agent

@@ -4,11 +4,11 @@ O que pode dar errado quando um agente age por meio de ferramentas, o que o gate
 
 O Æon não é certificado por norma nenhuma, e não afirmamos cumprir os requisitos de nenhuma. O alinhamento a uma norma é uma direção de trabalho, não um resultado. Não houve teste de intrusão nem auditoria de terceiros.
 
-O que está marcado como *na `main`* ainda não está no PyPI.
+O que está marcado como *0.9.0* não existe nas versões anteriores.
 
 ## Escopo
 
-**Coberto:** uma ação que passa por algo que o gate envolve: `enforce`, uma `ToolBox`, o loop do agente, um adaptador de framework, uma delegação de `Team` e, na `main`, `GatedMcp` ou `aeon mcp proxy`.
+**Coberto:** uma ação que passa por algo que o gate envolve: `enforce`, uma `ToolBox`, o loop do agente, um adaptador de framework, uma delegação de `Team` e, desde a 0.9.0, `GatedMcp` ou `aeon mcp proxy`.
 
 Até a 0.8.0 o adaptador LangGraph protege só `invoke` e `ainvoke`; veja o [guia](guides/langgraph.md) dele.
 
@@ -39,7 +39,7 @@ flowchart LR
 |---|---|
 | Biblioteca no processo do agente (`enforce`, `ToolBox`, `GatedMcp`) | Sim. O modelo não, desde que toda ferramenta que ele recebe esteja envolvida; código nesse processo consegue. Não dê ao agente uma ferramenta que rode código arbitrário ali. |
 | Runtime por HTTP, servidor MCP do gate | Sim. Eles decidem e registram, mas nunca executam a ferramenta (limite 15), e aceitam `approved`, `agent` e `boundary` como quem chama manda. Quem tem de perguntar e obedecer à resposta é a aplicação que executa as ferramentas, não o agente: por HTTP, quem pergunta tem o token de operador. |
-| `aeon mcp proxy` (*na `main`*) num processo próprio, com as credenciais do servidor nomeadas por `--env` | Sim, se o lado do agente puder iniciar ou reconfigurar o proxy (reiniciar limpa o Safe State, e `--mode shadow` desliga o bloqueio), ou se alcançar o servidor ou as credenciais dele de outro jeito (limite 50). |
+| `aeon mcp proxy` (*0.9.0*) num processo próprio, com as credenciais do servidor nomeadas por `--env` | Sim, se o lado do agente puder iniciar ou reconfigurar o proxy (reiniciar limpa o Safe State, e `--mode shadow` desliga o bloqueio), ou se alcançar o servidor ou as credenciais dele de outro jeito (limite 50). |
 
 Para conferir uma implantação:
 

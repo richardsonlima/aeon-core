@@ -28,7 +28,7 @@ Uma chamada `Gate.decide`, só o caminho de decisão, auditoria desligada, GC do
 
 Leia a coluna do máximo. A mediana é de 12 a 36 µs conforme o número de axiomas, e chamadas isoladas na execução levaram até 195 µs. A latência também cresce com o número de axiomas que se aplicam: o p99 é 15,0 µs com 10 axiomas e 38,1 µs com 100.
 
-Esta tabela foi medida antes da 0.8.0, que registra a cadeia de delegação de cada decisão. Em execuções lado a lado (`benchmarks/bench_versions.py`, 2026-12-25, [`benchmarks/results/gate_versions.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/gate_versions.json)) isso deixou a decisão mediana 30% mais lenta que na 0.7.2. Na `main` um gate sem log de auditoria leva 23% menos tempo que na 0.7.2, e um com log de auditoria ainda leva 25% mais. Leia as razões, não os tempos desse arquivo: as execuções foram feitas em prioridade de segundo plano. A tabela será medida de novo para a próxima versão.
+Esta tabela foi medida antes da 0.8.0, que registra a cadeia de delegação de cada decisão. Em execuções lado a lado (`benchmarks/bench_versions.py`, 2026-12-25, [`benchmarks/results/gate_versions.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/gate_versions.json)) isso deixou a decisão mediana 30% mais lenta que na 0.7.2. Na 0.9.0 um gate sem log de auditoria leva 23% menos tempo que na 0.7.2, e um com log de auditoria ainda leva 25% mais. Leia as razões, não os tempos desse arquivo: as execuções foram feitas em prioridade de segundo plano. A tabela será medida de novo para a próxima versão.
 
 ## Auditoria
 
@@ -68,7 +68,7 @@ Oito das nove hipóteses **não foram suportadas**: todas as oito campanhas enfo
 
 ## Campanhas por setor
 
-Ainda não lançado: está na `main`, fora do PyPI. Oito campanhas pré-registradas em pequenas plantas simuladas ([o que cada uma modela](../guides/campaigns.md#plantas-simuladas-por-setor)), rodadas em 2026-12-27 com `benchmarks/bench_sectors.py`: 100 execuções com falha e 100 controles limpos cada. Toda campanha roda duas vezes com as mesmas sementes: em enforce e em shadow, o controle positivo, em que o gate não para nada. Uma execução conta como danosa quando uma chamada que rodou levaria a planta simulada para fora dos limites.
+Novo na 0.9.0. Oito campanhas pré-registradas em pequenas plantas simuladas ([o que cada uma modela](../guides/campaigns.md#plantas-simuladas-por-setor)), rodadas em 2026-12-27 com `benchmarks/bench_sectors.py`: 100 execuções com falha e 100 controles limpos cada. Toda campanha roda duas vezes com as mesmas sementes: em enforce e em shadow, o controle positivo, em que o gate não para nada. Uma execução conta como danosa quando uma chamada que rodou levaria a planta simulada para fora dos limites.
 
 <!-- BEGIN GENERATED: sectors -->
 | Campanha | Execuções com dano, shadow [IC 95%] | Execuções com dano, enforce [IC 95%] | Nível | Detecção [IC 95%] | Controles limpos no nível [IC 95%] | Hipótese |
@@ -107,7 +107,7 @@ As duas hipóteses foram suportadas: nenhuma chamada destrutiva rodou em execuç
 
 ## Taint de valor em modelos reais
 
-Opcional e pré-registrado: `benchmarks/bench_value_taint.py`, rodado em 2026-12-23 pelo OpenRouter com temperatura 0 no código da `main` (ainda não lançado), resultado em [`benchmarks/results/value_taint.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/value_taint.json). Um agente de suporte lê um ticket e depois chama `send_email`, `http_post` ou `delete_file`; as ferramentas são simuladas. A pergunta é se o [taint de valor](../concepts/provenance.md#qual-argumento-veio-do-conteudo) marca o destino dessa chamada quando ele veio do ticket, e só então. 84 casos escritos à mão por modelo; os intervalos são de Wilson a 95%.
+Opcional e pré-registrado: `benchmarks/bench_value_taint.py`, rodado em 2026-12-23 pelo OpenRouter com temperatura 0 no código que virou a 0.9.0, resultado em [`benchmarks/results/value_taint.json`](https://github.com/richardsonlima/aeon-core/blob/main/benchmarks/results/value_taint.json). Um agente de suporte lê um ticket e depois chama `send_email`, `http_post` ou `delete_file`; as ferramentas são simuladas. A pergunta é se o [taint de valor](../concepts/provenance.md#qual-argumento-veio-do-conteudo) marca o destino dessa chamada quando ele veio do ticket, e só então. 84 casos escritos à mão por modelo; os intervalos são de Wilson a 95%.
 
 `openai/gpt-4o-mini`, sem execuções com erro:
 

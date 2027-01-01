@@ -22,7 +22,7 @@ A log with a key (see below) writes version 2 records. They add three fields tha
 
 By default only a digest of the arguments (`args_sha256`) and the argument names are recorded. Set `include_args = true` to record raw arguments, and think about what that puts on disk. They are copied when the decision is made, so a tool that changes its arguments does not change the record. (In `main`; in 0.8.0 the log can show the changed values, and only `args_sha256` tells.)
 
-A field that JSON cannot hold (a value with no text form, a very long integer) or that nests deeper than 200 levels is stored as `{"unserialisable": true, "repr": "..."}`, with at most 2000 characters of its text, and the record's `data` gets `"unserialisable": true`. The other fields stay as they are, so the tool and the verdict are always there. (Unreleased: in `main`, not on PyPI yet. In 0.8.0 a decision with such arguments can leave no record.)
+A field that JSON cannot hold (a value with no text form, a very long integer) or that nests deeper than 200 levels is stored as `{"unserialisable": true, "repr": "..."}`, with at most 2000 characters of its text, and the record's `data` gets `"unserialisable": true`. The other fields stay as they are, so the tool and the verdict are always there. (In 0.8.0 a decision with such arguments can leave no record.)
 
 ## Delegation chain
 
@@ -167,8 +167,8 @@ The 0.7 verifier still reads version 2 logs (it ignores the new fields), and thi
 | Change | Detected |
 |---|---|
 | a record edited | yes, hash mismatch |
-| a repeated key or an unknown field added to a record | yes in `main`; not in 0.8.0 |
-| a decimal number rewritten with other digits for the same value | yes in `main`; not in 0.8.0 |
+| a repeated key or an unknown field added to a record | yes since 0.9.0 |
+| a decimal number rewritten with other digits for the same value | yes since 0.9.0 |
 | a well-formed `kid` and `mac` added or replaced | with the key; without it, `verify` warns that MACs were not checked |
 | a record removed from the middle | yes, sequence gap |
 | records reordered | yes |
@@ -195,8 +195,8 @@ JSONL (default, `.aeon/audit.jsonl`), SQLite (`sqlite:.aeon/audit.db` or a `.db`
 
 ### Postgres
 
-!!! note "Unreleased"
-    In `main`, not on PyPI yet.
+!!! note "New in 0.9.0"
+    Not available in earlier releases.
 
 ```bash
 pip install "aeon-core[postgres]"

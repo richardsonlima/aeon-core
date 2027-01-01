@@ -4,11 +4,11 @@ What can go wrong when an agent acts through tools, what the gate does about it 
 
 Æon is not certified under any standard, and no standard's requirements are claimed as met. Aligning with one is a direction of work, not a result. There was no penetration test and no third-party audit.
 
-Rows marked *in `main`* are not on PyPI yet.
+Rows marked *0.9.0* are not in earlier releases.
 
 ## Scope
 
-**Covered:** an action that passes through something the gate wraps: `enforce`, a `ToolBox`, the agent loop, a framework adapter, a `Team` delegation, and, in `main`, `GatedMcp` or `aeon mcp proxy`.
+**Covered:** an action that passes through something the gate wraps: `enforce`, a `ToolBox`, the agent loop, a framework adapter, a `Team` delegation, and, since 0.9.0, `GatedMcp` or `aeon mcp proxy`.
 
 Up to 0.8.0 the LangGraph adapter guards `invoke` and `ainvoke` only; see its [guide](guides/langgraph.md).
 
@@ -39,7 +39,7 @@ flowchart LR
 |---|---|
 | Library in the agent's process (`enforce`, `ToolBox`, `GatedMcp`) | Yes. The model cannot, as long as every tool it is given is wrapped; code in that process can. Do not give the agent a tool that runs arbitrary code there. |
 | Runtime over HTTP, MCP server of the gate | Yes. They decide and record but never run the tool (limit 15), and they take `approved`, `agent` and `boundary` as the caller sends them. The application that runs the tools has to ask and to obey the answer, not the agent: over HTTP, whoever asks holds the operator token. |
-| `aeon mcp proxy` (*in `main`*) in a process of its own, with the server's credentials named by `--env` | Yes, if the agent's side can start or reconfigure the proxy (a restart clears Safe State, and `--mode shadow` turns the blocking off), or can reach the server or its credentials another way (limit 50). |
+| `aeon mcp proxy` (*0.9.0*) in a process of its own, with the server's credentials named by `--env` | Yes, if the agent's side can start or reconfigure the proxy (a restart clears Safe State, and `--mode shadow` turns the blocking off), or can reach the server or its credentials another way (limit 50). |
 
 To check a deployment:
 

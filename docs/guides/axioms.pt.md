@@ -72,7 +72,7 @@ Você pode usar o mesmo tipo de regra mais de uma vez. Dê um nome a cada uma (`
 
 `rate_limit` usa tempo de relógio e conta decisões, então uma chamada negada também conta. É inadequado para um agente simulado rápido: as campanhas o deixam de fora de propósito.
 
-`protect_paths` (desde a 0.8.0) bloqueia toda ação cujos argumentos (strings, caminhos e bytes, também dentro de listas e mapeamentos, chaves incluídas, na `main` em qualquer profundidade, na 0.8.0 até quatro níveis) contêm o nome de um arquivo listado em qualquer caixa, ou são um caminho que resolve para o arquivo, seguindo links. Nomes com menos de 6 caracteres só casam como caminho. `cat .aeon/audit.key` num comando de shell casa. Uma ação com mais de 1024 strings para checar é bloqueada. A aprovação não a levanta. É sintática: uma ferramenta que monta o caminho por conta própria, ou um comando que escreve o nome de outro jeito, não é pega. `[aeon.audit] protect_key = true` a adiciona para a chave de auditoria.
+`protect_paths` (desde a 0.8.0) bloqueia toda ação cujos argumentos (strings, caminhos e bytes, também dentro de listas e mapeamentos, chaves incluídas, em qualquer profundidade; na 0.8.0, até quatro níveis) contêm o nome de um arquivo listado em qualquer caixa, ou são um caminho que resolve para o arquivo, seguindo links. Nomes com menos de 6 caracteres só casam como caminho. `cat .aeon/audit.key` num comando de shell casa. Uma ação com mais de 1024 strings para checar é bloqueada. A aprovação não a levanta. É sintática: uma ferramenta que monta o caminho por conta própria, ou um comando que escreve o nome de outro jeito, não é pega. `[aeon.audit] protect_key = true` a adiciona para a chave de auditoria.
 
 ## Carregar de um arquivo
 

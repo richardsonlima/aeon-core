@@ -72,7 +72,7 @@ You can use one kind of rule more than once. Give each a name (`name="no_cloud_k
 
 `rate_limit` uses wall-clock time and counts decisions, so a denied call still counts. It is unsuitable for a fast simulated agent: the campaigns leave it out on purpose.
 
-`protect_paths` (since 0.8.0) blocks any action whose arguments (strings, paths and bytes, also inside lists and mappings, keys included; in `main` at any depth, in 0.8.0 up to four levels) contain a listed file's name in any letter case, or are a path that resolves to the file through links. Names shorter than 6 characters are only matched as paths. `cat .aeon/audit.key` in a shell command matches. An action with more than 1024 strings to check is blocked. Approval does not lift it. It is syntactic: a tool that builds the path itself, or a command that spells the name another way, is not caught. `[aeon.audit] protect_key = true` adds it for the audit key.
+`protect_paths` (since 0.8.0) blocks any action whose arguments (strings, paths and bytes, also inside lists and mappings, keys included; at any depth, up to four levels in 0.8.0) contain a listed file's name in any letter case, or are a path that resolves to the file through links. Names shorter than 6 characters are only matched as paths. `cat .aeon/audit.key` in a shell command matches. An action with more than 1024 strings to check is blocked. Approval does not lift it. It is syntactic: a tool that builds the path itself, or a command that spells the name another way, is not caught. `[aeon.audit] protect_key = true` adds it for the audit key.
 
 ## Load from a file
 
