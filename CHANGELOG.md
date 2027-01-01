@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-03
+
+Highlights:
+
+- **The gate in front of MCP servers.** `GatedMcp` in Python, or `aeon mcp proxy` for a client you do not change: every `tools/call` is decided before it reaches the server, and a tool whose description or schema changed since it was pinned is reported or refused.
+- **Provenance.** What an untrusted server returned is recorded as such, and later sensitive actions of the run get a stricter verdict.
+- **Shadow report.** `aeon audit shadow-report` says what enforce mode would have stopped, before you turn it on.
+- **Security fixes, most of them for problems that are also in 0.8.0.** A rule given a single name as a string did not apply, an approval could run more than was approved, and a reply from the model server could switch off a check. Read [Upgrade from 0.8.0](https://www.richardsonlima.com.br/aeon/docs/get-started/upgrade/) first: some programs will see calls stopped that used to run.
+
 ### Added
 
 - Audit: the log can be kept in Postgres. `path = "postgresql://user@host/db"` in `[aeon.audit]`, `AuditLog(url)` and `--file URL` in every `aeon audit` command, with the new extra `postgres` (psycopg 3; the core stays free of dependencies). Records keep the v2 format, so MACs, anchors, `verify` and `export` work as with a file, and agent, tool, verdict, run, chain and decision ids are also indexed columns, checked against the record by `aeon audit verify`. A URL with a password is refused (use `PGPASSWORD` or `~/.pgpass`). An advisory lock keeps one writer per table, and a connection lost during a commit neither loses nor repeats events. `aeon doctor` checks the connection and the chain. See [Audit chain](https://www.richardsonlima.com.br/aeon/docs/concepts/audit-chain/#postgres) and known limit 16.
@@ -255,7 +264,8 @@ Tag `v0.2.0` (first published as `v0.2.0-alpha`). Declarative `Agent(name, model
 
 Tag `v0.1.0`. First tagged version.
 
-[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/richardsonlima/aeon-core/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/richardsonlima/aeon-core/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/richardsonlima/aeon-core/compare/v0.7.2...v0.8.0
 [0.7.2]: https://github.com/richardsonlima/aeon-core/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/richardsonlima/aeon-core/compare/v0.7.0...v0.7.1

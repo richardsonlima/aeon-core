@@ -69,7 +69,7 @@ Status keys: **shipped** (in a release, tested), **next** (being built for the n
 
 | Capability | Status | Notes |
 |---|---|---|
-| Project scaffold | **next** (0.9.0), in main | `aeon agent create` writes a small agent project with rules, an audit log and offline tests |
+| Project scaffold | **shipped** (0.9.0) | `aeon agent create` writes a small agent project with rules, an audit log and offline tests |
 | Serve agents over HTTP | planned | the runtime already serves the gate; agents next |
 | Control plane | **shipped** for the gate | decisions, campaigns, audit and claims at `/ui/` |
 | Docs over MCP for coding agents | **shipped** | `aeon docs mcp` |
@@ -90,12 +90,12 @@ The next releases put the same gate on every boundary an action can cross. The [
 | Audit log v2: agent, originator, delegation chain, boundary type | **shipped** (0.8.0) | slice 2 of log v2: `boundary`, `originator`, `parent_decision_id`, `chain_id`, `chain`, `depth`, `scope_sha256` in every decision record, `delegation.start` and `delegation.end` from `Team`; `remote` stays null until MCP and A2A are recorded; [Audit chain](../concepts/audit-chain.md#delegation-chain) |
 | `aeon audit` command that rebuilds a delegation chain from an event | **shipped** (0.8.0) | `aeon audit chain <decision_id>` |
 | Delegated scope that can only keep or narrow, BLOCK outside it | **shipped** (0.8.0) | `Scope`, `delegated()`, `Team(scope=, scopes=)`; property tests that try to break the invariant; [Delegated scope](../concepts/delegated-scope.md) |
-| Shadow report: what enforce mode would have stopped, by axiom, agent, tool and boundary, with reviewed false positives marked | **next** (0.8.x), in main | `aeon audit shadow-report`; [Read a report](../guides/reports.md#shadow-report) |
-| Audit log in Postgres, in the v2 format, queryable by agent, action, verdict and chain | **next** (0.9.0), in main | optional extra `postgres`; [Audit chain](../concepts/audit-chain.md#postgres) |
-| MCP client wrapper and proxy, provenance of external content, pinned tool descriptions | **planned** (0.9.0); in `main`: `GatedMcp` wrapper, pinning, context taint and opt-in value taint ([Provenance](../concepts/provenance.md)), the proxy with `aeon mcp`, over stdio or local HTTP ([guide](../guides/mcp-proxy.md)) and an opt-in check of arguments against the tool's schema | optional extra, shadow by default; [Gate the tools of an MCP server](../guides/mcp-client.md) |
-| Real-model rates with confidence intervals, gate latency per boundary, sector scenarios on simulators | **planned** (0.10.0); in `main`: eight sector campaigns on five simulated plants | [Sector scenarios](../guides/campaigns.md#sector-scenarios); rates on two real models are in [Benchmarks](../evidence/benchmarks.md) |
+| Shadow report: what enforce mode would have stopped, by axiom, agent, tool and boundary, with reviewed false positives marked | **shipped** (0.9.0) | `aeon audit shadow-report`; [Read a report](../guides/reports.md#shadow-report) |
+| Audit log in Postgres, in the v2 format, queryable by agent, action, verdict and chain | **shipped** (0.9.0) | optional extra `postgres`; [Audit chain](../concepts/audit-chain.md#postgres) |
+| MCP client wrapper and proxy, provenance of external content, pinned tool descriptions | **shipped** (0.9.0): `GatedMcp` wrapper, pinning, context taint and opt-in value taint ([Provenance](../concepts/provenance.md)), the proxy with `aeon mcp`, over stdio or local HTTP ([guide](../guides/mcp-proxy.md)) and an opt-in check of arguments against the tool's schema | optional extra, shadow by default; [Gate the tools of an MCP server](../guides/mcp-client.md) |
+| Real-model rates with confidence intervals, gate latency per boundary, sector scenarios on simulators | **planned** (0.10.0); **shipped** (0.9.0): eight sector campaigns on five simulated plants | [Sector scenarios](../guides/campaigns.md#sector-scenarios); rates on two real models are in [Benchmarks](../evidence/benchmarks.md) |
 | Optional A2A adapter, gated in and out | **planned** (0.10.0) | records the identity the transport verified |
-| Threat model, adoption guide, shadow report per axiom, agent and boundary | **planned** (0.10.0); the [threat model](../threat-model.md) is written and the shadow report is in `main` | |
+| Threat model, adoption guide, shadow report per axiom, agent and boundary | **planned** (0.10.0); the [threat model](../threat-model.md) and the shadow report are in 0.9.0 | |
 
 ## Evidence
 

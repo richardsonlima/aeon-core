@@ -1,7 +1,6 @@
 # Upgrade from 0.8.0
 
-!!! warning "Unreleased"
-    This page describes `main`, which will be the next release. It is not on PyPI yet.
+This page covers the move from 0.8.0 to 0.9.0.
 
 No public name was removed and no existing parameter changed; what is new is opt-in. The security fixes do change what some programs do. Check the points below, run your tests, and start with the gate in shadow mode if you are not sure about a rule.
 

@@ -1,7 +1,7 @@
 # Provenance
 
-!!! warning "Unreleased"
-    Unreleased: in `main`, not on PyPI yet.
+!!! note "New in 0.9.0"
+    Not available in earlier releases.
 
 The gate does not control what the model reads. A tool of a third-party MCP server can return text that tells the model to do something the user never asked for. Provenance makes that visible to the gate: once untrusted content has entered a run, every later action of that run is decided knowing it.
 

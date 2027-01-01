@@ -1,7 +1,7 @@
 # Gate the tools of an MCP server
 
-!!! warning "Unreleased"
-    Unreleased: in `main`, not on PyPI yet.
+!!! note "New in 0.9.0"
+    Not available in earlier releases.
 
 `aeon.mcp.GatedMcp` puts the gate in front of the tools of a third-party MCP server, and pins what each tool says about itself (name, description, annotations and schemas). It is standard library only: it does not import the `mcp` package, so it works with any client session that has two coroutines, `list_tools()` and `call_tool(name, arguments)`. The v2 `mcp.Client` (snake_case fields) and the v1 `ClientSession` (camelCase fields) both fit.
 

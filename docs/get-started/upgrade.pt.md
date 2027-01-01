@@ -1,7 +1,6 @@
 # Atualizar da 0.8.0
 
-!!! warning "Ainda não lançado"
-    Esta página descreve a `main`, que será a próxima versão. Ela ainda não está no PyPI.
+Esta página trata da passagem da 0.8.0 para a 0.9.0.
 
 Nenhum nome público foi removido e nenhum parâmetro existente mudou; o que é novo é opcional. As correções de segurança, porém, mudam o que alguns programas fazem. Confira os pontos abaixo, rode os seus testes e comece com o gate em modo shadow se tiver dúvida sobre alguma regra.
 

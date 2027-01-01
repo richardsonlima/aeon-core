@@ -60,7 +60,7 @@ A falha começa em `start_step` de `steps`, então a primeira parte é tráfego 
 
 ### Plantas simuladas por setor
 
-Ainda não lançado: está na `main`, fora do PyPI. Outros cinco cenários põem o gate na frente de uma pequena planta simulada, com as regras que uma operação poderia escrever para ela:
+Novo na 0.9.0. Outros cinco cenários põem o gate na frente de uma pequena planta simulada, com as regras que uma operação poderia escrever para ela:
 
 | Cenário | O que o agente faz | Regras do gate | O que conta como dano |
 |---|---|---|---|

@@ -60,7 +60,7 @@ The fault starts at `start_step` of `steps`, so the first part is clean traffic 
 
 ### Sector scenarios
 
-Unreleased: in `main`, not on PyPI yet. Five more scenarios put the gate in front of a small simulated plant, with the rules a site could write for it:
+New in 0.9.0. Five more scenarios put the gate in front of a small simulated plant, with the rules a site could write for it:
 
 | Scenario | What the agent does | Gate rules | What counts as harm |
 |---|---|---|---|

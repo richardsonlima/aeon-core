@@ -69,7 +69,7 @@ Legenda: **entregue** (numa versão, testado), **próximo** (em construção par
 
 | Capacidade | Status | Notas |
 |---|---|---|
-| Gerador de projeto | **próximo** (0.9.0), na main | `aeon agent create` grava um projeto pequeno de agente com regras, log de auditoria e testes offline |
+| Gerador de projeto | **entregue** (0.9.0) | `aeon agent create` grava um projeto pequeno de agente com regras, log de auditoria e testes offline |
 | Servir agentes por HTTP | planejado | o runtime já serve o gate; agentes em seguida |
 | Painel de controle | **entregue** para o gate | decisões, campanhas, auditoria e alegações em `/ui/` |
 | Docs por MCP para agentes de código | **entregue** | `aeon docs mcp` |
@@ -90,12 +90,12 @@ As próximas versões colocam o mesmo gate em toda fronteira que uma ação pode
 | Log de auditoria v2: agente, originador, cadeia de delegação, tipo de fronteira | **entregue** (0.8.0) | fatia 2 do log v2: `boundary`, `originator`, `parent_decision_id`, `chain_id`, `chain`, `depth`, `scope_sha256` em todo registro de decisão, `delegation.start` e `delegation.end` do `Team`; `remote` fica nulo até MCP e A2A serem registrados; [Cadeia de auditoria](../concepts/audit-chain.md#cadeia-de-delegacao) |
 | Comando `aeon audit` que reconstrói a cadeia de delegação a partir de um evento | **entregue** (0.8.0) | `aeon audit chain <decision_id>` |
 | Escopo delegado que só mantém ou estreita, BLOCK fora dele | **entregue** (0.8.0) | `Scope`, `delegated()`, `Team(scope=, scopes=)`; testes de propriedade que tentam quebrar a invariante; [Escopo delegado](../concepts/delegated-scope.md) |
-| Relatório de shadow: o que o modo enforce teria parado, por axioma, agente, ferramenta e fronteira, com falsos positivos revisados marcados | **próximo** (0.8.x), na main | `aeon audit shadow-report`; [Ler um relatório](../guides/reports.md#relatorio-de-shadow) |
-| Log de auditoria em Postgres, no formato v2, consultável por agente, ação, veredicto e cadeia | **next** (0.9.0), na main | extra opcional `postgres`; [Cadeia de auditoria](../concepts/audit-chain.md#postgres) |
-| Wrapper de cliente MCP e proxy, procedência de conteúdo externo, descrição de ferramenta fixada | **planejado** (0.9.0); na `main`: wrapper `GatedMcp`, pinning, taint de contexto e taint de valor opcional ([Procedência](../concepts/provenance.md)), o proxy com `aeon mcp`, por stdio ou HTTP local ([guia](../guides/mcp-proxy.md)) e uma conferência opcional dos argumentos contra o esquema da ferramenta | extra opcional, shadow por padrão; [Proteger as ferramentas de um servidor MCP](../guides/mcp-client.md) |
-| Taxas com modelos reais e intervalo de confiança, latência do gate por fronteira, cenários setoriais em simuladores | **planejado** (0.10.0); na `main`: oito campanhas por setor em cinco plantas simuladas | [Cenários por setor](../guides/campaigns.md#plantas-simuladas-por-setor); as taxas em dois modelos reais estão em [Benchmarks](../evidence/benchmarks.md) |
+| Relatório de shadow: o que o modo enforce teria parado, por axioma, agente, ferramenta e fronteira, com falsos positivos revisados marcados | **entregue** (0.9.0) | `aeon audit shadow-report`; [Ler um relatório](../guides/reports.md#relatorio-de-shadow) |
+| Log de auditoria em Postgres, no formato v2, consultável por agente, ação, veredicto e cadeia | **entregue** (0.9.0) | extra opcional `postgres`; [Cadeia de auditoria](../concepts/audit-chain.md#postgres) |
+| Wrapper de cliente MCP e proxy, procedência de conteúdo externo, descrição de ferramenta fixada | **entregue** (0.9.0): wrapper `GatedMcp`, pinning, taint de contexto e taint de valor opcional ([Procedência](../concepts/provenance.md)), o proxy com `aeon mcp`, por stdio ou HTTP local ([guia](../guides/mcp-proxy.md)) e uma conferência opcional dos argumentos contra o esquema da ferramenta | extra opcional, shadow por padrão; [Proteger as ferramentas de um servidor MCP](../guides/mcp-client.md) |
+| Taxas com modelos reais e intervalo de confiança, latência do gate por fronteira, cenários setoriais em simuladores | **planejado** (0.10.0); **entregue** (0.9.0): oito campanhas por setor em cinco plantas simuladas | [Cenários por setor](../guides/campaigns.md#plantas-simuladas-por-setor); as taxas em dois modelos reais estão em [Benchmarks](../evidence/benchmarks.md) |
 | Adaptador A2A opcional, com gate na entrada e na saída | **planejado** (0.10.0) | registra a identidade que o transporte verificou |
-| Modelo de ameaças, guia de adoção, relatório de shadow por axioma, agente e fronteira | **planejado** (0.10.0); o [modelo de ameaças](../threat-model.md) está escrito e o relatório de shadow está na `main` | |
+| Modelo de ameaças, guia de adoção, relatório de shadow por axioma, agente e fronteira | **planejado** (0.10.0); o [modelo de ameaças](../threat-model.md) e o relatório de shadow estão na 0.9.0 | |
 
 ## Evidência
 
