@@ -15,6 +15,12 @@ grep -rnE "(deny_tools|allow_tools|require_approval|protect_paths)\( *['\"]|tool
 
 Each match is a rule that did not do what it says (`allow_tools` refused more than it should; the others let actions through) and that applies after the upgrade. Rules written with a list, a tuple or a set do not change.
 
+## Two rules with one name both apply
+
+With 0.8.0 the later of two rules with the same name replaced the earlier one, and built-in rules are named after their kind: of two `deny_tools(...)`, or two `deny_arg_pattern(...)`, only the last one worked. Both now apply, so calls that the first one should have stopped are stopped. `aeon axioms list` shows the rules of a project; a name that ends in `_2` is one of these. Give each rule a `name=` to keep the names in your log stable.
+
+If your code calls `gate.axioms.add(...)` to change a built-in rule that has no `name=`, use `gate.axioms.replace(...)`: with `add` the old one now stays. With a name you chose, `add` still replaces the rule, and now logs a warning.
+
 ## Approvals and gates in the agent SDK
 
 - `continue_run(run, {"tool": True})` raises `ValueError` when more than one pending call uses that tool. Answer each one by its `call_id`, or all with `approve=True`.

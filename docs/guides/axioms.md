@@ -66,6 +66,8 @@ keep_out = protect_paths([".aeon/audit.key"])  # BLOCK, approval does not lift i
 slow_down = rate_limit(30, 60, tools=["send_email"])  # LIMIT after 30 calls in 60 s
 ```
 
+You can use one kind of rule more than once. Give each a name (`name="no_cloud_keys"`), because the audit log and the reports show it; without one, the second `deny_arg_pattern` is called `deny_arg_pattern_2`. Up to 0.8.0 two rules with one name are a trap: **the later one replaces the earlier one, with no notice**, so on those versions the names are needed for both to apply. To change a rule on purpose, use `gate.axioms.replace(rule)`.
+
 `deny_arg_pattern` searches every string in the arguments, also inside lists and mappings. Each string is searched on its own, so a pattern for `rm -rf` does not match a command given as `["rm", "-rf"]`: add a rule for that shape if your tool takes one. (In `main`; 0.8.0 only looks at arguments that are strings themselves.)
 
 `rate_limit` uses wall-clock time and counts decisions, so a denied call still counts. It is unsuitable for a fast simulated agent: the campaigns leave it out on purpose.

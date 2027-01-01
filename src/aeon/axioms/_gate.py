@@ -59,6 +59,8 @@ class AxiomSpec:
     level: Level
     tools: frozenset[str] | None = None
     description: str = ""
+    origin: str | None = field(default=None, compare=False, repr=False)
+    """Where the rule was loaded from. Loading it again from there replaces it."""
 
     def applies_to(self, tool: str) -> bool:
         return self.tools is None or tool in self.tools
@@ -80,16 +82,77 @@ class AxiomSpec:
         )
 
 
+def _same_rule(old: AxiomSpec, new: AxiomSpec) -> bool:
+    """Whether ``new`` is ``old`` once more, so that it takes its place.
+
+    True for the same object, the same rule loaded again from its file, a built-in rule
+    made again with the same arguments, and a function defined again (a module reloaded, a
+    notebook cell run twice). Two different functions of one source file are two rules,
+    even with one name.
+    """
+    if old is new or (old.origin is not None and old.origin == new.origin):
+        return True
+    before = getattr(old.fn, "__code__", None)
+    after = getattr(new.fn, "__code__", None)
+    if before is None or after is None:
+        return old.fn is new.fn and old.tools == new.tools
+    if before is after:  # made by one factory: the same rule if it closed over the same values
+        try:
+            held = [[c.cell_contents for c in s.fn.__closure__ or ()] for s in (old, new)]
+            return (old.level, old.tools) == (new.level, new.tools) and bool(held[0] == held[1])
+        except Exception:  # an empty cell, or values that cannot be compared
+            return False
+    here, there = ((s.fn.__module__, getattr(s.fn, "__qualname__", "")) for s in (old, new))
+    moved = before.co_filename != after.co_filename
+    return here == there and (moved or before.co_firstlineno == after.co_firstlineno)
+
+
+def _has_default_name(spec: AxiomSpec) -> bool:
+    """Whether the rule is a built-in one that was given no name of its own."""
+    fn = spec.fn
+    kind = str(getattr(fn, "__qualname__", "")).partition(".")[0]
+    return getattr(fn, "__module__", None) == "aeon.axioms.builtin" and spec.name == kind
+
+
 class AxiomRegistry:
-    """An ordered, thread-safe collection of axioms."""
+    """An ordered, thread-safe collection of axioms, each with its own name."""
 
     def __init__(self, axioms: Iterable[AxiomSpec] = ()) -> None:
         self._lock = threading.Lock()
         self._axioms: dict[str, AxiomSpec] = {}
         for spec in axioms:
-            self.add(spec)
+            self._keep(spec)
 
     def add(self, spec: AxiomSpec) -> None:
+        """Add a rule. One with a name you chose takes the place of the rule with that name.
+
+        A built-in rule made without ``name=`` is called after its kind, so two of them are
+        two rules: both apply, and the later one gets a number (``deny_tools_2``).
+        """
+        if _has_default_name(spec):
+            self._keep(spec)
+            return
+        with self._lock:
+            old = self._axioms.get(spec.name)
+            self._axioms[spec.name] = spec
+        if old is not None and not _same_rule(old, spec):
+            logger.warning("the rule %r was replaced by another with its name", spec.name)
+
+    def _keep(self, spec: AxiomSpec) -> AxiomSpec:
+        """Add a rule next to any other with its name, and return it as stored."""
+        with self._lock:
+            name, number = spec.name, 1
+            while name in self._axioms and not _same_rule(self._axioms[name], spec):
+                number += 1
+                name = f"{spec.name}_{number}"
+            if name != spec.name:
+                logger.info("two rules are named %r; the later one is %r", spec.name, name)
+                spec = dataclasses.replace(spec, name=name)
+            self._axioms[name] = spec
+            return spec
+
+    def replace(self, spec: AxiomSpec) -> None:
+        """Put ``spec`` in the place of the rule with its name, or add it when there is none."""
         with self._lock:
             self._axioms[spec.name] = spec
 
@@ -593,8 +656,8 @@ def axiom(
             tools=name_set(tools) if tools is not None else None,
             description=description or (inspect.getdoc(f) or "").split("\n", 1)[0],
         )
-        (gate.axioms if gate is not None else _current_registry()).add(spec)
-        f.__aeon_axiom__ = spec  # type: ignore[attr-defined]
+        stored = (gate.axioms if gate is not None else _current_registry())._keep(spec)
+        f.__aeon_axiom__ = stored  # type: ignore[attr-defined]
         return f
 
     return register(fn) if fn is not None else register
