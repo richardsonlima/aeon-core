@@ -144,6 +144,8 @@ agent.run("What do I prefer?", session_id="s2", user_id="rick")  # from memory
 
 The database stores prompts and answers in plain text: keep the file private.
 
+History and session state are found by `session_id` alone, and memories by `user_id` alone. Æon does not check who is asking: whoever can choose a `session_id` reads that session. Take both ids from your own login, never from the request as it came.
+
 ### Session state
 
 `session_state` is a JSON dict that belongs to a session: a shopping list, the step a form is on, a user's choices. A tool gets it by naming a `session_state` parameter.

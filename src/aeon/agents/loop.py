@@ -404,6 +404,12 @@ class Agent:
         self.debug = debug or os.environ.get("AEON_DEBUG_AGENT", "") not in ("", "0")
         self.provenance = provenance
         if enable_agentic_memory:
+            yours = self.toolbox.tools.get("update_user_memory")
+            # agents that share a ToolBox each register this method: that is not a clash
+            if yours is not None and not isinstance(getattr(yours, "__self__", None), Agent):
+                logger.warning(
+                    "agent %r: enable_agentic_memory replaced your tool update_user_memory", name
+                )
             self.toolbox.add("update_user_memory", self._update_user_memory)
 
     def __repr__(self) -> str:
@@ -1217,7 +1223,12 @@ def _toolbox(
         return tools
     box = ToolBox(gate=gate, agent=name)
     for fn in tools:
-        box.add(getattr(fn, "__name__", repr(fn)), fn)
+        tool = str(getattr(fn, "__name__", repr(fn)))
+        if box.tools.get(tool, fn) != fn:  # equal: one method looked up twice
+            logger.warning(
+                "agent %r has two tools named %r: only the later one is used", name, tool
+            )
+        box.add(tool, fn)
     return box
 
 
