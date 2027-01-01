@@ -134,11 +134,13 @@ def load_config(path: Path | None = None) -> Config:
             raise ConfigError(f"config file not found: {src}") from None
         except tomllib.TOMLDecodeError as exc:
             raise ConfigError(f"{src}: invalid TOML: {exc}") from None
-        section = (
-            raw.get("tool", {}).get("aeon")
-            if Path(src).name == "pyproject.toml"
-            else raw.get("aeon", raw)
-        )
+        if Path(src).name == "pyproject.toml":
+            section = raw.get("tool", {}).get("aeon")
+        else:
+            section = raw.get("aeon", raw)
+            outside = sorted(_KEYS & set(raw)) if section is not raw else []
+            if outside:
+                raise ConfigError(f"{src}: move into [aeon], or it has no effect: {outside}")
         _apply(cfg, section or {}, str(src))
         cfg.source = str(src)
         cfg.root = Path(src).resolve().parent
@@ -165,37 +167,64 @@ def _apply_env(cfg: Config, env: Mapping[str, str]) -> None:
         cfg.axioms = [p for p in env["AEON_AXIOMS"].split(os.pathsep) if p]
 
 
-def _apply_audit(cfg: Config, audit: Any) -> None:
+_KEYS = {"mode", "include_args", "axioms", "audit", "budget", "chaos", "runtime"}
+_AUDIT_KEYS = {"path", "fsync", "key_file", "require_key", "protect_key"}
+_CHAOS_KEYS = {"environment", "max_blast_radius"}
+
+
+def _table(section: Mapping[str, Any], name: str, src: str) -> Mapping[str, Any]:
+    value = section.get(name, {})
+    if not isinstance(value, Mapping):
+        raise ConfigError(f"{src}: [aeon.{name}] must be a table")
+    return value
+
+
+def _known(table: Mapping[str, Any], known: set[str], where: str, src: str) -> None:
+    unknown = set(table) - known
+    if unknown:
+        raise ConfigError(f"{src}: unknown keys in [{where}]: {', '.join(sorted(unknown))}")
+
+
+def _flag(table: Mapping[str, Any], key: str, default: bool, src: str) -> bool:
+    """A true/false setting. ``"false"`` is refused: as text it would count as true."""
+    value = table.get(key, default)
+    if value not in (0, 1):  # False == 0 and True == 1
+        raise ConfigError(f"{src}: {key} must be true or false, not {value!r}")
+    return bool(value)
+
+
+def _apply_audit(cfg: Config, section: Mapping[str, Any], src: str) -> None:
+    audit = section.get("audit")
     if isinstance(audit, str):
         cfg.audit = audit
-    elif isinstance(audit, Mapping):
-        cfg.audit = str(audit.get("path", cfg.audit))
-        cfg.fsync = bool(audit.get("fsync", cfg.fsync))
-        if audit.get("key_file"):
-            cfg.audit_key_file = str(audit["key_file"])
-        cfg.audit_require_key = bool(audit.get("require_key", cfg.audit_require_key))
-        cfg.audit_protect_key = bool(audit.get("protect_key", cfg.audit_protect_key))
+        return
+    if audit is False:
+        cfg.audit = "off"
+        return
+    audit = _table(section, "audit", src)
+    _known(audit, _AUDIT_KEYS, "aeon.audit", src)
+    cfg.audit = str(audit.get("path", cfg.audit))
+    cfg.fsync = _flag(audit, "fsync", cfg.fsync, src)
+    if audit.get("key_file"):
+        cfg.audit_key_file = str(audit["key_file"])
+    cfg.audit_require_key = _flag(audit, "require_key", cfg.audit_require_key, src)
+    cfg.audit_protect_key = _flag(audit, "protect_key", cfg.audit_protect_key, src)
 
 
 def _apply(cfg: Config, section: Mapping[str, Any], src: str) -> None:
-    known = {"mode", "include_args", "axioms", "audit", "budget", "chaos", "runtime"}
-    unknown = set(section) - known
-    if unknown:
-        raise ConfigError(f"{src}: unknown keys in [aeon]: {', '.join(sorted(unknown))}")
+    _known(section, _KEYS, "aeon", src)
     if "mode" in section:
         cfg.mode = str(section["mode"])
-    if "include_args" in section:
-        cfg.include_args = bool(section["include_args"])
+    cfg.include_args = _flag(section, "include_args", cfg.include_args, src)
     if "axioms" in section:
         ax = section["axioms"]
         cfg.axioms = [ax] if isinstance(ax, str) else [str(a) for a in ax]
-    _apply_audit(cfg, section.get("audit", {}))
-    if isinstance(section.get("budget"), Mapping):
-        cfg.budget = dict(section["budget"])
-    chaos = section.get("chaos", {})
-    if isinstance(chaos, Mapping):
-        cfg.environment = str(chaos.get("environment", cfg.environment))
-        cfg.max_blast_radius = str(chaos.get("max_blast_radius", cfg.max_blast_radius))
+    _apply_audit(cfg, section, src)
+    cfg.budget = dict(_table(section, "budget", src))
+    chaos = _table(section, "chaos", src)
+    _known(chaos, _CHAOS_KEYS, "aeon.chaos", src)
+    cfg.environment = str(chaos.get("environment", cfg.environment))
+    cfg.max_blast_radius = str(chaos.get("max_blast_radius", cfg.max_blast_radius))
     if isinstance(section.get("runtime"), Mapping):
         cfg.runtime = dict(section["runtime"])
 

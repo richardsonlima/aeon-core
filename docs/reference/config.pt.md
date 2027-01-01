@@ -1,6 +1,6 @@
 # Configuração
 
-O Æon lê `aeon.toml` (ou `.aeon.toml`), ou uma tabela `[tool.aeon]` no `pyproject.toml`, e depois aplica as variáveis de ambiente `AEON_*`, que prevalecem. Chaves desconhecidas são rejeitadas com o nome do arquivo, então um erro de digitação falha alto.
+O Æon lê `aeon.toml` (ou `.aeon.toml`), ou uma tabela `[tool.aeon]` no `pyproject.toml`, e depois aplica as variáveis de ambiente `AEON_*`, que prevalecem. Chaves desconhecidas são rejeitadas com o nome do arquivo, então um erro de digitação falha alto. Também são rejeitados um ajuste de `[aeon]` escrito fora dela e um valor verdadeiro/falso dado como texto (`"false"`).
 
 ## Onde o arquivo é encontrado
 
