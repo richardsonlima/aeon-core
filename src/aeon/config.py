@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import atexit
 import importlib.util
+import logging
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,8 @@ from aeon.axioms._gate import AxiomRegistry, AxiomSpec, Gate, capture
 from aeon.axioms._types import Mode
 
 DEFAULT_AUDIT = ".aeon/audit.jsonl"
+logger = logging.getLogger(__name__)
+
 CONFIG_NAMES = ("aeon.toml", ".aeon.toml")
 
 
@@ -136,11 +139,14 @@ def load_config(path: Path | None = None) -> Config:
             raise ConfigError(f"{src}: invalid TOML: {exc}") from None
         if Path(src).name == "pyproject.toml":
             section = raw.get("tool", {}).get("aeon")
+            outside = ["aeon"] if "aeon" in raw else []
         else:
             section = raw.get("aeon", raw)
-            outside = sorted(_KEYS & set(raw)) if section is not raw else []
-            if outside:
-                raise ConfigError(f"{src}: move into [aeon], or it has no effect: {outside}")
+            beside = set(raw) - {"aeon"} if section is not raw else set()
+            outside = sorted(k for k in beside if k in _OURS or k.lower().startswith("aeon"))
+        if outside:
+            where = "[tool.aeon]" if Path(src).name == "pyproject.toml" else "[aeon]"
+            raise ConfigError(f"{src}: no effect outside {where}: {', '.join(outside)}")
         _apply(cfg, section or {}, str(src))
         cfg.source = str(src)
         cfg.root = Path(src).resolve().parent
@@ -170,6 +176,8 @@ def _apply_env(cfg: Config, env: Mapping[str, str]) -> None:
 _KEYS = {"mode", "include_args", "axioms", "audit", "budget", "chaos", "runtime"}
 _AUDIT_KEYS = {"path", "fsync", "key_file", "require_key", "protect_key"}
 _CHAOS_KEYS = {"environment", "max_blast_radius"}
+# settings refused beside the [aeon] table; "path" and "environment" may belong to another tool
+_OURS = (_KEYS | _AUDIT_KEYS | _CHAOS_KEYS) - {"path", "environment"}
 
 
 def _table(section: Mapping[str, Any], name: str, src: str) -> Mapping[str, Any]:
@@ -198,8 +206,8 @@ def _apply_audit(cfg: Config, section: Mapping[str, Any], src: str) -> None:
     if isinstance(audit, str):
         cfg.audit = audit
         return
-    if audit is False:
-        cfg.audit = "off"
+    if isinstance(audit, bool):  # true keeps the default location
+        cfg.audit = cfg.audit if audit else "off"
         return
     audit = _table(section, "audit", src)
     _known(audit, _AUDIT_KEYS, "aeon.audit", src)
@@ -225,8 +233,7 @@ def _apply(cfg: Config, section: Mapping[str, Any], src: str) -> None:
     _known(chaos, _CHAOS_KEYS, "aeon.chaos", src)
     cfg.environment = str(chaos.get("environment", cfg.environment))
     cfg.max_blast_radius = str(chaos.get("max_blast_radius", cfg.max_blast_radius))
-    if isinstance(section.get("runtime"), Mapping):
-        cfg.runtime = dict(section["runtime"])
+    cfg.runtime = dict(_table(section, "runtime", src))
 
 
 def load_axiom_file(path: str | os.PathLike[str]) -> list[AxiomSpec]:
@@ -249,7 +256,30 @@ def load_axiom_file(path: str | os.PathLike[str]) -> list[AxiomSpec]:
         for value in vars(module).values():
             if isinstance(value, AxiomSpec):
                 reg._keep(value)
-    return [replace(s, origin=f"{p.resolve()}:{s.name}") for s in reg.snapshot()]
+    specs = reg.snapshot()
+    _warn_about_ignored(p, vars(module).values(), specs)
+    return [replace(s, origin=f"{p.resolve()}:{s.name}") for s in specs]
+
+
+def _warn_about_ignored(path: Path, values: Iterable[Any], loaded: Iterable[AxiomSpec]) -> None:
+    """Say so when a file holds rules in a list, which are not loaded, or no rules at all."""
+    held: list[Any] = []
+    for value in values:
+        if isinstance(value, (list, tuple, set, frozenset)):
+            held.extend(value)
+        elif isinstance(value, dict):
+            held.extend(value.values())
+    fns = {id(s.fn) for s in loaded}
+    ignored = [v.name for v in held if isinstance(v, AxiomSpec) and id(v.fn) not in fns]
+    if ignored:
+        logger.warning(
+            "%s: rules inside a list, tuple, set or dict are not loaded, give each its own "
+            "variable: %s",
+            path,
+            ", ".join(ignored),
+        )
+    elif not loaded:
+        logger.warning("%s: no rules found in this axiom file", path)
 
 
 def _protect_key(cfg: Config, registry: AxiomRegistry) -> None:

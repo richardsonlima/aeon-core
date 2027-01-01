@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import logging
 import os
 import runpy
 import sys
@@ -1030,6 +1031,14 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+class _Warnings(logging.Handler):
+    """Print the warnings of the package on stderr, as the command prints its errors."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        label = "warning" if record.levelno < logging.ERROR else "error"
+        print(f"aeon: {label}: {show_text(record.getMessage())}", file=sys.stderr)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI with ``argv`` (default ``sys.argv``) and return the process exit code.
 
@@ -1045,6 +1054,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         # a log can hold text the terminal cannot encode; show it escaped instead of failing
         sys.stdout.reconfigure(errors="backslashreplace")
+    warnings = _Warnings(logging.WARNING)
+    logging.getLogger("aeon").addHandler(warnings)
     try:
         return int(args.func(args))
     except CLIError as exc:
@@ -1071,6 +1082,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_FAIL
+    finally:
+        logging.getLogger("aeon").removeHandler(warnings)
 
 
 if __name__ == "__main__":

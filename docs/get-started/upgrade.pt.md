@@ -69,7 +69,7 @@ O formato do log não mudou. A nova versão continua um log da 0.8.0, e a 0.8.0 
 
 ## O `aeon.toml` recusa mais erros
 
-Estes não tinham efeito, ou tinham o efeito errado, sem aviso. Agora são um `ConfigError` que diz o nome do arquivo, então rode `aeon axioms list` uma vez antes de reiniciar um serviço:
+Estes não tinham efeito, ou tinham o efeito errado, sem aviso. Agora são um `ConfigError` que diz o nome do arquivo, então rode `aeon doctor` uma vez antes de reiniciar um serviço:
 
 - Uma chave desconhecida em `[aeon.audit]` ou `[aeon.chaos]`, como `protectkey = true`.
 - Um ajuste de `[aeon]` ao lado dessa tabela, e não dentro dela: `mode = "enforce"` acima de `[aeon]` deixava o gate em modo shadow.

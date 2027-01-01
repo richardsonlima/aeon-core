@@ -44,7 +44,7 @@ They run on the decision path, in the caller's thread. Do not do I/O or call a m
 
 ## Built-in factories
 
-`aeon.axioms.builtin` returns ready-made rules. Assign them at module level in an axiom file so `aeon axioms list` finds them:
+`aeon.axioms.builtin` returns ready-made rules. Assign each to its own variable at module level in an axiom file (rules inside a list are not loaded), and check with `aeon axioms list`:
 
 ```python
 from aeon.axioms.builtin import (
