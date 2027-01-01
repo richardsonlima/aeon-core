@@ -37,9 +37,13 @@ def test_two_tools_with_one_name_log_a_warning(caplog: pytest.LogCaptureFixture)
 def test_the_same_function_twice_or_other_names_log_nothing(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    one = _tool("one", "1")
+    class Box:
+        def look(self) -> str:
+            return "x"
+
+    one, box = _tool("one", "1"), Box()
     with caplog.at_level(logging.WARNING, logger="aeon"):
-        Agent("m", tools=[one, one, _tool("two", "2")], client=NO_CLIENT)
+        Agent("m", tools=[one, one, _tool("two", "2"), box.look, box.look], client=NO_CLIENT)
     assert caplog.records == []
 
 
@@ -57,8 +61,12 @@ def test_memory_that_replaces_a_tool_of_yours_logs_a_warning(
 def test_agents_with_memory_that_share_a_toolbox_log_nothing(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
+    class Own(Agent):
+        def _update_user_memory(self, memory: str) -> str:
+            return "own"
+
     box, db = ToolBox(), SqliteDb(str(tmp_path / "a.db"))
     with caplog.at_level(logging.WARNING, logger="aeon"):
-        for _ in range(2):
-            Agent("m", box, db=db, enable_agentic_memory=True, client=NO_CLIENT)
+        for kind in (Agent, Own):
+            kind("m", box, db=db, enable_agentic_memory=True, client=NO_CLIENT)
     assert caplog.records == []

@@ -406,7 +406,7 @@ class Agent:
         if enable_agentic_memory:
             yours = self.toolbox.tools.get("update_user_memory")
             # agents that share a ToolBox each register this method: that is not a clash
-            if getattr(yours, "__func__", yours) not in (None, Agent._update_user_memory):
+            if yours is not None and not isinstance(getattr(yours, "__self__", None), Agent):
                 logger.warning(
                     "agent %r: enable_agentic_memory replaced your tool update_user_memory", name
                 )
@@ -1224,7 +1224,7 @@ def _toolbox(
     box = ToolBox(gate=gate, agent=name)
     for fn in tools:
         tool = str(getattr(fn, "__name__", repr(fn)))
-        if box.tools.get(tool, fn) is not fn:
+        if box.tools.get(tool, fn) != fn:  # equal: one method looked up twice
             logger.warning(
                 "agent %r has two tools named %r: only the later one is used", name, tool
             )
