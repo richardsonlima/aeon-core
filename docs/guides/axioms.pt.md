@@ -44,7 +44,7 @@ Eles rodam no caminho de decisão, na thread de quem chamou. Não faça E/S nem 
 
 ## Fábricas prontas
 
-`aeon.axioms.builtin` devolve regras prontas. Atribua-as no nível do módulo de um arquivo de axiomas para o `aeon axioms list` encontrá-las:
+`aeon.axioms.builtin` devolve regras prontas. Atribua cada uma à sua própria variável, no nível do módulo de um arquivo de axiomas (regras dentro de uma lista não são carregadas), e confira com `aeon axioms list`:
 
 ```python
 from aeon.axioms.builtin import (

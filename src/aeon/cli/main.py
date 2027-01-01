@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import logging
 import os
 import runpy
 import sys
@@ -1030,6 +1031,30 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+class _Warnings(logging.StreamHandler):  # type: ignore[type-arg]  # no [] before 3.11
+    """Print the warnings of the package on stderr, as the command prints its errors.
+
+    An error while printing stays in the handler: a closed stderr must not end a decision.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if not logging.getLogger().handlers:  # else a script of ``aeon run`` shows them itself
+            super().emit(record)
+
+    def handleError(self, record: logging.LogRecord) -> None:  # noqa: N802 - logging's name
+        """Nowhere is left to report it."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        text = record.getMessage()
+        if record.exc_info and record.exc_info[1] is not None:
+            text += f" ({type(record.exc_info[1]).__name__}: {record.exc_info[1]})"
+        label = "warning" if record.levelno < logging.ERROR else "error"
+        line = f"aeon: {label}: {show_text(text)}"
+        if record.exc_info and os.environ.get("AEON_DEBUG"):
+            line += "\n" + logging.Formatter().formatException(record.exc_info)
+        return line
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI with ``argv`` (default ``sys.argv``) and return the process exit code.
 
@@ -1045,6 +1070,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         # a log can hold text the terminal cannot encode; show it escaped instead of failing
         sys.stdout.reconfigure(errors="backslashreplace")
+    warnings = _Warnings()
+    warnings.setLevel(logging.WARNING)
+    logging.getLogger("aeon").addHandler(warnings)
     try:
         return int(args.func(args))
     except CLIError as exc:
@@ -1071,6 +1099,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_FAIL
+    finally:
+        logging.getLogger("aeon").removeHandler(warnings)
 
 
 if __name__ == "__main__":

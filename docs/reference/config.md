@@ -1,6 +1,6 @@
 # Configuration
 
-Æon reads `aeon.toml` (or `.aeon.toml`), or a `[tool.aeon]` table in `pyproject.toml`, then applies `AEON_*` environment variables, which win. Unknown keys are rejected with the file name, so a typo fails loudly.
+Æon reads `aeon.toml` (or `.aeon.toml`), or a `[tool.aeon]` table in `pyproject.toml`, then applies `AEON_*` environment variables, which win. Unknown keys are rejected with the file name, so a typo fails loudly. So are a setting of `[aeon]` written outside it, and a true/false setting given as text (`"false"`).
 
 ## Where the file is found
 

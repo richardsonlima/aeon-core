@@ -65,6 +65,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Runtime: `POST /v1/actions/evaluate` answered 500, after the decision was made and recorded, when the gate has `include_args=True` and the arguments hold a lone surrogate or very deep nesting. The caller now gets the decision. An error answer that quotes such text, or NaN, no longer turns into a 500 either.
 - Baseline: one result with a token count, a latency or a cost too large for the arithmetic kept the agent from ever finishing its calibration, so its deviation was never scored. Such a number now counts as 10^12. `POST /v1/actions/result` answers 422 to an infinite latency or cost and to more than 10^12 tokens.
 - Baseline: a budget limit set to NaN never triggered. `Budget` now refuses it.
+- Config: some mistakes in `aeon.toml` had no effect and gave no notice: an unknown key in `[aeon.audit]` or `[aeon.chaos]` (`protectkey = true`), and a setting written next to `[aeon]` instead of inside it (`mode = "enforce"` above the table left the gate in shadow mode). Text such as `include_args = "false"` counted as true. Each is now a `ConfigError` that names the file. `audit = false` turns the log off, as the docs say.
+- Config: rules inside a list, tuple, set or dict of an axiom file, as in `rules = [deny_tools(["rm"])]`, are not loaded, and nothing said so. That now logs a warning, and so does an axiom file with no rules. The `aeon` command prints the package's warnings on stderr; in a program they go to the `aeon` logger.
 
 ## [0.8.0] - 2026-12-20
 

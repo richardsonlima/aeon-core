@@ -67,6 +67,14 @@ O formato do log não mudou. A nova versão continua um log da 0.8.0, e a 0.8.0 
 - Por HTTP e em `aeon_run_campaign`, uma campanha cujos atrasos injetados possam somar mais de 600 segundos é recusada. `aeon chaos run` não tem esse limite.
 - `POST /v1/actions/result` recusa latência ou custo infinitos e mais de 10^12 tokens.
 
+## O `aeon.toml` recusa mais erros
+
+Estes não tinham efeito, ou tinham o efeito errado, sem aviso. Agora são um `ConfigError` que diz o nome do arquivo, então rode `aeon doctor` uma vez antes de reiniciar um serviço:
+
+- Uma chave desconhecida em `[aeon.audit]` ou `[aeon.chaos]`, como `protectkey = true`.
+- Um ajuste de `[aeon]` ao lado dessa tabela, e não dentro dela: `mode = "enforce"` acima de `[aeon]` deixava o gate em modo shadow.
+- Texto onde se espera `true` ou `false`. `include_args = "false"` contava como verdadeiro.
+
 ## Depois de atualizar
 
 ```bash
