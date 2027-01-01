@@ -28,6 +28,8 @@ Each match is a rule that did not do what it says (`allow_tools` refused more th
 
 `deny_arg_pattern` and `protect_paths` search strings at any depth of lists and mappings, and rules see the `**kwargs` of a function wrapped with `enforce` by name. Calls that such a rule should have stopped are now stopped. Run it in shadow first and read `aeon audit shadow-report`.
 
+With `guard_tools`, a value sent under an alias of the tool's schema is also shown under the parameter's own name, so a rule on that name now applies to it.
+
 ## Tools from `guard_tools` go through the gate on every path
 
 With 0.8.0 only `invoke` and `ainvoke` were checked. `run`, `arun` and direct calls are now decided by the gate, too. A tool object that is not a LangChain tool comes back as a proxy, and what the proxy cannot gate (`batch`, `stream`, `func`, `bind`, `with_retry`, `pipe`) raises `AttributeError`. Use `invoke` or `ainvoke`, or build the graph on `ToolNode`, which already worked. See [Wrap a LangGraph agent](../guides/langgraph.md).

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import importlib
+import itertools
 import json
 import os
 from types import SimpleNamespace
@@ -14,7 +15,7 @@ from aeon.adapters import GuardedTool, ToolBox, guard_tools
 from aeon.adapters import anthropic as anth
 from aeon.adapters import openai as oai
 from aeon.axioms import Action, ActionBlocked, ActionLimited, Gate, Level, axiom
-from aeon.axioms.builtin import deny_tools
+from aeon.axioms.builtin import deny_arg_pattern, deny_tools, schema_check
 from aeon.baseline import Monitor
 from tests.conftest import ListSink
 
@@ -712,3 +713,130 @@ def test_a_real_tool_node_runs_only_what_the_gate_allows(gate: Gate, run_async: 
         assert "Æon blocked" in call("wipe")["messages"][-1].content
     assert ran == ["p"]
     assert seen == [("read", {"path": "p"}), ("wipe", {"path": "p"})]
+
+
+class _Field:
+    """The two attributes the adapter reads from a field of a schema model."""
+
+    def __init__(self, alias: Any = None, validation_alias: Any = None) -> None:
+        self.alias = alias
+        self.validation_alias = validation_alias or alias
+
+
+class _Of:
+    def __init__(self, **attrs: Any) -> None:
+        self.__dict__.update(attrs)
+
+
+@pytest.mark.parametrize(
+    ("field", "sent", "seen"),
+    [
+        (_Field("p"), {"p": "/etc"}, "/etc"),
+        (_Field("p"), {"p": "/etc", "path": "/tmp"}, "/etc"),
+        (_Field("p"), {"p": None, "path": "/tmp"}, None),
+        (_Field("p"), {"path": "/tmp"}, "/tmp"),
+        (_Field("q", "p"), {"q": "/tmp", "p": "/etc"}, "/etc"),
+        (_Field(None, _Of(choices=["v", "w"])), {"w": "/tmp", "v": "/etc"}, "/etc"),
+        (_Field(None, _Of(path=["o", "k"])), {"o": {"k": "/etc"}}, "/etc"),
+        (_Field(None, _Of(choices=[_Of(path=["o", 1]), "v"])), {"o": [], "v": "/etc"}, "/etc"),
+        (_Field(None, _Of(choices=[_Of(path=["o", 1]), "v"])), {"o": "xy", "v": "/etc"}, "/etc"),
+        (_Field("path"), {"path": "/etc"}, "/etc"),
+    ],
+)
+def test_rules_see_a_value_sent_under_an_alias(field: Any, sent: Any, seen: Any) -> None:
+    gate = Gate(mode="enforce")
+    decided: list[dict[str, Any]] = []
+    gate.subscribe(lambda d: decided.append(dict(d.action.args)))
+
+    class Tool:
+        name = "read"
+        args_schema = _Of(model_fields={"path": field})
+
+        def invoke(self, input: Any, config: Any = None) -> Any:
+            return input
+
+        def run(self, tool_input: Any) -> Any:
+            return tool_input
+
+    (tool,) = guard_tools([Tool()], gate=gate)
+    assert tool.invoke(sent) == sent  # the tool still gets exactly what was sent
+    assert tool.run(sent) == sent
+    assert decided == [{**sent, "path": seen}] * 2
+
+
+def test_the_rules_see_what_a_real_schema_hands_to_the_tool() -> None:
+    """For every way to name a field, what the tool runs with is what the rules saw."""
+    tools = _library("langchain_core.tools")
+    pyd = _library("pydantic")
+    gate = Gate(mode="enforce")
+    seen: list[Any] = []
+    gate.subscribe(lambda d: seen.append(d.action.args.get("path")))
+    got: list[Any] = []
+    fields: list[dict[str, Any]] = [
+        {"alias": "p"},
+        {"alias": "q", "validation_alias": "p"},
+        {"validation_alias": pyd.AliasChoices("q", "p")},
+        {"validation_alias": pyd.AliasChoices(pyd.AliasPath("o", 1), "p")},
+        {},
+    ]
+    configs: list[dict[str, Any]] = [
+        {},
+        {"populate_by_name": True},
+        {"validate_by_alias": False, "validate_by_name": True},
+        {"extra": "allow", "populate_by_name": True},
+    ]
+    sent = [
+        {"p": "P"},
+        {"p": "P", "path": "N"},
+        {"path": "N", "q": "Q", "p": "P"},
+        {"path": "same", "p": "same"},
+        {"p": "P", "o": ["a", "O"]},
+        {"p": "P", "o": "xy"},
+        {"path": "N"},
+    ]
+    for field, config in itertools.product(fields, configs):
+        schema = pyd.create_model(
+            "Args", __config__=pyd.ConfigDict(**config), path=(str, pyd.Field(**field))
+        )
+        tool = tools.StructuredTool(
+            name="read",
+            description="Read a path.",
+            args_schema=schema,
+            func=lambda path=None, **_extra: got.append(path) or path,
+        )
+        (guarded,) = guard_tools([tool], gate=gate)
+        for args in sent:
+            got.clear()
+            seen.clear()
+            with contextlib.suppress(pyd.ValidationError):  # the schema refused the names
+                guarded.invoke(json.loads(json.dumps(args)))
+            # before 1.0 the library drops a value sent under an alias: nothing to compare
+            if got and got != [None]:
+                assert seen == got, (field, config, args)
+
+
+def test_an_alias_does_not_get_past_a_rule_or_trip_the_schema_check() -> None:
+    tools = _library("langchain_core.tools")
+    pyd = _library("pydantic")
+    schema = pyd.create_model(
+        "Args",
+        __config__=pyd.ConfigDict(populate_by_name=True, extra="forbid"),
+        path=(str, pyd.Field(alias="p")),
+    )
+    ran: list[str] = []
+    tool = tools.StructuredTool(
+        name="read",
+        description="Read a path.",
+        args_schema=schema,
+        func=lambda path=None: ran.append(path) or "done",
+    )
+    rules = [
+        schema_check({"read": schema.model_json_schema()}),
+        deny_arg_pattern("/etc", args=["path"]),
+    ]
+    gate = Gate(rules, mode="enforce")
+    (guarded,) = guard_tools([tool], gate=gate)
+    assert guarded.invoke({"p": "/tmp/a"}) == "done"
+    with pytest.raises(ActionBlocked):
+        guarded.invoke({"p": "/etc/shadow"})
+    assert ran in (["/tmp/a"], [None])  # None: before 1.0 the library drops the value

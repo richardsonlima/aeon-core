@@ -364,7 +364,8 @@ def schema_check(
         schema = lookup(action.tool)
         if schema is None:
             return None
-        problems = check(schema, dict(action.args))
+        # an adapter may add names for the rules; the schema speaks of what was sent
+        problems = check(schema, dict(getattr(action.args, "sent", action.args)))
         errors = [p for p in problems if not p.extra]
         extras = [p for p in problems if p.extra]
         shown = errors or (extras if soft is not None else [])

@@ -28,6 +28,8 @@ Cada resultado é uma regra que não fazia o que diz (`allow_tools` recusava mai
 
 `deny_arg_pattern` e `protect_paths` procuram textos em qualquer profundidade de listas e mapeamentos, e as regras veem pelo nome os `**kwargs` de uma função envolvida com `enforce`. Chamadas que uma regra dessas devia ter parado agora são paradas. Rode antes em shadow e leia o `aeon audit shadow-report`.
 
+Com `guard_tools`, um valor enviado sob um alias do esquema da ferramenta também aparece sob o nome do próprio parâmetro, então uma regra sobre esse nome passa a valer para ele.
+
 ## Ferramentas de `guard_tools` passam pelo gate em todos os caminhos
 
 Na 0.8.0 só `invoke` e `ainvoke` eram conferidos. Agora `run`, `arun` e chamadas diretas também são decididos pelo gate. Um objeto de ferramenta que não é do LangChain volta como um proxy, e o que o proxy não consegue controlar (`batch`, `stream`, `func`, `bind`, `with_retry`, `pipe`) gera `AttributeError`. Use `invoke` ou `ainvoke`, ou monte o grafo com `ToolNode`, que já funcionava. Veja [Envolver um agente LangGraph](../guides/langgraph.md).
