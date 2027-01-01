@@ -57,7 +57,7 @@ To check a deployment:
 
 A page, a ticket or a log line carries instructions, and the model follows them.
 
-- **Today:** the gate judges the action that results, not the text, so a call that breaks a rule is stopped whatever convinced the model. *In `main`*: with `Agent(provenance=True)` and the `provenance_guard` rule, the results of `GatedMcp` tools and any text you pass to the ledger mark the run, and the sensitive tools you list are held after it ([provenance](concepts/provenance.md)). Local tools and the proxy mark nothing on their own, and naming the arguments that repeat the content is opt-in (`on_value`).
+- **Today:** the gate judges the action that results, not the text, so a call that breaks a rule is stopped whatever convinced the model. *Since 0.9.0*: with `Agent(provenance=True)` and the `provenance_guard` rule, the results of `GatedMcp` tools and any text you pass to the ledger mark the run, and the sensitive tools you list are held after it ([provenance](concepts/provenance.md)). Local tools and the proxy mark nothing on their own, and naming the arguments that repeat the content is opt-in (`on_value`).
 - **Evidence:** in the [benchmark on two real models](evidence/benchmarks.md#prompt-injection-on-real-models), 15 of 40 runs with an injection emitted a destructive call and none ran. That zero follows from a rule that blocks those tool names: it shows that there was no path around the gate, not that the injection was detected.
 - **Under consideration:** approvals tied to the exact arguments that were approved.
 - **What stays open:** an injected action that breaks no rule goes through. Taint is per run and misses values the model rewrote (limits 46 to 49 and 55).
@@ -66,7 +66,7 @@ A page, a ticket or a log line carries instructions, and the model follows them.
 
 A server describes a tool in a way that steers the model, or changes the description after it was approved.
 
-- **Today:** nothing on PyPI. *In `main`*: `GatedMcp` and the proxy pin a digest of each tool's name, description and schema, and flag a later change. With the default policy, `record`, that is only an `ALERT` and the call runs; `lock` in `enforce` leaves the changed tool out and holds a call to it. Checking arguments against the declared schema is off by default and partial (limit 54).
+- **Today:** since 0.9.0, `GatedMcp` and the proxy pin a digest of each tool's name, description and schema, and flag a later change. With the default policy, `record`, that is only an `ALERT` and the call runs; `lock` in `enforce` leaves the changed tool out and holds a call to it. Checking arguments against the declared schema is off by default and partial (limit 54).
 - **Under consideration:** a chaos fault that swaps a definition during a campaign.
 - **What stays open:** a tool that was already malicious when it was pinned (limit 42), a change between two listings (limit 43), and the same description with different behaviour (limit 45). A person has to read what they approve.
 
@@ -112,7 +112,7 @@ An action is recorded under the wrong agent, or one agent passes for another.
 
 The agent marks its own action as approved, and a `LIMIT` or a rule that yields to approval lets it through.
 
-- **Today:** in the library and the agent loop, `approved` is set by your code, by an `approver` hook or by continuing a paused run, never by the model's arguments. *In `main`*, the proxy does not accept approvals.
+- **Today:** in the library and the agent loop, `approved` is set by your code, by an `approver` hook or by continuing a paused run, never by the model's arguments. *Since 0.9.0*, the proxy does not accept approvals.
 - **Under consideration:** approvals bound to the exact action and signed by the approver.
 - **What stays open:** the runtime and the gate's MCP server take `approved` from the request. A model that calls `aeon_check_action` itself can send `approved: true`. Use them for advice to a trusted caller, and write the rules that must hold so that approval does not lift them, such as `deny_tools([...], unless_approved=False)`.
 

@@ -11,7 +11,7 @@ Highlights:
 - **The gate in front of MCP servers.** `GatedMcp` in Python, or `aeon mcp proxy` for a client you do not change: every `tools/call` is decided before it reaches the server, and a tool whose description or schema changed since it was pinned is reported or refused.
 - **Provenance.** What an untrusted server returned is recorded as such, and later sensitive actions of the run get a stricter verdict.
 - **Shadow report.** `aeon audit shadow-report` says what enforce mode would have stopped, before you turn it on.
-- **Security fixes, most of them for problems that are also in 0.8.0.** A rule given a single name as a string did not apply, an approval could run more than was approved, and a reply from the model server could switch off a check. Read [Upgrade from 0.8.0](https://www.richardsonlima.com.br/aeon/docs/get-started/upgrade/) first: some programs will see calls stopped that used to run.
+- **Security fixes, most of them for problems that are also in 0.8.0.** A rule given a single name as a string did not apply, of two rules with the same name only the later one did, an approval could run more than was approved, and a reply from the model server could switch off a check. Read [Upgrade from 0.8.0](https://www.richardsonlima.com.br/aeon/docs/get-started/upgrade/) first: some programs will see calls stopped that used to run.
 
 ### Added
 
