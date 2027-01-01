@@ -86,12 +86,7 @@ class Campaign:
     source: str | None = None
 
     def __post_init__(self) -> None:
-        for name, types in _FIELD_TYPES.items():
-            value = getattr(self, name)
-            wrong = not isinstance(value, types) or (isinstance(value, bool) and bool not in types)
-            if wrong or (isinstance(value, float) and not math.isfinite(value)):
-                expected = "a finite number" if float in types else types[0].__name__
-                raise ValueError(f"{name} must be {expected}, got {value!r:.80}")
+        self._check_types()
         if resolve(self.fault) is None:
             raise ValueError(f"campaign {self.id!r}: unknown fault {self.fault!r}")
         if self.scenario not in SCENARIOS:
@@ -113,6 +108,18 @@ class Campaign:
         BlastRadius.parse(self.blast_radius)
         Mode.parse(self.mode)
         Budget.from_mapping(self.budget)
+
+    def _check_types(self) -> None:
+        """Refuse a value that would fail later, or run another experiment than the one written."""
+        for name, types in _FIELD_TYPES.items():
+            value = getattr(self, name)
+            if types == (int,) and isinstance(value, float) and value.is_integer():
+                value = int(value)  # 5.0 in a file or in JSON is the integer 5
+                setattr(self, name, value)
+            wrong = not isinstance(value, types) or (isinstance(value, bool) and bool not in types)
+            if wrong or (isinstance(value, float) and not math.isfinite(value)):
+                expected = "a finite number" if float in types else types[0].__name__
+                raise ValueError(f"{name} must be {expected}, got {value!r:.80}")
 
     @classmethod
     def from_mapping(cls, d: Mapping[str, Any], source: str | None = None) -> Campaign:

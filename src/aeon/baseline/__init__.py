@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import math
+import numbers
 import threading
 from collections import Counter, deque
 from collections.abc import Mapping
@@ -52,7 +53,8 @@ _ENVELOPE = frozenset({"p99_ms", "error_rate", "max_cost", "max_tokens"})
 
 def _check_number(name: str, value: Any) -> None:
     """Refuse a limit that no value can cross, or that fails only when it is compared."""
-    if isinstance(value, bool) or not isinstance(value, int | float) or value != value:
+    is_number = isinstance(value, numbers.Number) and not isinstance(value, bool | complex)
+    if not is_number or value != value:  # only NaN differs from itself
         raise ValueError(f"budget {name} must be a number, got {value!r:.80}")
 
 
@@ -102,7 +104,7 @@ class Budget:
             if name not in ("weights", "on_breach") and not optional:
                 _check_number(name, value)
         for name in ("window", "repeat_lookback"):
-            if not isinstance(getattr(self, name), int):
+            if not isinstance(getattr(self, name), numbers.Integral):
                 raise ValueError(f"budget {name} must be an integer")
         if not 0 <= self.alert_at <= self.limit_at <= self.block_at:
             raise ValueError("budget thresholds must satisfy 0 <= alert_at <= limit_at <= block_at")

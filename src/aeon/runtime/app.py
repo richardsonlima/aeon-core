@@ -368,12 +368,15 @@ def _error_json(doc: dict[str, Any], status: int, headers: Any = None) -> Respon
     The details quote the request, which can hold a lone surrogate (no UTF-8 form) or NaN
     (no JSON form); either one would turn the answer into a 500.
     """
-    fields = storable_fields(doc)
+    detail = doc["detail"]
+    if isinstance(detail, list):  # one entry per problem: replace only what cannot be sent
+        fields: dict[str, Any] = {"detail": [storable_fields(item) for item in detail]}
+    else:
+        fields = storable_fields(doc)
     try:
         body = json.dumps(fields, allow_nan=False, separators=(",", ":"))
     except ValueError:
-        detail = fields.get("detail")
-        for item in detail if isinstance(detail, list) else ():
+        for item in fields["detail"] if isinstance(detail, list) else ():
             item.pop("input", None)
             item.pop("ctx", None)
         body = json.dumps(fields, separators=(",", ":"))

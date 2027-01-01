@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import math
+from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +57,6 @@ WRONG: list[dict[str, Any]] = [
     _fault("partial-output", keep=math.nan),
     _fault("partial-output", keep="a"),
     _fault("tool-timeout", delay_ms="9"),
-    _fault("poisoned-output", target_tool=5),
 ]
 
 
@@ -83,6 +84,22 @@ def test_injected_delays_cannot_hold_the_runner_for_hours() -> None:
         build_campaign(Config(), campaign=jitter)
     # the same delay in a few calls is fine: 1 run x 5 steps x 5 s
     assert build_campaign(Config(), campaign={**SMALL, **_fault("tool-timeout", delay_ms=5000)})
+
+
+def test_an_error_keeps_its_shape_when_it_quotes_deep_nesting() -> None:
+    answer = _client().post("/v1/mode", content='{"mode":' + "[" * 900 + "]" * 900 + "}")
+    assert answer.status_code == 422
+    assert list(answer.json()) == ["detail"]
+    assert answer.json()["detail"][0]["loc"] == ["body", "mode"]
+
+
+def test_what_used_to_run_still_does() -> None:
+    c = build_campaign(Config(), campaign={**SMALL, "seed": 1.0, "start_step": 5.0})
+    assert (c.seed, c.start_step) == (1, 5)
+    assert isinstance(c.start_step, int)
+    for number in (Decimal("5"), Fraction(5)):
+        assert Budget(max_cost=number).max_cost == 5  # type: ignore[arg-type]
+    assert make("poisoned-output", target_args={"path": "/"}).params()["target_args"]
 
 
 def test_integers_are_fine_where_a_number_is_expected() -> None:
