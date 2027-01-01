@@ -144,6 +144,8 @@ agent.run("What do I prefer?", session_id="s2", user_id="rick")  # pela memória
 
 O banco guarda prompts e respostas em texto puro: mantenha o arquivo privado.
 
+O histórico e o estado da sessão são encontrados só pelo `session_id`, e as memórias só pelo `user_id`. O Æon não confere quem está pedindo: quem puder escolher um `session_id` lê aquela sessão. Tire os dois ids do seu próprio login, nunca do pedido como ele chegou.
+
 ### Estado da sessão
 
 `session_state` é um dict JSON que pertence a uma sessão: uma lista de compras, a etapa em que um formulário está, as escolhas de um usuário. Uma ferramenta recebe esse dict quando declara um parâmetro `session_state`.

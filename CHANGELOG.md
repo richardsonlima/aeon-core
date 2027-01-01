@@ -58,6 +58,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Agents: of two tools with the same name in `Agent(tools=[...])` only the later one is used, and with `enable_agentic_memory` a tool of yours named `update_user_memory` is replaced. Both now log a warning; what runs has not changed.
 - Runtime: a campaign sent to `POST /v1/campaigns` could hold the only campaign worker for up to 69 hours, with no way to stop it. One whose injected delays could add up to more than 600 seconds is now refused with 422. The same limit applies to `aeon_run_campaign`.
 - Campaigns: a value of the wrong type, NaN or infinity in a campaign, in the parameters of a fault or in a budget is now a `ValueError` (422 over HTTP) before anything runs. Some gave a 500, some failed only after the 202, and some ran another experiment than the one written: `safe_state = "no"` counted as true, and a text `delay_ms` made every call fail instead of slowing it.
 - Runtime: `POST /v1/actions/evaluate` answered 500, after the decision was made and recorded, when the gate has `include_args=True` and the arguments hold a lone surrogate or very deep nesting. The caller now gets the decision. An error answer that quotes such text, or NaN, no longer turns into a 500 either.
