@@ -88,6 +88,54 @@ def _declared(tool: Any) -> list[str]:
     return [str(n) for n in fields] if isinstance(fields, Mapping) else []
 
 
+def _aliases(field: Any) -> list[Any]:
+    """The aliases a schema field is read from, in order: names, or paths into nested values."""
+    alias = getattr(field, "validation_alias", None) or getattr(field, "alias", None)
+    choices = getattr(alias, "choices", None) or (alias,)  # several aliases, or one
+    return [path for c in choices if (path := getattr(c, "path", c))]
+
+
+def _at(args: Mapping[str, Any], path: Any) -> tuple[Any, ...]:
+    """The value of ``args`` at ``path``, in a tuple; empty when there is none."""
+    value: Any = args
+    for step in (path,) if isinstance(path, str) else path:
+        if isinstance(value, (str, bytes)):  # the schema library does not index into text
+            return ()
+        try:
+            value = value[step]
+        except (KeyError, IndexError, TypeError):
+            return ()
+    return (value,)
+
+
+class _ByName(dict[str, Any]):
+    """Arguments under their parameters' own names; ``sent`` has them as the caller sent them."""
+
+    sent: dict[str, Any]  # read by ``schema_check``, since the schema names the aliases
+
+
+def _named(tool: Any, args: dict[str, Any]) -> dict[str, Any]:
+    """``args`` with each value sent under an alias also under its parameter's own name.
+
+    The tool accepts the alias and runs with the parameter, which is the name rules are
+    written against. When a call has both, the name gets the value the tool will use, in
+    the order the schema library reads them: the aliases first, then the name.
+    """
+    schema = getattr(tool, "args_schema", None)
+    fields = getattr(schema, "model_fields", None) or getattr(schema, "__fields__", None)
+    config = getattr(schema, "model_config", None)
+    ignored = isinstance(config, Mapping) and config.get("validate_by_alias") is False
+    if ignored or not isinstance(fields, Mapping):
+        return args
+    named = _ByName(args)
+    named.sent = args
+    for name, field in fields.items():
+        found = next((v for path in _aliases(field) if (v := _at(args, path))), ())
+        if found:
+            named[name] = found[0]
+    return named if named != args else args
+
+
 def _scalar_args(tool: Any, value: Any) -> dict[str, Any]:
     """Arguments for a bare value, which a tool with a schema binds to its first parameter.
 
@@ -106,7 +154,7 @@ def _scalar_args(tool: Any, value: Any) -> dict[str, Any]:
 def _args_of(tool: Any, value: Any) -> dict[str, Any]:
     """Tool arguments from the single input of a tool object: a mapping or a bare value."""
     if isinstance(value, Mapping):
-        return dict(value)
+        return _named(tool, dict(value))
     return {} if value is None else _scalar_args(tool, value)
 
 
@@ -125,6 +173,8 @@ def _invoke_args(tool: Any, a: tuple[Any, ...], kw: dict[str, Any]) -> dict[str,
 
 def _merge(args: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
     """Join both, keeping ``args`` nested under ``input`` when a name appears twice."""
+    if not extra:
+        return args
     return {"input": args, **extra} if args.keys() & extra.keys() else {**args, **extra}
 
 
